@@ -2549,19 +2549,7 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
             return;
         }
 
-        accessibilityConsent.request(getActivity(), call, () -> { try {
-            Intent intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            getContext().startActivity(intent);
-            result.put("opened", false);
-            result.put("needsActivation", true);
-            call.resolve(result);
-        } catch (Exception e) {
-            result.put("opened", false);
-            result.put("error", e.getMessage());
-            call.resolve(result);
-        }
-        });
+        accessibilityConsent.request(getActivity(), call);
     }
 
     @PluginMethod
@@ -2589,19 +2577,7 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
             }
         }
 
-        accessibilityConsent.request(getActivity(), call, () -> { try {
-            Intent intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            getContext().startActivity(intent);
-            result.put("locked", false);
-            result.put("needsActivation", true);
-            call.resolve(result);
-        } catch (Exception e) {
-            result.put("locked", false);
-            result.put("error", e.getMessage());
-            call.resolve(result);
-        }
-        });
+        accessibilityConsent.request(getActivity(), call);
     }
 
     private String getNotificationMode(AudioManager audio) {
@@ -3185,7 +3161,7 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
             });
             return;
         }
-        accessibilityConsent.request(getActivity(), call, () -> openConsentedAccessibilitySettings(call));
+        accessibilityConsent.request(getActivity(), call);
     }
 
     private void openConsentedAccessibilitySettings(PluginCall call) {

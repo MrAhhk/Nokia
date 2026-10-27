@@ -19,12 +19,12 @@ final class AccessibilityConsent {
         NokiaAccessibilityService.refreshConsent();
     }
 
-    void request(Activity activity, PluginCall call, Runnable proceed) {
+    void request(Activity activity, PluginCall call) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
             call.reject("accessibility_host_unavailable");
             return;
         }
-        if (hasConsent(activity)) { proceed.run(); return; }
+        // Saved consent enables service actions, never an undisclosed Settings launch.
         JSObject result = new JSObject();
         result.put("opened", false);
         result.put("needsDisclosure", true);

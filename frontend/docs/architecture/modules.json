@@ -125,6 +125,7 @@
       "tests": [
         "src/features/onboarding/onboardingState.test.js",
         "src/features/onboarding/accessibilityConsent.test.jsx",
+        "src/features/onboarding/accessibilityEntryPoints.test.js",
         "src/features/onboarding/AccessibilityHomeNotice.test.jsx",
         "src/lib/launcherApps.accessibility.test.js",
         "src/features/onboarding/onboarding.test.jsx"
@@ -523,10 +524,10 @@
       "trace": "Settings -> CustomizationFeature -> appearanceStorage -> NokiaLauncher/SidephoneShell -> scalable Sidephone layers; shared Keypad accepts appearance for vector legends and retains input behavior",
       "files": [
         "src/features/customization/CustomizationFeature.jsx",
-          "src/features/customization/KeyboardColorFeature.jsx",
-          "src/features/customization/keyboardColorStorage.js",
-          "src/features/customization/keyboardColors.css",
-          "src/features/customization/polishedMetal.css",
+        "src/features/customization/KeyboardColorFeature.jsx",
+        "src/features/customization/keyboardColorStorage.js",
+        "src/features/customization/keyboardColors.css",
+        "src/features/customization/polishedMetal.css",
         "src/features/customization/PhoneNameFeature.jsx",
         "src/features/customization/FontFeature.jsx",
         "src/features/customization/fontStorage.js",
@@ -539,9 +540,9 @@
       ],
       "tests": [
         "src/features/customization/CustomizationFeature.test.jsx",
-          "src/features/customization/KeyboardColorFeature.test.jsx",
-        "src/features/customization/PhoneNameFeature.test.jsx"
-        ,"src/features/customization/FontFeature.test.jsx"
+        "src/features/customization/KeyboardColorFeature.test.jsx",
+        "src/features/customization/PhoneNameFeature.test.jsx",
+        "src/features/customization/FontFeature.test.jsx"
       ]
     }
   ],

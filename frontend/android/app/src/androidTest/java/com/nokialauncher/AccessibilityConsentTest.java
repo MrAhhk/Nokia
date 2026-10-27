@@ -8,7 +8,6 @@ import com.getcapacitor.JSObject;
 import com.getcapacitor.PluginCall;
 import org.junit.Test;
 import org.junit.runner.RunWith;
-import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.Assert.*;
 import static org.junit.Assume.assumeTrue;
 
@@ -27,18 +26,18 @@ public class AccessibilityConsentTest {
         int original = context.getSharedPreferences(AccessibilityConsent.STORE, 0).getInt("version", 0);
         context.getSharedPreferences(AccessibilityConsent.STORE, 0).edit().clear().commit();
         AccessibilityConsent gate = new AccessibilityConsent();
-        AtomicInteger openings = new AtomicInteger();
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             ResultCall request = new ResultCall();
-            scenario.onActivity(activity -> gate.request(activity, request, openings::incrementAndGet));
+            scenario.onActivity(activity -> gate.request(activity, request));
             assertEquals(Boolean.TRUE, request.result.getBool("needsDisclosure"));
             assertEquals(1, request.completions);
-            assertEquals(0, openings.get());
+            assertEquals(Boolean.FALSE, request.result.getBool("opened"));
             assertFalse(AccessibilityConsent.hasConsent(context));
             // Explicit frontend acknowledgement is the only acceptance path.
             scenario.onActivity(activity -> AccessibilityConsent.accept(activity));
-            scenario.onActivity(activity -> gate.request(activity, new ResultCall(), openings::incrementAndGet));
-            assertEquals(1, openings.get());
+            scenario.onActivity(activity -> gate.request(activity, request));
+            assertEquals(Boolean.TRUE, request.result.getBool("needsDisclosure"));
+            assertEquals(2, request.completions);
         } finally {
             context.getSharedPreferences(AccessibilityConsent.STORE, 0).edit().clear().putInt("version", original).commit();
             AccessibilityConsentTest.refresh(context);
@@ -71,7 +70,7 @@ public class AccessibilityConsentTest {
             deadline = android.os.SystemClock.uptimeMillis() + 5000;
             while (!"true".equals(js(web, "!!document.querySelector('[data-testid=accessibility-home-notice]')")) && android.os.SystemClock.uptimeMillis() < deadline) android.os.SystemClock.sleep(100);
             assertEquals("true", js(web, "!!document.querySelector('.lcd-home [data-testid=accessibility-home-notice]')"));
-            assertEquals("true", js(web, "document.querySelector('[data-testid=accessibility-home-notice]').textContent.includes('no screen-history storage or sharing')"));
+            assertEquals("true", js(web, "document.querySelector('[data-testid=accessibility-home-notice]').textContent.includes('not collected, stored as screen history')"));
             js(web, "window.__noticePaintReady=false;requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>window.__noticePaintReady=true)))");
             deadline = android.os.SystemClock.uptimeMillis() + 5000;
             while (!"true".equals(js(web, "window.__noticePaintReady")) && android.os.SystemClock.uptimeMillis() < deadline) android.os.SystemClock.sleep(100);

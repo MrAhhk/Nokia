@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { acceptAccessibilityDisclosure } from '@/lib/launcherApps';
-import { ACCESSIBILITY_DISCLOSURE_VERSION } from './accessibilityDisclosure';
+import { ACCESSIBILITY_DISCLOSURE, ACCESSIBILITY_DISCLOSURE_VERSION } from './accessibilityDisclosure';
 
 export default function AccessibilityHomeNotice({ onDismiss }) {
   const alive = useRef(true);
@@ -22,11 +22,13 @@ export default function AccessibilityHomeNotice({ onDismiss }) {
     }
   };
   return <section className="onboarding-handoff accessibility-home-notice" data-home-notice
-    data-testid="accessibility-home-notice" aria-label="Enable Accessibility">
-    <strong>Keypad access.</strong>
-    <p>Accessibility reads foreground apps and screen text/controls for keypad navigation, Recents, screen lock and Dumb Mode blocking—even off-screen. On-device only; no screen-history storage or sharing. Optional. Enable means consent and opens Android settings.</p>
-    {error && <p role="status">{error}</p>}
-    <div><button disabled={busy} onClick={enable}>{busy ? 'Opening…' : 'Enable'}</button>
-      <button autoFocus data-notice-dismiss disabled={busy} onClick={onDismiss}>Later</button></div>
+    data-testid="accessibility-home-notice" aria-label="Accessibility disclosure">
+    <strong>Accessibility access</strong>
+    <div className="accessibility-home-notice__copy" tabIndex={0}>
+      {ACCESSIBILITY_DISCLOSURE.map(paragraph => <p key={paragraph}>{paragraph}</p>)}
+      {error && <p role="status">{error}</p>}
+    </div>
+    <div><button disabled={busy} onClick={enable}>{busy ? 'Opening…' : 'Agree'}</button>
+      <button autoFocus data-notice-dismiss disabled={busy} onClick={onDismiss}>Decline</button></div>
   </section>;
 }

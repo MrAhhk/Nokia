@@ -47,8 +47,9 @@
 .nokia-launcher .onboarding-handoff button { min-height: 48px; padding: 8px; border: 1px solid var(--ink); border-radius: var(--control-radius, 8px); font: 600 14px/1.2 "Inter", sans-serif; background: var(--ink); color: var(--lcd); }
 .nokia-launcher .onboarding-handoff button:last-child { background: transparent; color: var(--ink); }
 .onboarding-handoff button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.nokia-launcher .accessibility-home-notice { top: 13%; max-height: 40%; z-index: 2; background: var(--lcd); }
-.nokia-launcher .accessibility-home-notice p { margin: 0; max-height: 64px; overflow-y: auto; font: 12px/1.3 "Inter", sans-serif; }
+.nokia-launcher .accessibility-home-notice { top: 10%; bottom: 4%; height: 86%; min-height: 0; max-height: 86%; box-sizing: border-box; align-self: stretch; z-index: 2; background: var(--lcd); grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+.onboarding-handoff > .accessibility-home-notice__copy { display: grid; gap: 8px; min-height: 0; overflow-y: auto; }
+.nokia-launcher .accessibility-home-notice p { margin: 0; font: 14px/1.3 "Inter", sans-serif; }
 .nokia-launcher .default-launcher-notice { top: 13%; max-height: 40%; }
 .default-launcher-notice > strong { font-size: 20px; line-height: 1.2; }
 .default-launcher-notice p { margin: 0; font-size: 14px; line-height: 1.3; }

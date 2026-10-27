@@ -137,7 +137,7 @@ const OnboardingGuide = forwardRef(function OnboardingGuide({ tour, onChoose, on
         const token = generation.current;
         await acceptAccessibilityDisclosure(ACCESSIBILITY_DISCLOSURE_VERSION);
         if (alive.current && token === generation.current) setAccessAgreed(true);
-      })}>Enable Accessibility</button>}
+      })}>Agree</button>}
       <button className="onboarding-coach__next" disabled={busy} onClick={onNext}>{step.kind === "accessibility" && accessAgreed ? "Continue" : completionLabel && tour.index === steps.length - 1 ? completionLabel : step.kind === "home-setup" && home === "ready" ? "Start using Nokia Launcher" : step.primaryLabel || (tour.index === steps.length - 1 ? "Finish" : "Next →")}</button>
     </footer>
   </section>;

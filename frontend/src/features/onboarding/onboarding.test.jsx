@@ -26,6 +26,7 @@ afterEach(() => { act(() => root.unmount()); container.remove(); delete window.C
 const mount = () => act(async () => root.render(<NokiaLauncher apps={[]} />));
 const click = selector => act(async () => container.querySelector(selector).click());
 
+
 test("first launch overlays the real Home and keypad, deferring permission-query work", async () => {
   await mount();
   expect(container.querySelector('[data-testid="screen-home"]')).not.toBeNull();
@@ -102,7 +103,7 @@ test("failed Home verification leaves a usable finish and ignores stale reads", 
   await act(async () => check().click());
   await click('.onboarding-coach__footer button');
   await act(async () => resolve({ defaultLauncherAvailable: true }));
-  expect(container.querySelector('.onboarding-coach h2').textContent).toBe('Accessibility');
+  expect(container.querySelector('.onboarding-coach h2').textContent).toBe('Accessibility access');
   expect(native.acceptAccessibilityDisclosure).not.toHaveBeenCalled();
   await click('.onboarding-coach__next');
   expect(container.querySelector('.onboarding-coach__next').textContent).toBe('Use for now');

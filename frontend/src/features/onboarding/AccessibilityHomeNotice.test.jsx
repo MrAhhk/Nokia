@@ -14,10 +14,10 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); });
 test('Home notice preserves disclosure and default selection declines without opening settings', () => {
-  expect(container.textContent).toContain('screen text/controls');
+  expect(container.textContent).toContain('screen content and controls');
   expect(container.textContent).toContain('off-screen');
-  expect(container.textContent).toContain('no screen-history storage or sharing');
-  expect(document.activeElement.textContent).toBe('Later');
+  expect(container.textContent).toContain('not collected, stored as screen history');
+  expect(document.activeElement.textContent).toBe('Decline');
   act(() => document.activeElement.click());
   expect(dismiss).toHaveBeenCalledTimes(1);
   expect(api.acceptAccessibilityDisclosure).not.toHaveBeenCalled();

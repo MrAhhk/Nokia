@@ -4,7 +4,7 @@ export const TOUR_STEPS = Object.freeze([
   { id: "welcome", kind: "welcome", title: "A calmer phone.", text: "Keep the tools you need. Make distractions easier to leave.", primaryLabel: "Get started" },
   { id: "dumb-mode", kind: "dumb-mode", title: "Less temptation.\nMore control.", text: "Choose apps to block. Let a trusted friend hold your unlock code.", primaryLabel: "Continue" },
   { id: "navigation", kind: "keys", title: "Your keys.\nMade simple.", text: "Up opens Menu. Centre selects. Red returns Home.", primaryLabel: "Continue" },
-  { id: "accessibility", kind: "accessibility", title: "Accessibility", text: "", primaryLabel: "Not now" },
+  { id: "accessibility", kind: "accessibility", title: "Accessibility access", text: "", primaryLabel: "Decline" },
   { id: "setup", kind: "home-setup", title: "Make it your Home.", text: "Choose Nokia Launcher as your Home app.", primaryLabel: "Use for now" },
 ]);
 

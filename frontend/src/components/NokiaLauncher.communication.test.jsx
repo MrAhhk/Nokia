@@ -57,15 +57,18 @@ describe.each(['nokia', 'sidephone'])('%s communication shortcuts', appearance =
     expect(localStorage.getItem(DEFAULT_MESSAGES_APP_KEY)).toBe(secondApp.packageName);
     expect(api.launchInstalledApp).toHaveBeenCalledWith(secondApp);
   });
-  test('DOWN opens the built-in dial keypad despite an external Phone preference; calling stays explicit', async () => {
+  test('DOWN opens built-in Contacts despite an external Phone preference; calling stays explicit', async () => {
     localStorage.setItem(DEFAULT_PHONE_APP_KEY, 'com.example.externalphone');
     await mount();
     await click('[aria-label="Down"]');
-    expect(container.querySelector('[data-testid="screen-dial"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="screen-contacts"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="screen-dial"]')).toBeNull();
     expect(container.querySelector('[data-testid="screen-phone"]')).toBeNull();
     expect(container.querySelector('[data-testid="screen-recent-calls"]')).toBeNull();
     expect(api.launchInstalledApp).not.toHaveBeenCalled();
     expect(api.makePhoneCall).not.toHaveBeenCalled();
+    await click('[data-testid="keypad-btn-end"]');
+    expect(container.querySelector('[data-testid="screen-home"]')).not.toBeNull();
     await click('[data-testid="keypad-btn-2"]');
     await click('[data-testid="keypad-btn-3"]');
     expect(container.querySelector('[data-testid="screen-dial"]').textContent).toContain('23');
@@ -73,6 +76,12 @@ describe.each(['nokia', 'sidephone'])('%s communication shortcuts', appearance =
     expect(api.makePhoneCall).toHaveBeenCalledWith('23');
     await click('[data-testid="keypad-btn-end"]');
     expect(container.querySelector('[data-testid="screen-home"]')).not.toBeNull();
+  });
+  test('the default Phone icon opens built-in Contacts', async()=>{
+    await mount();await click('[data-testid="home-menu-item-phone"]');
+    expect(container.querySelector('[data-testid="screen-contacts"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="screen-dial"]')).toBeNull();
+    expect(api.launchInstalledApp).not.toHaveBeenCalled();expect(api.makePhoneCall).not.toHaveBeenCalled();
   });
   test('Home, Messages entry and return never fetch or subscribe to retired provider work', async () => {
     const names = ['getDeviceConversations', 'getDeviceThread', 'getDeviceNotificationConversations', 'getDeviceRecentCalls', 'subscribeToSmsUpdates', 'subscribeToNotificationMessages', 'subscribeToRecentCallsUpdates'];

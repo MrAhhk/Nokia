@@ -75,7 +75,7 @@ const OnboardingGuide = forwardRef(function OnboardingGuide({ tour, onChoose, on
     if ([KEY_INTENTS.HOME, KEY_INTENTS.END].includes(key)) { if (practice) { setPractice(false); return; } onFinish(); return; }
     if ([KEY_INTENTS.BACK, KEY_INTENTS.SOFT_RIGHT].includes(key)) { if (practice) setPractice(false); else if (tips) setTips(false); else if (tour.index > 0) onBack(); return; }
     if (practice) {
-      const hints = { UP: "Up opens Menu.", SELECT: "Centre selects.", GREEN: "Green opens recent apps on Home.", DOWN: "Down opens the phone keypad.", LOCK_SCREEN: "Hold Red to lock. Practice never locks your phone." };
+      const hints = { UP: "Up opens Menu.", SELECT: "Centre selects.", GREEN: "Green opens recent apps on Home.", DOWN: "Down opens Contacts.", LOCK_SCREEN: "Hold Red to lock. Practice never locks your phone." };
       setStatus(hints[key] || (/^[0-9*#]$/.test(key) ? `${key}: a dial key on Home; letters and symbols in text.` : "This is practice. Nothing is called or sent."));
       return;
     }

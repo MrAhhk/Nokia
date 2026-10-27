@@ -60,10 +60,10 @@ public class LauncherUiPerformanceTest {
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(activity->web=activity.getBridge().getWebView());
             waitFor("!!document.querySelector('.onboarding-coach, .lcd-home')");
-            JSONObject saved=new JSONObject(js("Object.fromEntries(['nokia-launcher.onboarding','nokia-launcher.appearance.v1','nokia-launcher.default-app.messages'].map(k=>[k,localStorage.getItem(k)]))"));
+            JSONObject saved=new JSONObject(js("Object.fromEntries(['nokia-launcher.onboarding','nokia-launcher.appearance.v1','nokia-launcher.default-app.messages','nokia-launcher.default-app.phone'].map(k=>[k,localStorage.getItem(k)]))"));
             try {
                 for(String skin:new String[]{"nokia","sidephone"}) {
-                    js("window.__optionAReloadPending=true;localStorage.setItem('nokia-launcher.onboarding',JSON.stringify({completed:true}));localStorage.setItem('nokia-launcher.appearance.v1',"+JSONObject.quote(skin)+");localStorage.removeItem('nokia-launcher.default-app.messages')");
+                    js("window.__optionAReloadPending=true;localStorage.setItem('nokia-launcher.onboarding',JSON.stringify({completed:true}));localStorage.setItem('nokia-launcher.appearance.v1',"+JSONObject.quote(skin)+");localStorage.removeItem('nokia-launcher.default-app.messages');localStorage.removeItem('nokia-launcher.default-app.phone')");
                     scenario.onActivity(activity->web.reload());
                     waitFor("(()=>{if(window.__optionAReloadPending)return false;document.querySelector('[data-notice-dismiss]')?.click();document.querySelector('[data-tone-choice=skip]')?.click();return document.fonts.status==='loaded'&&!!document.querySelector('[data-testid=home-menu-item-messages]')&&!document.querySelector('.onboarding-coach')})()");
                     tapControl("[data-testid=home-menu-item-messages]");waitFor("!!document.querySelector('[data-testid=screen-messages-picker]')");
@@ -72,8 +72,11 @@ public class LauncherUiPerformanceTest {
                     android.graphics.Bitmap picker=InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
                     try(FileOutputStream out=new FileOutputStream(new File(InstrumentationRegistry.getInstrumentation().getTargetContext().getExternalFilesDir(null),"option-a-"+skin+"-messages.png"))) { picker.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out); } finally { picker.recycle(); }
                     tapControl("[data-testid=keypad-btn-end]");waitFor("!!document.querySelector('[data-testid=screen-home]')");
-                    tapControl("[aria-label=Down]");waitFor("!!document.querySelector('[data-testid=screen-dial]')");
-                    assertEquals("No call history","true",js("!document.querySelector('[data-testid=screen-recent-calls]')"));
+                    tapControl("[aria-label=Down]");waitFor("!!document.querySelector('[data-testid=screen-contacts]')");
+                    assertEquals("No call history or automatic dial","true",js("!document.querySelector('[data-testid=screen-recent-calls]')&&!document.querySelector('[data-testid=screen-dial]')"));
+                    tapControl("[data-testid=keypad-btn-end]");waitFor("!!document.querySelector('[data-testid=screen-home]')");
+                    tapControl("[data-testid=home-menu-item-phone]");waitFor("!!document.querySelector('[data-testid=screen-contacts]')");
+                    tapControl("[data-testid=keypad-btn-end]");waitFor("!!document.querySelector('[data-testid=screen-home]')");
                     js("window.__optionAFrames=[];document.querySelector('[data-testid=keypad-btn-2]').addEventListener('pointerdown',()=>{let t=performance.now();requestAnimationFrame(()=>window.__optionAFrames.push(performance.now()-t))})");
                     for(int i=0;i<20;i++) { tapControl("[data-testid=keypad-btn-2]");waitFor("document.querySelector('.lcd-dial-number').textContent.length==="+(i+1)); }
                     waitFor("window.__optionAFrames.length===20");

@@ -1109,7 +1109,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       }
       return false;
     },
-    [commitPending, currentView]
+    [commitPending]
   );
 
   const handleMultiTapDelete = useCallback(() => {
@@ -1127,7 +1127,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       });
     }
     return true;
-  }, [currentView, committedText, pendingChar]);
+  }, [committedText, pendingChar]);
 
   const featureRefsByView = useMemo(() => ({
     billing: billingFeatureRef,
@@ -1160,7 +1160,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     if (handleMultiTapDelete()) return;
 
     featureRefsByView[currentView]?.current?.handleKey(KEY_INTENTS.DELETE);
-  }, [currentView, dialActive, dialNumber, featureRefsByView, handleMultiTapDelete, selectedIndex, visibleMenuItems]);
+  }, [currentView, dialActive, dialNumber, featureRefsByView, handleMultiTapDelete]);
 
   const handleUniversalBack = useCallback(() => {
     if (toneSetupVisible) {
@@ -1205,7 +1205,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     }
 
     handleSelect();
-  }, [acceptToneSetup, commitPending, currentView, dialActive, dialNumber, featureRefsByView, handleSelect, toneSetupVisible, committedText, pendingChar, handleMakeCall]);
+  }, [acceptToneSetup, currentView, dialActive, dialNumber, featureRefsByView, handleSelect, toneSetupVisible, handleMakeCall]);
 
   const handleUniversalDirection = useCallback((key) => {
     const featureRef = featureRefsByView[currentView];
@@ -1227,16 +1227,17 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
           setCommittedText("");
           clearPending();
           setSelectedIndex(0);
-          dialActiveRef.current = true;
-          setDialActive(true);
+          dialActiveRef.current = false;
+          setDialActive(false);
           setDialNumber("");
+          setCurrentView("contacts");
         },
       }[key];
       homeDirection?.();
       return;
     }
     handleNavigation(key.toLowerCase());
-  }, [commitPending, currentView, dialActive, featureRefsByView, handleHomeCursor, handleNavigation, clearPending]);
+  }, [currentView, dialActive, featureRefsByView, handleHomeCursor, handleNavigation, clearPending]);
 
   const handleUniversalTab = useCallback(() => {
     if (currentView === "browser") {
@@ -1277,7 +1278,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
 
     }[currentView];
     sendAction?.();
-  }, [currentView, dialActive, dialNumber, featureRefsByView, handleOpenApp, selectedIndex, visibleMenuItems, committedText, pendingChar, handleMakeCall]);
+  }, [currentView, dialActive, dialNumber, featureRefsByView, handleOpenApp, selectedIndex, visibleMenuItems, handleMakeCall]);
 
   const handleSettingClick = useCallback((setting) => {
     if (!setting) return;

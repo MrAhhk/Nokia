@@ -7,10 +7,11 @@ import { DEFAULT_MESSAGES_APP_KEY, DEFAULT_PHONE_APP_KEY } from '@/domain/launch
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 const messageApp = { id: 'com.example.sms', packageName: 'com.example.sms', name: 'Messages' };
+const phoneApp = { id: 'com.example.phone', packageName: 'com.example.phone', name: 'Phone' };
 const secondApp = { id: 'com.example.signal', packageName: 'com.example.signal', name: 'Signal' };
 let root, container;
 const click = selector => act(async () => container.querySelector(selector).click());
-const mount = () => act(async () => root.render(<NokiaLauncher apps={[messageApp, secondApp]} />));
+const mount = () => act(async () => root.render(<NokiaLauncher apps={[messageApp, secondApp, phoneApp]} />));
 beforeEach(() => {
   localStorage.clear(); delete window.Capacitor;
   let now = 1000;
@@ -72,7 +73,7 @@ describe.each(['nokia', 'sidephone'])('%s communication shortcuts', appearance =
     await click('[data-testid="keypad-btn-2"]');
     await click('[data-testid="keypad-btn-3"]');
     expect(container.querySelector('[data-testid="screen-dial"]').textContent).toContain('23');
-    await click('[aria-label="Call or Tab"]');
+    await click('[aria-label="Phone or Call"]');
     expect(api.makePhoneCall).toHaveBeenCalledWith('23');
     await click('[data-testid="keypad-btn-end"]');
     expect(container.querySelector('[data-testid="screen-home"]')).not.toBeNull();
@@ -82,6 +83,32 @@ describe.each(['nokia', 'sidephone'])('%s communication shortcuts', appearance =
     expect(container.querySelector('[data-testid="screen-contacts"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="screen-dial"]')).toBeNull();
     expect(api.launchInstalledApp).not.toHaveBeenCalled();expect(api.makePhoneCall).not.toHaveBeenCalled();
+  });
+  test('green opens built-in Contacts initially and the remembered Phone after changing it', async () => {
+    await mount();
+    await click('[data-testid="keypad-btn-tab"]');
+    expect(container.querySelector('[data-testid="screen-contacts"]')).not.toBeNull();
+    expect(api.makePhoneCall).not.toHaveBeenCalled();
+    await click('[data-testid="keypad-btn-end"]');
+    await act(async () => container.querySelector('[data-testid="home-menu-item-phone"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+    await click('[data-testid="app-list-item-com.example.phone"]');
+    expect(localStorage.getItem(DEFAULT_PHONE_APP_KEY)).toBe(phoneApp.packageName);
+    api.launchInstalledApp.mockClear();
+    // The green key in the browser must launch Phone, not toggle tabs.
+    await click('[aria-label="Go to or Delete"]');
+    await click('[data-testid="keypad-btn-tab"]');
+    expect(api.launchInstalledApp).toHaveBeenCalledWith(phoneApp);
+    expect(api.makePhoneCall).not.toHaveBeenCalled();
+    // It also must not select/save a highlighted item in the Phone picker.
+    await click('[data-testid="keypad-btn-end"]');
+    await act(async () => container.querySelector('[data-testid="home-menu-item-phone"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+    api.launchInstalledApp.mockClear();
+    await click('[data-testid="keypad-btn-tab"]');
+    expect(api.launchInstalledApp).toHaveBeenCalledWith(phoneApp);
+    expect(localStorage.getItem(DEFAULT_PHONE_APP_KEY)).toBe(phoneApp.packageName);
+    await click('[data-testid="app-list-item-default-phone"]');
+    expect(container.querySelector('[data-testid="screen-contacts"]')).not.toBeNull();
+    expect(localStorage.getItem(DEFAULT_PHONE_APP_KEY)).toBe('default-phone');
   });
   test('Home, Messages entry and return never fetch or subscribe to retired provider work', async () => {
     const names = ['getDeviceConversations', 'getDeviceThread', 'getDeviceNotificationConversations', 'getDeviceRecentCalls', 'subscribeToSmsUpdates', 'subscribeToNotificationMessages', 'subscribeToRecentCallsUpdates'];

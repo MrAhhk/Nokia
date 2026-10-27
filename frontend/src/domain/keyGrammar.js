@@ -22,6 +22,7 @@ export const KEY_INTENTS = Object.freeze({
   SOFT_RIGHT: "SOFT_RIGHT",
   HASH: "HASH",
   GREEN: "GREEN",
+  PHONE: "PHONE",
   CAPS_LOCK: "CAPS_LOCK",
   NOTIFICATION_MODE: "NOTIFICATION_MODE",
   LOCK_SCREEN: "LOCK_SCREEN",
@@ -59,9 +60,8 @@ const CONTEXTUAL_INTENTS = Object.freeze({
   }),
   [KEY_INTENTS.GREEN]: Object.freeze({
     dial: KEY_INTENTS.SEND,
-    browser: KEY_INTENTS.TAB,
-    camera: KEY_INTENTS.SEND,
-    default: KEY_INTENTS.RECENT_APPS,
+    ime: KEY_INTENTS.RECENT_APPS,
+    default: KEY_INTENTS.PHONE,
   }),
   [KEY_INTENTS.SELECT]: Object.freeze({
     default: KEY_INTENTS.SELECT,

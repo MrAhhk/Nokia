@@ -9,8 +9,8 @@ import {
 } from "./keyGrammar";
 
 describe("unified Nokia key grammar", () => {
-  it('routes the camera green key to its gallery action', () => {
-    expect(resolveContextualIntent(KEY_INTENTS.GREEN, 'camera')).toBe(KEY_INTENTS.SEND);
+  it('routes the launcher green key to the preferred Phone', () => {
+    expect(resolveContextualIntent(KEY_INTENTS.GREEN, 'camera')).toBe(KEY_INTENTS.PHONE);
   });
   it("dispatches semantic intents by stable priority", () => {
     const calls = [];
@@ -39,18 +39,19 @@ describe("unified Nokia key grammar", () => {
     expect(resolveContextualIntent(KEY_INTENTS.HASH, "dial")).toBe(KEY_INTENTS.HASH);
     expect(resolveContextualIntent(KEY_INTENTS.HASH, "default")).toBe("CAPS_LOCK");
     expect(resolveContextualIntent(KEY_INTENTS.GREEN, "dial")).toBe(KEY_INTENTS.SEND);
-    expect(resolveContextualIntent(KEY_INTENTS.GREEN, "browser")).toBe(KEY_INTENTS.TAB);
-    expect(resolveContextualIntent(KEY_INTENTS.GREEN, "default")).toBe(KEY_INTENTS.RECENT_APPS);
+    expect(resolveContextualIntent(KEY_INTENTS.GREEN, "browser")).toBe(KEY_INTENTS.PHONE);
+    expect(resolveContextualIntent(KEY_INTENTS.GREEN, "default")).toBe(KEY_INTENTS.PHONE);
   });
 
   it("preserves the accepted launcher grammar for every existing context", () => {
     const expected = {
-      home: { SOFT_LEFT: "GOTO", GREEN: "RECENT_APPS", SOFT_RIGHT: "SETTINGS" },
+      home: { SOFT_LEFT: "GOTO", GREEN: "PHONE", SOFT_RIGHT: "SETTINGS" },
       dial: { SOFT_LEFT: "SEND", GREEN: "SEND", SOFT_RIGHT: "DELETE" },
-      browser: { SOFT_LEFT: "DELETE", GREEN: "TAB", SOFT_RIGHT: "BACK" },
-      menu: { SOFT_LEFT: "DELETE", GREEN: "RECENT_APPS", SOFT_RIGHT: "BACK" },
-      settings: { SOFT_LEFT: "DELETE", GREEN: "RECENT_APPS", SOFT_RIGHT: "BACK" },
-      messages: { SOFT_LEFT: "DELETE", GREEN: "RECENT_APPS", SOFT_RIGHT: "BACK", SELECT: "SELECT" },
+      browser: { SOFT_LEFT: "DELETE", GREEN: "PHONE", SOFT_RIGHT: "BACK" },
+      menu: { SOFT_LEFT: "DELETE", GREEN: "PHONE", SOFT_RIGHT: "BACK" },
+      settings: { SOFT_LEFT: "DELETE", GREEN: "PHONE", SOFT_RIGHT: "BACK" },
+      ime: { SOFT_LEFT: "DELETE", GREEN: "RECENT_APPS", SOFT_RIGHT: "BACK" },
+      messages: { SOFT_LEFT: "DELETE", GREEN: "PHONE", SOFT_RIGHT: "BACK", SELECT: "SELECT" },
     };
 
     Object.entries(expected).forEach(([context, mappings]) => {

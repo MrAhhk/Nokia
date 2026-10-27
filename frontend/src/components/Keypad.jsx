@@ -13,7 +13,7 @@ import {
   Music2
 } from "lucide-react";
 
-const Keypad = ({ onKeypadPress, variant = "default", appearance = "nokia" }) => {
+const Keypad = ({ onKeypadPress, variant = "default", appearance = "nokia", callLabel = "Phone or Call" }) => {
   const lastPressRef = useRef({ key: null, time: 0 });
 
   const keys = [
@@ -60,6 +60,7 @@ const Keypad = ({ onKeypadPress, variant = "default", appearance = "nokia" }) =>
       <LauncherKeypad
         onPress={handleKeyPress}
         appearance={appearance}
+        callLabel={callLabel}
       />
     );
   }
@@ -197,7 +198,7 @@ const HandsetLegend = ({ end = false }) => (
   </svg>
 );
 
-const LauncherKeypad = memo(({ onPress, appearance = "nokia" }) => {
+const LauncherKeypad = memo(({ onPress, appearance = "nokia", callLabel = "Phone or Call" }) => {
   const isSidephone = appearance === "sidephone";
   const longPressTimersRef = useRef(new Map());
   const longPressFiredRef = useRef(new Map());
@@ -326,7 +327,7 @@ const LauncherKeypad = memo(({ onPress, appearance = "nokia" }) => {
           data-testid="keypad-btn-tab"
           onPointerDown={() => handlePointerDownKey("GREEN")}
           onClick={() => handleClickKey("GREEN")}
-          aria-label="Call or Tab"
+          aria-label={callLabel}
         >
           <span className="physical-key__face">
             {isSidephone ? <SidephoneHandset /> : <HandsetLegend />}

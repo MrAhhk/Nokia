@@ -112,7 +112,7 @@ test("system IME applies the current shared default control grammar", () => {
 
   act(() => container.querySelector('button[aria-label="Go to or Delete"]').click());
   act(() => container.querySelector('button[aria-label="Settings or Back"]').click());
-  act(() => container.querySelector('button[aria-label="Call or Tab"]').click());
+  act(() => container.querySelector('button[aria-label="Recent apps"]').click());
   act(() => container.querySelector('button[aria-label="Home"]').click());
 
   expect(window.NokiaIMEBridge.deleteSurroundingText).toHaveBeenCalledWith(1, 0);

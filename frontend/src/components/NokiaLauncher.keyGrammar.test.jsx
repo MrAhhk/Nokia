@@ -150,14 +150,16 @@ describe("contextual physical-key grammar", () => {
     act(() => root.unmount());
   });
 
-  test("green key directly dials when dialing, and opens recent apps in menu/settings", async () => {
+  test("green key opens Contacts and still calls explicitly when dialing", async () => {
     const makePhoneCall = jest.spyOn(launcherApps, "makePhoneCall").mockResolvedValue({ called: true });
     const openRecentApps = jest.spyOn(launcherApps, "openRecentApps").mockResolvedValue({ success: true });
     const { container, root } = await mountLauncher();
 
-    // In home/settings: green key opens recent apps
+    // The initial preferred Phone is built-in Contacts.
     click(container, '[data-testid="keypad-btn-tab"]');
-    expect(openRecentApps).toHaveBeenCalled();
+    expect(openRecentApps).not.toHaveBeenCalled();
+    expect(container.querySelector('[data-testid="screen-contacts"]')).not.toBeNull();
+    click(container, '[data-testid="keypad-btn-end"]');
     expect(makePhoneCall).not.toHaveBeenCalled();
 
     // Now enter dial numbers

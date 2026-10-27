@@ -133,7 +133,7 @@ const NokiaSystemKeyboard = () => {
       catch (_err) { soundPrefs = { ...soundPrefs, keypadTone: "off" }; }
     }
     playKeypadTone(key, soundPrefs.keypadTone, soundPrefs.volume, soundPrefs.vibrate);
-    const semanticKey = resolveContextualIntent(key, "default");
+    const semanticKey = resolveContextualIntent(key, "ime");
 
     const deleteCharacter = () => {
       if (!multiTapComposerRef.current?.cancelPending()) {
@@ -211,7 +211,7 @@ const NokiaSystemKeyboard = () => {
         </svg>
       </div>
       <div className="nokia-launcher__keypad w-full flex items-center justify-center">
-        <Keypad variant="launcher" onKeypadPress={handleKeyPress} />
+        <Keypad callLabel="Recent apps" variant="launcher" onKeypadPress={handleKeyPress} />
       </div>
     </div>
   );

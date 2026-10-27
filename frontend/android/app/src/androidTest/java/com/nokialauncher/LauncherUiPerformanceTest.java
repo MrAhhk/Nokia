@@ -77,6 +77,9 @@ public class LauncherUiPerformanceTest {
                     tapControl("[data-testid=keypad-btn-end]");waitFor("!!document.querySelector('[data-testid=screen-home]')");
                     tapControl("[data-testid=home-menu-item-phone]");waitFor("!!document.querySelector('[data-testid=screen-contacts]')");
                     tapControl("[data-testid=keypad-btn-end]");waitFor("!!document.querySelector('[data-testid=screen-home]')");
+                    tapControl("[data-testid=keypad-btn-tab]");waitFor("!!document.querySelector('[data-testid=screen-contacts]')");
+                    assertEquals("Green opens initial Phone without dialing","true",js("!document.querySelector('[data-testid=screen-dial]')"));
+                    tapControl("[data-testid=keypad-btn-end]");waitFor("!!document.querySelector('[data-testid=screen-home]')");
                     js("window.__optionAFrames=[];document.querySelector('[data-testid=keypad-btn-2]').addEventListener('pointerdown',()=>{let t=performance.now();requestAnimationFrame(()=>window.__optionAFrames.push(performance.now()-t))})");
                     for(int i=0;i<20;i++) { tapControl("[data-testid=keypad-btn-2]");waitFor("document.querySelector('.lcd-dial-number').textContent.length==="+(i+1)); }
                     waitFor("window.__optionAFrames.length===20");

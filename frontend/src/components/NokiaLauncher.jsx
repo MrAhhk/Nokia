@@ -762,6 +762,19 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     });
   }, [homeShortcuts]);
 
+  const openPreferredPhone = useCallback(() => {
+    const defaultPhoneApp = getDefaultApp("phone", apps);
+    if (!defaultPhoneApp || defaultPhoneApp.action === "default-phone" || defaultPhoneApp.id === "default-phone") {
+      setSearchActive(false);
+      setCommittedText("");
+      clearPending();
+      setSelectedIndex(0);
+      setCurrentView("contacts");
+    } else {
+      launchInstalledApp(defaultPhoneApp).catch((err) => console.error("Error opening phone:", err));
+    }
+  }, [apps, clearPending]);
+
   const lastOpenAppTimeRef = useRef(0);
   const handleOpenApp = useCallback((app) => {
     if (!app) return;
@@ -861,16 +874,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       return;
     }
     if (app.action === "default-phone" || app.id === "phone" || app.id === "default-phone") {
-      const defaultPhoneApp = getDefaultApp("phone", apps);
-      if (!defaultPhoneApp || defaultPhoneApp.action === "default-phone" || defaultPhoneApp.id === "default-phone") {
-        setSearchActive(false);
-        setCommittedText("");
-        clearPending();
-        setSelectedIndex(0);
-        setCurrentView("contacts");
-      } else {
-        launchInstalledApp(defaultPhoneApp).catch((err) => console.error("Error opening phone:", err));
-      }
+      openPreferredPhone();
       return;
     }
     if (app.action === "default-maps" || app.id === "maps") {
@@ -897,7 +901,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       return;
     }
     launchInstalledApp(app).catch((err) => console.error("Error launching app:", err));
-  }, [currentView, apps, dumbMode, openDumbMode, clearPending, onboardingActive, onboardingChoosing, nextOnboardingStep]);
+  }, [currentView, apps, dumbMode, openDumbMode, clearPending, openPreferredPhone, onboardingActive, onboardingChoosing, nextOnboardingStep]);
 
   const handleAppLongPress = useCallback((item) => {
     if (!item) return;
@@ -1017,16 +1021,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
           setCurrentView("maps");
         }
       } else if (target === "phone") {
-        const defaultPhoneApp = getDefaultApp("phone", apps);
-        if (!defaultPhoneApp || defaultPhoneApp.action === "default-phone" || defaultPhoneApp.id === "default-phone") {
-          setSearchActive(false);
-          setCommittedText("");
-          clearPending();
-          setSelectedIndex(0);
-          setCurrentView("contacts");
-        } else {
-          launchInstalledApp(defaultPhoneApp).catch((err) => console.error("Error opening phone:", err));
-        }
+        openPreferredPhone();
       } else if (target === "camera") {
         const defaultCameraApp = getDefaultApp("camera", apps);
         if (!defaultCameraApp || defaultCameraApp.action === "built-in-camera" || defaultCameraApp.id === "built-in-camera") {
@@ -1048,7 +1043,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
         handleMakeCall(contact.number);
       }
     }
-  }, [currentView, selectedIndex, visibleMenuItems, handleOpenApp, homeShortcuts, openBuiltInBrowser, activateSetting, apps, clearPending, handleMakeCall]);
+  }, [currentView, selectedIndex, visibleMenuItems, handleOpenApp, homeShortcuts, openBuiltInBrowser, activateSetting, apps, clearPending, handleMakeCall, openPreferredPhone]);
 
   const handleBack = useCallback(() => {
 
@@ -1356,6 +1351,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
         [KEY_INTENTS.DELETE]: handleUniversalDelete,
         [KEY_INTENTS.SELECT]: handleUniversalSelect,
         [KEY_INTENTS.SEND]: handleUniversalSend,
+        [KEY_INTENTS.PHONE]: openPreferredPhone,
         [KEY_INTENTS.TAB]: handleUniversalTab,
         [KEY_INTENTS.RECENT_APPS]: handleUniversalRecentApps,
         [KEY_INTENTS.UP]: () => handleUniversalDirection(KEY_INTENTS.UP),
@@ -1482,6 +1478,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       handleUniversalSelect,
       handleUniversalSend,
       handleUniversalTab,
+      openPreferredPhone,
       handleUniversalRecentApps,
       handleNotificationModeCycle,
       returnHome,

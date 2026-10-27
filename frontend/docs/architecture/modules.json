@@ -139,7 +139,7 @@
         "recent-calls",
         "call-log"
       ],
-      "trace": "Home DOWN and default Phone icon -> built-in Contacts -> explicit contact CALL_PHONE. Number entry from Home still opens the existing dial keypad. No call-log provider.",
+      "trace": "Home DOWN -> built-in Contacts; Green and Phone icon -> saved Phone choice (initially built-in Contacts) -> explicit contact CALL_PHONE. Number entry from Home still opens the existing dial keypad. No call-log provider.",
       "files": [
         "src/components/NokiaLauncher.jsx",
         "src/components/Screen.jsx",

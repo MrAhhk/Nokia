@@ -1,4 +1,3 @@
-import { sendOutgoingMessage } from "@/features/messages/outgoingMessage";
 import { lazy, Suspense, useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from "react";
 import useWeekCheckIn from "@/features/checkIn/useWeekCheckIn";
 import Screen from "./Screen";
@@ -25,7 +24,7 @@ import OnboardingGuide from "@/features/onboarding/OnboardingGuide";
 import useOnboarding from "@/features/onboarding/useOnboarding";
 import DefaultLauncherNotice from "@/features/onboarding/DefaultLauncherNotice";
 import AccessibilityHomeNotice from "@/features/onboarding/AccessibilityHomeNotice";
-import { pauseAudioEngine, playKeypadTone, preloadKeypadAudio, playNotificationTone } from "@/features/sound/nokiaAudioEngine";
+import { pauseAudioEngine, playKeypadTone, preloadKeypadAudio } from "@/features/sound/nokiaAudioEngine";
 import { loadSoundSettings, SOUND_SETTINGS_CHANGED_EVENT, _resetSoundSettingsCache } from "@/features/sound/soundStorage";
 import {
   TONE_SETUP_STATES,
@@ -38,29 +37,12 @@ import {
   cycleNotificationMode,
   applySystemTone,
   getDeviceContacts,
-  getDeviceRecentCalls,
-  STATIC_FALLBACK_RECENT_CALLS,
-  subscribeToRecentCallsUpdates,
-  deleteDeviceRecentCall,
-  getDeviceConversations,
-  getDeviceThread,
-  sendDeviceSms,
-  deleteDeviceConversation,
-  deleteDeviceMessage,
-  markDeviceConversationRead,
-  subscribeToSmsUpdates,
-  getDeviceNotificationConversations,
-  replyDeviceNotification,
-  subscribeToNotificationMessages,
   subscribeToNotificationCounts,
-  checkNotificationAccess,
   getDeviceStatus,
   getSystemToneAccess,
   launchInstalledApp,
   openAppRemovalSettings,
   makePhoneCall,
-  openDefaultMaps,
-  openDefaultPhone,
   openNotificationAccessSettings,
   openSystemSetting,
   openWebUrl,
@@ -72,11 +54,9 @@ import {
   lockScreen,
   openRecentApps,
   subscribeToAccessibilityDisclosureRequests,
-  selectDefaultApp,
   triggerHaptic,
   syncKeyboardSoundSettings,
 } from "@/lib/launcherApps";
-import { getReadMap, markAddressAsRead, isConversationUnread } from "@/lib/smsReadStatus";
 import { createMultiTapComposer } from "@/domain/multiTapComposer";
 import {
   KEY_INTENTS,
@@ -192,13 +172,12 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   );
   const selectedIndexRef = useRef(selectedIndex);
   selectedIndexRef.current = selectedIndex;
-  const lastNotificationToneTimeRef = useRef(0);
+
   const [currentTime, setCurrentTime] = useState(new Date());
   const [settingsReturnView, setSettingsReturnView] = useState("home");
   const [cameraReturnView, setCameraReturnView] = useState("home");
   const [defaultAppsVersion, setDefaultAppsVersion] = useState(0);
   const lastViewChangeTimeRef = useRef(Date.now());
-  const lastOpenConvTimeRef = useRef(0);
 
   // Hard outer window lock: absolute zero scroll offset on outer viewport
   useEffect(() => {
@@ -238,40 +217,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     };
   }, [onboarding.active, currentView]);
 
-  const [recentCalls, setRecentCalls] = useState(() => window.Capacitor?.Plugins?.LauncherApps ? [] : STATIC_FALLBACK_RECENT_CALLS);
-
-  const refreshRecentCalls = useCallback(async (force = false) => {
-    try {
-      const loaded = await getDeviceRecentCalls(force);
-      if (Array.isArray(loaded)) {
-        setRecentCalls(loaded);
-      }
-    } catch (err) {
-      console.warn("Failed to load recent calls:", err);
-    }
-  }, []);
-
-  const [conversations, setConversations] = useState([]);
-  const [activeThread, setActiveThread] = useState(null);
-  const activeThreadRef = useRef(activeThread);
-  activeThreadRef.current = activeThread;
-  const resumeRefreshHandledRef = useRef(true);
-  const savedMessagesIndexRef = useRef(1);
-  const [threadMessages, setThreadMessages] = useState([]);
-  const threadMessagesRef = useRef(threadMessages);
-  threadMessagesRef.current = threadMessages;
   const prevViewRef = useRef(currentView);
-  const [composeRecipient, setComposeRecipient] = useState("");
-  const [composeRecipientNumber, setComposeRecipientNumber] = useState("");
-  const [composeField, setComposeField] = useState("recipient"); // "recipient" | "body"
-  const composeFieldRef = useRef(composeField);
-  composeFieldRef.current = composeField;
-  const [recipientInputMode, setRecipientInputMode] = useState("digits"); // "digits" | "multi-tap"
-  const recipientInputModeRef = useRef(recipientInputMode);
-  recipientInputModeRef.current = recipientInputMode;
-  const [notificationAccessGranted, setNotificationAccessGranted] = useState(true);
-  const isSendingRef = useRef(false);
-  const lastRefreshTimeRef = useRef(0);
   const soundPrefsRef = useRef(loadSoundSettings());
 
   useEffect(() => {
@@ -287,301 +233,6 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       window.removeEventListener(SOUND_SETTINGS_CHANGED_EVENT, handleStorage);
     };
   }, []);
-
-  const refreshConversations = useCallback(async (forceRefresh = false) => {
-    const now = Date.now();
-    if (forceRefresh && now - lastRefreshTimeRef.current < 2000) {
-      return;
-    }
-    lastRefreshTimeRef.current = now;
-    try {
-      checkNotificationAccess()
-        .then((has) => {
-          if (has) setNotificationAccessGranted(true);
-        })
-        .catch(() => {});
-      const smsRequest = getDeviceConversations(forceRefresh).catch(() => []);
-      // Phone messages do not depend on the notification listener being ready.
-      smsRequest.then((sms) => {
-        if (!Array.isArray(sms)) return;
-        const readMap = getReadMap();
-        const updated = sms.map(c => ({ ...c, source: "sms", unread: isConversationUnread(c, readMap) }));
-        setConversations(previous => [...updated, ...previous.filter(c => c.source === "notification")]
-          .sort((a, b) => (b.date || 0) - (a.date || 0)));
-      });
-      const [loadedSms, loadedNotifs] = await Promise.all([
-        smsRequest,
-        getDeviceNotificationConversations().catch(() => []),
-      ]);
-
-      const smsArray = Array.isArray(loadedSms) ? loadedSms : [];
-      const notifArray = Array.isArray(loadedNotifs) ? loadedNotifs : [];
-      const readMap = getReadMap();
-
-      const updatedSms = smsArray.map((c) => ({
-        ...c,
-        source: "sms",
-        unread: isConversationUnread(c, readMap),
-      }));
-
-      const updatedNotifs = notifArray.map((n) => ({
-        ...n,
-        source: "notification",
-        unread: n.unread && isConversationUnread(n, readMap),
-      }));
-
-      setConversations((prev) => {
-        const combined = [...updatedNotifs, ...updatedSms];
-        if (prev && prev.length > 0) {
-          prev.forEach((p) => {
-            if (p.unread && isConversationUnread(p, readMap)) {
-              const pClean = (p.address || "").replace(/[^0-9+]/g, "");
-              const exists = combined.some((m) => {
-                if (m.threadId && p.threadId && m.threadId === p.threadId) return true;
-                const mClean = (m.address || "").replace(/[^0-9+]/g, "");
-                return (pClean && mClean && (pClean.includes(mClean) || mClean.includes(pClean))) || m.address === p.address;
-              });
-              if (!exists) {
-                combined.unshift(p);
-              }
-            }
-          });
-        }
-        return combined.sort((a, b) => (b.date || 0) - (a.date || 0));
-      });
-    } catch (err) {
-      console.warn("Failed to load device conversations:", err);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (onboarding.active) return;
-    let active = true;
-    refreshConversations();
-
-    const unsubscribeRecentCalls = subscribeToRecentCallsUpdates(async () => {
-      // The facade invalidates the snapshot; hidden history refreshes on entry.
-      if (!active || currentViewRef.current !== "recent-calls" || document.hidden) return;
-      refreshRecentCalls(true);
-    });
-
-    const unsubscribeSms = subscribeToSmsUpdates(async (event) => {
-      if (!active || !event || !event.body || !event.address) return;
-      const cleanAddr = (event.address || "").replace(/[^0-9+]/g, "");
-      const isCurrentlyInThisThread = activeThreadRef.current && (
-        ((activeThreadRef.current.address || "").replace(/[^0-9+]/g, "") === cleanAddr) ||
-        activeThreadRef.current.address === event.address
-      );
-
-      if (isCurrentlyInThisThread) {
-        markAddressAsRead(event.address, activeThreadRef.current?.threadId);
-        markDeviceConversationRead(activeThreadRef.current?.threadId, event.address);
-      }
-
-      // Optimistically update conversation list with 0ms delay
-      setConversations((prev) => {
-        const existingIdx = prev.findIndex((c) => {
-          const cClean = (c.address || "").replace(/[^0-9+]/g, "");
-          return (cleanAddr && cClean && (cleanAddr.includes(cClean) || cClean.includes(cleanAddr))) || c.address === event.address;
-        });
-        const currentItem = existingIdx >= 0 ? prev[existingIdx] : null;
-        const updatedItem = currentItem
-          ? {
-              ...currentItem,
-              snippet: event.body,
-              date: event.date || Date.now(),
-              unread: !isCurrentlyInThisThread,
-            }
-          : {
-              threadId: `temp_${Date.now()}`,
-              address: event.address,
-              contactName: event.address,
-              snippet: event.body,
-              date: event.date || Date.now(),
-              msgCount: 1,
-              unread: !isCurrentlyInThisThread,
-              source: "sms",
-            };
-        const filtered = existingIdx >= 0 ? prev.filter((_, idx) => idx !== existingIdx) : prev;
-        return [updatedItem, ...filtered];
-      });
-
-      // Optimistically update active thread with 0ms delay
-      if (isCurrentlyInThisThread) {
-        setThreadMessages((prev) => {
-          const exists = prev.some(
-            (m) => m.body === event.body && Math.abs((m.date || 0) - (event.date || 0)) < 3000
-          );
-          if (exists) return prev;
-          const wasAtBottom = selectedIndexRef.current >= prev.length - 2;
-          const next = [
-            ...prev,
-            {
-              id: `incoming_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-              address: event.address,
-              body: event.body,
-              date: event.date || Date.now(),
-              type: 1,
-              unread: false,
-            },
-          ];
-          const bounded = next.length > 120 ? next.slice(next.length - 120) : next;
-          if (wasAtBottom) {
-            setSelectedIndex(bounded.length - 1);
-          }
-          return bounded;
-        });
-      }
-
-      // Throttle notification tone so spam bursts do not overload the audio thread
-      const now = Date.now();
-      if (now - lastNotificationToneTimeRef.current > 1200) {
-        lastNotificationToneTimeRef.current = now;
-        try {
-          const soundPrefs = soundPrefsRef.current || loadSoundSettings();
-          playNotificationTone(soundPrefs.messageTone, soundPrefs.volume, soundPrefs.vibrate);
-        } catch (_err) {}
-      }
-    });
-
-    const unsubscribeNotifs = subscribeToNotificationMessages(async (event) => {
-      if (event?.imageOnly) {
-        if (!active) return;
-        setConversations((items) => items.map((item) => item.id === event.id ? { ...item, imageUrl: event.imageUrl } : item));
-        setThreadMessages((items) => items.map((item) => item.id === event.id ? { ...item, imageUrl: event.imageUrl } : item));
-        return;
-      }
-      if (!active) return;
-      if (event && event.body && event.address) {
-        const isCurrentlyInThisThread = activeThreadRef.current && (
-          activeThreadRef.current.id === event.id ||
-          activeThreadRef.current.threadId === event.threadId ||
-          activeThreadRef.current.notificationKey === event.notificationKey ||
-          (activeThreadRef.current.address === event.address && activeThreadRef.current.source === "notification")
-        );
-
-        if (isCurrentlyInThisThread) {
-          markAddressAsRead(event.address, event.threadId);
-        }
-
-        setConversations((prev) => {
-          const notifItem = {
-            id: event.id || `notif_${Date.now()}`,
-            threadId: event.threadId,
-            address: event.address,
-            contactName: event.contactName || event.address,
-            appTag: event.appTag || "[MSG]",
-            appName: event.appName || "Message",
-            packageName: event.packageName,
-            notificationKey: event.notificationKey,
-            snippet: event.body,
-            imageUrl: event.imageUrl,
-            date: event.date || Date.now(),
-            msgCount: 1,
-            unread: !isCurrentlyInThisThread,
-            canReply: event.canReply !== false,
-            source: "notification",
-          };
-          const filtered = (prev || []).filter((c) => c.threadId !== event.threadId && c.id !== event.id);
-          return [notifItem, ...filtered];
-        });
-
-        if (isCurrentlyInThisThread) {
-          setThreadMessages((prev) => {
-            const alreadyHas = prev.some(
-              (m) => m.body === event.body && Math.abs((m.date || 0) - (event.date || 0)) < 4000
-            );
-            if (alreadyHas) return prev;
-            const wasAtBottom = selectedIndexRef.current >= prev.length - 2;
-            const next = [
-              ...prev,
-              {
-                id: `in_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-                address: event.address,
-                body: event.body,
-                imageUrl: event.imageUrl,
-                date: event.date || Date.now(),
-                type: 1,
-                unread: false,
-              },
-            ];
-            const bounded = next.length > 120 ? next.slice(next.length - 120) : next;
-            if (wasAtBottom) {
-              setSelectedIndex(bounded.length - 1);
-            }
-            return bounded;
-          });
-        }
-
-        // Throttle notification tone so spam bursts do not overload the audio thread
-        const now = Date.now();
-        if (now - lastNotificationToneTimeRef.current > 1200) {
-          lastNotificationToneTimeRef.current = now;
-          try {
-            const soundPrefs = soundPrefsRef.current || loadSoundSettings();
-            playNotificationTone(soundPrefs.messageTone, soundPrefs.volume, soundPrefs.vibrate);
-          } catch (_err) {}
-        }
-      }
-    });
-
-    const refreshVisibleProvider = () => {
-      if (!active || document.visibilityState === "hidden") return;
-
-      const visibleView = currentViewRef.current;
-      if (visibleView === "recent-calls") {
-        refreshRecentCalls(true);
-        return;
-      }
-      if (visibleView !== "messages" && visibleView !== "message-thread") return;
-
-      refreshConversations(true);
-      const thread = activeThreadRef.current;
-      if (visibleView === "message-thread" && thread && thread.source !== "notification") {
-        getDeviceThread(thread.threadId, thread.address, true)
-          .then((msgs) => {
-            const currentThread = activeThreadRef.current;
-            const isSameThread = currentThread &&
-              currentViewRef.current === "message-thread" &&
-              currentThread.threadId === thread.threadId &&
-              currentThread.address === thread.address;
-            if (active && isSameThread && Array.isArray(msgs)) setThreadMessages(msgs);
-          })
-          .catch(() => {});
-      }
-    };
-
-    const handleResumeOrFocus = () => {
-      if (!active || document.visibilityState === "hidden" || resumeRefreshHandledRef.current) return;
-      resumeRefreshHandledRef.current = true;
-      refreshVisibleProvider();
-    };
-
-    const handleBlur = () => {
-      resumeRefreshHandledRef.current = false;
-    };
-
-    window.addEventListener("focus", handleResumeOrFocus);
-    window.addEventListener("blur", handleBlur);
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        handleResumeOrFocus();
-      } else {
-        resumeRefreshHandledRef.current = false;
-      }
-    };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
-    return () => {
-      active = false;
-      unsubscribeRecentCalls();
-      unsubscribeSms();
-      unsubscribeNotifs();
-      window.removeEventListener("focus", handleResumeOrFocus);
-      window.removeEventListener("blur", handleBlur);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-    };
-  }, [onboarding.active, refreshConversations, refreshRecentCalls]);
 
   // searchActive as both state (for UI re-render) and ref (for sync reads inside callbacks)
   const [searchActive, setSearchActive] = useState(false);
@@ -800,12 +451,6 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     };
   }, []);
 
-  const unreadSmsCount = useMemo(() => {
-    return (conversations || []).filter(
-      (c) => (c.source === "sms" || !c.packageName) && c.unread
-    ).length;
-  }, [conversations]);
-
   const homeShortcuts = useMemo(
     () => {
       void defaultAppsVersion;
@@ -825,11 +470,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
         const currentApp = shortcut.app;
 
         if (shortcut.id === "messages") {
-          const isBuiltIn = !currentApp || currentApp.id === "built-in-messages" || currentApp.action === "built-in-messages";
-          if (isBuiltIn) {
-            return { ...shortcut, badgeCount: unreadSmsCount };
-          }
-          const pkg = currentApp.packageName || currentApp.id;
+          const pkg = currentApp?.packageName || currentApp?.id;
           const count = pkg && pkgCounts[pkg] ? pkgCounts[pkg] : 0;
           return { ...shortcut, badgeCount: count };
         }
@@ -858,7 +499,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
         return { ...shortcut, badgeCount: count };
       });
     },
-    [apps, installedApps, dumbMode, defaultAppsVersion, deviceStatus?.packageNotificationCounts, unreadSmsCount]
+    [apps, installedApps, dumbMode, defaultAppsVersion, deviceStatus?.packageNotificationCounts]
   );
 
   const drawerApps = useMemo(() => orderDrawerApps(apps), [apps]);
@@ -939,14 +580,6 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     return null;
   }, [currentView, apps, defaultAppsVersion]);
 
-  const messageMenuItems = useMemo(() => {
-    const items = [{ id: "new_message", isNewMessage: true }];
-    if (!notificationAccessGranted) {
-      items.push({ id: "enable_notification_access", isNotificationAccessPrompt: true });
-    }
-    return [...items, ...(conversations || [])];
-  }, [conversations, notificationAccessGranted]);
-
   const menuItems = useMemo(() => {
     return currentView === "home"
       ? homeShortcuts
@@ -954,20 +587,15 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
         ? settingsItems
         : currentView === "contacts"
           ? deviceContacts
-          : currentView === "recent-calls"
-            ? recentCalls
-            : currentView === "messages"
-              ? messageMenuItems
-              : currentView === "ai" || currentView === "maps" || currentView === "phone" || currentView === "cameras" || currentView === "messages-picker"
-                ? (categoryFilteredApps || [])
-                : drawerApps;
-  }, [currentView, homeShortcuts, settingsItems, deviceContacts, recentCalls, messageMenuItems, categoryFilteredApps, drawerApps]);
+          : currentView === "ai" || currentView === "maps" || currentView === "phone" || currentView === "cameras" || currentView === "messages-picker"
+            ? (categoryFilteredApps || [])
+            : drawerApps;
+  }, [currentView, homeShortcuts, settingsItems, deviceContacts, categoryFilteredApps, drawerApps]);
 
   // Reset selection before the new LCD view is painted. A passive effect lets
   // Home/Menu/Settings show the previous view's selected row for one frame.
   useLayoutEffect(() => {
     if (prevViewRef.current === currentView) return;
-    const prev = prevViewRef.current;
     prevViewRef.current = currentView;
 
     if (currentView === "home") {
@@ -975,37 +603,8 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       return;
     }
 
-    if (currentView === "recent-calls") {
-      setSelectedIndex(0);
-      refreshRecentCalls(true);
-      return;
-    }
-
-    if (currentView === "messages") {
-      if (prev === "message-thread" || prev === "message-compose") {
-        const restoreIdx = savedMessagesIndexRef.current;
-        if (restoreIdx != null && restoreIdx >= 0) {
-          setSelectedIndex(restoreIdx);
-          return;
-        }
-      }
-      setSelectedIndex(conversations.length > 0 ? 1 : 0);
-      return;
-    }
-
-    if (currentView === "message-thread") {
-      const len = threadMessagesRef.current?.length || 0;
-      setSelectedIndex(len > 0 ? len - 1 : 0);
-      return;
-    }
-
-    if (currentView === "message-compose") {
-      return;
-    }
-
     setSelectedIndex(0);
-  }, [currentView, refreshRecentCalls, conversations.length]);
-
+  }, [currentView]);
 
   // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -1087,41 +686,8 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   const fullInput = committedText + pendingChar; // what the user has typed so far
 
   const visibleMenuItems = useMemo(() => {
-    if (!["menu", "settings", "contacts", "recent-calls", "messages", "ai", "maps", "phone", "cameras", "messages-picker"].includes(currentView) || !fullInput) return menuItems;
-    if (currentView === "messages") {
-      const q = fullInput.trim().toLowerCase();
-      return menuItems.filter((c) => {
-        if (c.id === "new_message") return true;
-        const text = `${c.contactName || ""} ${c.address || ""} ${c.snippet || ""}`.toLowerCase();
-        return text.includes(q);
-      });
-    }
-    if (currentView === "recent-calls") {
-      const q = fullInput.trim().toLowerCase();
-      const normalize = (str) =>
-        (str || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-      const normQ = normalize(q);
+    if (!["menu", "settings", "contacts", "ai", "maps", "phone", "cameras", "messages-picker"].includes(currentView) || !fullInput) return menuItems;
 
-      return menuItems
-        .map((c, index) => {
-          const name = (c.name || "").toLowerCase();
-          const normName = normalize(c.name);
-          const rawNum = (c.number || "").toLowerCase();
-          const cleanNum = rawNum.replace(/[^0-9+]/g, "");
-          const cleanQ = q.replace(/[^0-9+]/g, "");
-          const type = (c.type || "").toLowerCase();
-          let rank = Number.POSITIVE_INFINITY;
-          if (name.startsWith(q) || normName.startsWith(normQ)) rank = 0;
-          else if (name.split(/\s+/).some((w) => w.startsWith(q)) || normName.split(/\s+/).some((w) => w.startsWith(normQ))) rank = 1;
-          else if (name.includes(q) || normName.includes(normQ)) rank = 2;
-          else if (rawNum.includes(q) || (cleanQ && cleanNum.includes(cleanQ))) rank = 3;
-          else if (type.includes(q)) rank = 4;
-          return { item: c, index, rank };
-        })
-        .filter(({ rank }) => Number.isFinite(rank))
-        .sort((a, b) => a.rank - b.rank || a.index - b.index)
-        .map(({ item }) => item);
-    }
     if (currentView === "contacts") {
       const q = fullInput.trim().toLowerCase();
       const normalize = (str) =>
@@ -1155,27 +721,25 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
 
   // Reset selection to first item ONLY when typing an active search query in a list view
   useLayoutEffect(() => {
-    if (fullInput && searchActive && currentView !== "message-thread" && currentView !== "message-compose") {
+    if (fullInput && searchActive) {
       setSelectedIndex(0);
     }
   }, [fullInput, searchActive, currentView]);
 
   // Ensure selectedIndex is safely clamped within visible menu bounds
   useLayoutEffect(() => {
-    if (["home", "camera", "browser", "clock", "snake", "sound", "dumb-mode", "message-compose"].includes(currentView)) return;
-    const maxLen = currentView === "message-thread"
-      ? (threadMessages?.length || 0)
-      : visibleMenuItems.length;
+    if (["home", "camera", "browser", "clock", "snake", "sound", "dumb-mode"].includes(currentView)) return;
+    const maxLen = visibleMenuItems.length;
     if (maxLen > 0 && selectedIndex >= maxLen) {
       setSelectedIndex(maxLen - 1);
     }
-  }, [currentView, visibleMenuItems.length, threadMessages?.length, selectedIndex]);
+  }, [currentView, visibleMenuItems.length, selectedIndex]);
 
   // ── Navigation ─────────────────────────────────────────────────────────────
   const handleNavigation = useCallback(
     (direction) => {
       setSelectedIndex((prev) => {
-        const len = currentView === "message-thread" ? (threadMessagesRef.current?.length || 0) : visibleMenuItems.length;
+        const len = visibleMenuItems.length;
         if (currentView === "home") {
           return moveHomeFocus(prev, direction);
         }
@@ -1233,16 +797,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       setDefaultApp("messages", app);
       setDefaultAppsVersion((v) => v + 1);
       setCurrentView("home");
-      if (app.action === "built-in-messages" || app.id === "built-in-messages" || app.id === "messages") {
-        setSearchActive(false);
-        setCommittedText("");
-        clearPending();
-        setSelectedIndex(conversations.length > 0 ? 1 : 0);
-        setCurrentView("messages");
-        refreshConversations();
-      } else {
-        launchInstalledApp(app).catch((err) => console.error("Error launching message app:", err));
-      }
+      launchInstalledApp(app).catch((err) => console.error("Error launching message app:", err));
       return;
     }
     if (currentView === "cameras") {
@@ -1271,17 +826,16 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       launchInstalledApp(app).catch((err) => console.error("Error launching maps app:", err));
       return;
     }
-    if (app.id === "messages" || app.action === "built-in-messages") {
+    if (app.id === "messages" || app.action === "default-messages") {
       const defaultMsgApp = getDefaultApp("messages", apps);
-      if (!defaultMsgApp || defaultMsgApp.action === "built-in-messages" || defaultMsgApp.id === "built-in-messages") {
+      if (defaultMsgApp) {
+        launchInstalledApp(defaultMsgApp).catch((err) => console.error("Error launching message app:", err));
+      } else {
         setSearchActive(false);
         setCommittedText("");
         clearPending();
-        setSelectedIndex(conversations.length > 0 ? 1 : 0);
-        setCurrentView("messages");
-        refreshConversations();
-      } else {
-        launchInstalledApp(defaultMsgApp).catch((err) => console.error("Error launching message app:", err));
+        setSelectedIndex(0);
+        setCurrentView("messages-picker");
       }
       return;
     }
@@ -1296,14 +850,6 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
         setSelectedIndex(0);
         setCurrentView("ai");
       }
-      return;
-    }
-    if (app.id === "recent-calls" || app.action === "recent-calls" || app.name?.toLowerCase() === "recent calls" || app.name?.toLowerCase() === "call log" || app.name?.toLowerCase() === "cuộc gọi gần đây" || app.name?.toLowerCase() === "nhật ký cuộc gọi") {
-      setSearchActive(false);
-      setCommittedText("");
-      clearPending();
-      setSelectedIndex(0);
-      setCurrentView("recent-calls");
       return;
     }
     if (app.id === "contacts" || app.action === "contacts" || app.name?.toLowerCase() === "contacts" || app.name?.toLowerCase() === "danh bạ") {
@@ -1351,7 +897,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       return;
     }
     launchInstalledApp(app).catch((err) => console.error("Error launching app:", err));
-  }, [currentView, apps, dumbMode, openDumbMode, clearPending, refreshConversations, conversations.length, onboardingActive, onboardingChoosing, nextOnboardingStep]);
+  }, [currentView, apps, dumbMode, openDumbMode, clearPending, onboardingActive, onboardingChoosing, nextOnboardingStep]);
 
   const handleAppLongPress = useCallback((item) => {
     if (!item) return;
@@ -1398,228 +944,6 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     }
   }, [clearPending]);
 
-  const handleStartCompose = useCallback((recipient = "", number = "") => {
-    setSearchActive(false);
-    searchActiveRef.current = false;
-    setComposeRecipient(recipient);
-    setComposeRecipientNumber(number || recipient);
-    setComposeField(recipient ? "body" : "recipient");
-    setRecipientInputMode("digits");
-    setCommittedText("");
-    clearPending();
-    setCurrentView("message-compose");
-  }, [clearPending]);
-
-  const handleOpenConversation = useCallback(async (conv) => {
-    if (!conv) return;
-    const now = Date.now();
-    if (now - lastOpenConvTimeRef.current < 200) {
-      return;
-    }
-    lastOpenConvTimeRef.current = now;
-    if (conv.id === "new_message") {
-      handleStartCompose();
-      return;
-    }
-    if (conv.id === "enable_notification_access" || conv.isNotificationAccessPrompt) {
-      openNotificationListenerSettings();
-      return;
-    }
-    const currentConvIdx = visibleMenuItems.findIndex(
-      (item) => item.id === conv.id || item.threadId === conv.threadId || item.address === conv.address
-    );
-    savedMessagesIndexRef.current = currentConvIdx >= 0 ? currentConvIdx : (selectedIndex >= 0 ? selectedIndex : 1);
-
-    // Immediately mark conversation as read (remove unread black dot)
-    setConversations((prev) =>
-      prev.map((c) => {
-        const cleanAddr = (conv.address || "").replace(/[^0-9+]/g, "");
-        const cClean = (c.address || "").replace(/[^0-9+]/g, "");
-        const isMatch = (conv.threadId && c.threadId === conv.threadId) ||
-          (cleanAddr && cClean && (cleanAddr.includes(cClean) || cClean.includes(cleanAddr))) ||
-          c.address === conv.address;
-        return isMatch ? { ...c, unread: false } : c;
-      })
-    );
-    markAddressAsRead(conv.address, conv.threadId);
-    markDeviceConversationRead(conv.threadId, conv.address);
-
-    setSearchActive(false);
-    searchActiveRef.current = false;
-    setActiveThread(conv);
-    setCommittedText("");
-    clearPending();
-    setCurrentView("message-thread");
-
-    if (conv.source === "notification") {
-      setThreadMessages([
-        {
-          id: conv.id || `notif_${conv.date}`,
-          address: conv.address,
-          body: conv.snippet || "",
-          imageUrl: conv.imageUrl,
-          date: conv.date || Date.now(),
-          type: 1,
-          unread: false,
-        },
-      ]);
-      setSelectedIndex(0);
-      return;
-    }
-
-    try {
-      const msgs = await getDeviceThread(conv.threadId, conv.address);
-      setThreadMessages(msgs || []);
-      if (msgs && msgs.length > 0) {
-        setSelectedIndex(msgs.length - 1);
-      } else {
-        setSelectedIndex(0);
-      }
-    } catch (err) {
-      console.error("Error loading thread messages:", err);
-      setThreadMessages([]);
-      setSelectedIndex(0);
-    }
-  }, [handleStartCompose, visibleMenuItems, selectedIndex, clearPending]);
-
-  const handleDeleteConversation = useCallback(async (conv) => {
-    if (!conv || conv.id === "new_message" || conv.isNotificationAccessPrompt) return;
-    triggerHaptic([0, 40, 20, 40]);
-    try {
-      await deleteDeviceConversation({
-        threadId: conv.threadId,
-        address: conv.address,
-        notificationKey: conv.notificationKey || conv.id,
-        source: conv.source,
-      });
-    } catch (e) {
-      console.error("Error deleting conversation:", e);
-    }
-    setConversations((prev) =>
-      (prev || []).filter((c) => {
-        if (conv.id && c.id === conv.id) return false;
-        if (conv.threadId && c.threadId === conv.threadId) return false;
-        if (conv.address && c.address === conv.address) return false;
-        return true;
-      })
-    );
-    if (activeThreadRef.current && (
-      activeThreadRef.current.id === conv.id ||
-      activeThreadRef.current.threadId === conv.threadId ||
-      activeThreadRef.current.address === conv.address
-    )) {
-      setActiveThread(null);
-      setThreadMessages([]);
-      setCurrentView("messages");
-      setSelectedIndex(1);
-    }
-    refreshConversations(true);
-  }, [refreshConversations]);
-
-  const handleDeleteMessage = useCallback(async (msg) => {
-    if (!msg) return;
-    triggerHaptic([0, 40, 20, 40]);
-    try {
-      await deleteDeviceMessage({
-        id: msg.id,
-        notificationKey: msg.notificationKey || (typeof msg.id === "string" && msg.id.startsWith("notif_") ? msg.id : null),
-      });
-    } catch (e) {
-      console.error("Error deleting individual message:", e);
-    }
-
-    setThreadMessages((prev) => {
-      const next = (prev || []).filter((m) => {
-        if (msg.id && m.id === msg.id) return false;
-        if (msg.date && m.date === msg.date && msg.body === m.body) return false;
-        return true;
-      });
-
-      if (next.length === 0) {
-        setActiveThread(null);
-        setThreadMessages([]);
-        setCurrentView("messages");
-        setSelectedIndex(1);
-        setConversations((convs) =>
-          (convs || []).filter((c) => {
-            if (activeThreadRef.current?.id && c.id === activeThreadRef.current.id) return false;
-            if (activeThreadRef.current?.threadId && c.threadId === activeThreadRef.current.threadId) return false;
-            if (activeThreadRef.current?.address && c.address === activeThreadRef.current.address) return false;
-            return true;
-          })
-        );
-      } else {
-        setSelectedIndex((idx) => Math.min(idx, next.length - 1));
-        const latestMsg = next[next.length - 1];
-        setConversations((convs) =>
-          (convs || []).map((c) => {
-            const isMatch = (activeThreadRef.current?.id && c.id === activeThreadRef.current.id) ||
-              (activeThreadRef.current?.threadId && c.threadId === activeThreadRef.current.threadId) ||
-              (activeThreadRef.current?.address && c.address === activeThreadRef.current.address);
-            if (isMatch) {
-              return {
-                ...c,
-                snippet: latestMsg.body,
-                date: latestMsg.date,
-              };
-            }
-            return c;
-          })
-        );
-      }
-      return next;
-    });
-    refreshConversations(true);
-  }, [refreshConversations]);
-
-  const handleReplyThread = useCallback(() => {
-    const name = activeThread?.contactName || activeThread?.address || "";
-    const number = activeThread?.source === "notification" ? "" : (activeThread?.address || "");
-    handleStartCompose(name, number);
-  }, [activeThread, handleStartCompose]);
-
-  const [messageSendStatus, setMessageSendStatus] = useState("");
-  const messageDraftRef = useRef("");
-  messageDraftRef.current = (committedText + pendingChar).trim();
-  const handleSendSms = useCallback(async () => {
-    if (isSendingRef.current) return;
-    const body = (committedText + pendingChar).trim();
-    const address = (composeRecipientNumber || composeRecipient || activeThread?.address || "").trim();
-    if (!address) { setComposeField("recipient"); return; }
-    if (!body) { setComposeField("body"); return; }
-    isSendingRef.current = true;
-    commitPending();
-    setMessageSendStatus("Sending…");
-    try {
-      const notification = activeThread?.source === "notification" || Boolean(activeThread?.notificationKey);
-      await sendOutgoingMessage({ address, body, notification,
-        notificationKey: activeThread?.notificationKey || (notification ? activeThread?.id : undefined) },
-        { sendSms: sendDeviceSms, replyNotification: replyDeviceNotification });
-      setMessageSendStatus("Sent");
-      // Never erase text typed while the asynchronous send was in flight.
-      if (messageDraftRef.current === body) { setCommittedText(""); clearPending(); }
-      markAddressAsRead(address, activeThread?.threadId);
-      refreshConversations(true);
-      // A completed request must not redirect the user from another screen/thread.
-      if (currentViewRef.current === currentView && activeThreadRef.current === activeThread) {
-        const sent = { id: `sent_${Date.now()}`, address, body, date: Date.now(), type: 2, unread: false };
-        setThreadMessages((prev) => currentView === "message-compose" ? [sent] : [...prev, sent].slice(-120));
-        if (currentView === "message-compose") {
-          setActiveThread({ address, contactName: composeRecipient, threadId: "", source: "sms" });
-          setCurrentView("message-thread");
-        }
-      }
-    } catch (error) {
-      const code = String(error?.message || "");
-      setMessageSendStatus(code.includes("recipient") ? "Select a phone number first" :
-        code.includes("unconfirmed") ? "Send not confirmed. Check before retrying." :
-        "Send failed or incomplete. Draft kept.");
-    } finally {
-      isSendingRef.current = false;
-    }
-  }, [committedText, pendingChar, composeRecipientNumber, composeRecipient, activeThread,
-    commitPending, clearPending, refreshConversations, currentView]);
-
   const activateSetting = useCallback((setting) => {
     if (isDumbModeBlocked(setting, dumbMode)) { openDumbMode(); return; }
     const action = resolveSettingAction(setting);
@@ -1660,21 +984,6 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       });
   }, []);
 
-  const handleDeleteRecentCall = useCallback(async (callToDelete) => {
-    const item = (callToDelete && callToDelete.id) ? callToDelete : visibleMenuItems[selectedIndex];
-    if (!item?.id) return;
-    triggerHaptic(65);
-    const result = await deleteDeviceRecentCall(item.id);
-    if (!result?.success) return;
-    setRecentCalls((prev) => {
-      const next = prev.filter((c) => c.id !== item.id);
-      if (currentViewRef.current === "recent-calls") {
-        setSelectedIndex((idx) => Math.max(0, Math.min(idx, next.length - 1)));
-      }
-      return next;
-    });
-  }, [selectedIndex, visibleMenuItems]);
-
   const handleSelect = useCallback(() => {
     if (currentView === "home") {
       const target = HOME_FOCUS_TARGETS[selectedIndex];
@@ -1684,17 +993,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       } else if (target === "search") {
         openBuiltInBrowser();
       } else if (target === "messages") {
-        const defaultMsgApp = getDefaultApp("messages", apps);
-        if (!defaultMsgApp || defaultMsgApp.action === "built-in-messages" || defaultMsgApp.id === "built-in-messages") {
-          setSearchActive(false);
-          setCommittedText("");
-          clearPending();
-          setSelectedIndex(conversations.length > 0 ? 1 : 0);
-          setCurrentView("messages");
-          refreshConversations();
-        } else {
-          launchInstalledApp(defaultMsgApp).catch((err) => console.error("Error opening messages:", err));
-        }
+        handleOpenApp(homeShortcuts.find((item) => item.id === "messages"));
       } else if (target === "ai") {
         const defaultAiApp = getDefaultApp("ai", apps);
         if (defaultAiApp) {
@@ -1739,8 +1038,6 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       } else {
         handleOpenApp(resolveHomeShortcut(homeShortcuts, target));
       }
-    } else if (currentView === "messages" && visibleMenuItems[selectedIndex]) {
-      handleOpenConversation(visibleMenuItems[selectedIndex]);
     } else if ((currentView === "menu" || currentView === "ai" || currentView === "maps" || currentView === "phone" || currentView === "cameras" || currentView === "messages-picker") && visibleMenuItems[selectedIndex]) {
       handleOpenApp(visibleMenuItems[selectedIndex]);
     } else if (currentView === "settings" && visibleMenuItems[selectedIndex]) {
@@ -1750,52 +1047,11 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       if (contact?.number) {
         handleMakeCall(contact.number);
       }
-    } else if (currentView === "recent-calls" && visibleMenuItems[selectedIndex]) {
-      const call = visibleMenuItems[selectedIndex];
-      if (call?.number) {
-        handleMakeCall(call.number);
-      }
     }
-  }, [currentView, selectedIndex, visibleMenuItems, handleOpenApp, handleOpenConversation, homeShortcuts, openBuiltInBrowser, activateSetting, apps, clearPending, refreshConversations, conversations.length, handleMakeCall]);
+  }, [currentView, selectedIndex, visibleMenuItems, handleOpenApp, homeShortcuts, openBuiltInBrowser, activateSetting, apps, clearPending, handleMakeCall]);
 
   const handleBack = useCallback(() => {
-    if (currentView === "message-compose") {
-      if (pendingChar) { clearPending(); return; }
-      if (composeFieldRef.current === "body" && committedText) {
-        setCommittedText("");
-        return;
-      }
-      if (composeFieldRef.current === "recipient" && composeRecipient) {
-        setComposeRecipient("");
-        setComposeRecipientNumber("");
-        return;
-      }
-      setCommittedText("");
-      clearPending();
-      setSearchActive(false);
-      searchActiveRef.current = false;
-      if (activeThread) {
-        setCurrentView("message-thread");
-        setSelectedIndex((threadMessages?.length || 1) - 1);
-      } else {
-        setSelectedIndex(savedMessagesIndexRef.current != null ? savedMessagesIndexRef.current : 1);
-        setCurrentView("messages");
-      }
-      return;
-    }
-    if (currentView === "message-thread") {
-      if (pendingChar) { clearPending(); return; }
-      if (committedText) { setCommittedText(""); return; }
-      setCommittedText("");
-      clearPending();
-      setSearchActive(false);
-      searchActiveRef.current = false;
-      setActiveThread(null);
-      setThreadMessages([]);
-      setSelectedIndex(savedMessagesIndexRef.current != null ? savedMessagesIndexRef.current : 1);
-      setCurrentView("messages");
-      return;
-    }
+
     if (currentView === "menu") {
       if (pendingChar) { clearPending(); return; }
       if (committedText) { setCommittedText(""); return; }
@@ -1818,7 +1074,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       setCurrentView(settingsReturnView);
       return;
     }
-    if (currentView === "contacts" || currentView === "recent-calls" || currentView === "messages" || currentView === "ai" || currentView === "maps" || currentView === "phone" || currentView === "cameras" || currentView === "messages-picker") {
+    if (currentView === "contacts" || currentView === "ai" || currentView === "maps" || currentView === "phone" || currentView === "cameras" || currentView === "messages-picker") {
       if (pendingChar) { clearPending(); return; }
       if (committedText) { setCommittedText(""); return; }
       if (searchActive) {
@@ -1829,11 +1085,11 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       setCurrentView("home");
       return;
     }
-  }, [currentView, searchActive, committedText, pendingChar, clearPending, settingsReturnView, activeThread, composeRecipient, threadMessages?.length]);
+  }, [currentView, searchActive, committedText, pendingChar, clearPending, settingsReturnView]);
 
   const handleMultiTapInput = useCallback(
     (key) => {
-      if (!searchActiveRef.current && currentView !== "message-compose" && currentView !== "message-thread") return false;
+      if (!searchActiveRef.current) return false;
       const cycle = NOKIA_MULTI_TAP_CYCLES[key];
       if (cycle) return multiTapComposerRef.current.press(key);
       if (key === "*") {
@@ -1857,7 +1113,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   );
 
   const handleMultiTapDelete = useCallback(() => {
-    if (!searchActiveRef.current && currentView !== "message-compose" && currentView !== "message-thread") return false;
+    if (!searchActiveRef.current) return false;
     if (!committedText && !pendingChar) return false;
     if (!multiTapComposerRef.current.cancelPending()) {
       setCommittedText((text) => {
@@ -1894,74 +1150,17 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     restoreHome();
   }, [restoreHome, skipToneSetup, toneSetupVisible]);
 
-  const handleDeleteCurrentItem = useCallback(() => {
-    if (currentView === "messages") {
-      const item = visibleMenuItems[selectedIndex];
-      if (item && item.id !== "new_message" && !item.isNotificationAccessPrompt) {
-        handleDeleteConversation(item);
-        return true;
-      }
-    } else if (currentView === "recent-calls") {
-      const item = visibleMenuItems[selectedIndex];
-      if (item?.id) {
-        handleDeleteRecentCall(item);
-        return true;
-      }
-    } else if (currentView === "message-thread") {
-      const fullInputText = (committedText + pendingChar).trim();
-      if (fullInputText) {
-        setCommittedText("");
-        clearPending();
-        return true;
-      }
-      const selectedMsg = threadMessages?.[selectedIndex];
-      if (selectedMsg) {
-        handleDeleteMessage(selectedMsg);
-        return true;
-      }
-    }
-    return false;
-  }, [currentView, visibleMenuItems, selectedIndex, handleDeleteConversation, handleDeleteRecentCall, committedText, pendingChar, clearPending, threadMessages, handleDeleteMessage]);
-
   const handleUniversalDelete = useCallback(() => {
     if (dialActive || dialActiveRef.current || dialNumber) {
       setIsCalling(false);
       setDialNumber((prev) => (prev ? prev.slice(0, -1) : ""));
       return;
     }
-    if (currentView === "message-compose" && composeFieldRef.current === "recipient") {
-      setComposeRecipient((prev) => prev.slice(0, -1));
-      setComposeRecipientNumber((prev) => prev.slice(0, -1));
-      return;
-    }
+
     if (handleMultiTapDelete()) return;
 
-    if (currentView === "messages") {
-      // Single press in inbox must NOT delete conversation!
-      // Only long press (KEY_INTENTS.LONG_DELETE) deletes the conversation.
-      return;
-    }
-
-    if (currentView === "recent-calls") {
-      const item = visibleMenuItems[selectedIndex];
-      if (item?.id) {
-        handleDeleteRecentCall(item);
-        return;
-      }
-    }
-
-    if (currentView === "message-thread") {
-      // If composer has text, handleMultiTapDelete() deleted a char above.
-      // If composer has no text, delete the currently selected message.
-      const selectedMsg = threadMessages?.[selectedIndex];
-      if (selectedMsg) {
-        handleDeleteMessage(selectedMsg);
-        return;
-      }
-    }
-
     featureRefsByView[currentView]?.current?.handleKey(KEY_INTENTS.DELETE);
-  }, [currentView, dialActive, dialNumber, featureRefsByView, handleMultiTapDelete, threadMessages, selectedIndex, handleDeleteMessage, visibleMenuItems, handleDeleteRecentCall]);
+  }, [currentView, dialActive, dialNumber, featureRefsByView, handleMultiTapDelete, selectedIndex, visibleMenuItems]);
 
   const handleUniversalBack = useCallback(() => {
     if (toneSetupVisible) {
@@ -2004,24 +1203,9 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       }
       return;
     }
-    if (currentView === "message-compose") {
-      if (composeFieldRef.current === "recipient") {
-        commitPending();
-        setComposeField("body");
-        return;
-      }
-    }
-    if (currentView === "message-thread") {
-      const textToSend = (committedText + pendingChar).trim();
-      if (textToSend.length > 0) {
-        handleSendSms();
-        return;
-      }
-      handleReplyThread();
-      return;
-    }
+
     handleSelect();
-  }, [acceptToneSetup, commitPending, currentView, dialActive, dialNumber, featureRefsByView, handleSelect, toneSetupVisible, committedText, pendingChar, handleSendSms, handleReplyThread, handleMakeCall]);
+  }, [acceptToneSetup, commitPending, currentView, dialActive, dialNumber, featureRefsByView, handleSelect, toneSetupVisible, committedText, pendingChar, handleMakeCall]);
 
   const handleUniversalDirection = useCallback((key) => {
     const featureRef = featureRefsByView[currentView];
@@ -2032,19 +1216,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     if (dialActive || dialActiveRef.current) {
       return;
     }
-    if (currentView === "message-compose") {
-      if (key === KEY_INTENTS.UP) {
-        commitPending();
-        setComposeField("recipient");
-        return;
-      }
-      if (key === KEY_INTENTS.DOWN) {
-        commitPending();
-        setComposeField("body");
-        return;
-      }
-      return;
-    }
+
     if (currentView === "home") {
       const homeDirection = {
         UP: () => setCurrentView("menu"),
@@ -2055,7 +1227,9 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
           setCommittedText("");
           clearPending();
           setSelectedIndex(0);
-          setCurrentView("recent-calls");
+          dialActiveRef.current = true;
+          setDialActive(true);
+          setDialNumber("");
         },
       }[key];
       homeDirection?.();
@@ -2087,40 +1261,23 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     const sendAction = {
       home: () => setCurrentView("menu"),
       menu: () => visibleMenuItems[selectedIndex] && handleOpenApp(visibleMenuItems[selectedIndex]),
-      messages: () => visibleMenuItems[selectedIndex] && handleOpenConversation(visibleMenuItems[selectedIndex]),
+
       ai: () => visibleMenuItems[selectedIndex] && handleOpenApp(visibleMenuItems[selectedIndex]),
       maps: () => visibleMenuItems[selectedIndex] && handleOpenApp(visibleMenuItems[selectedIndex]),
       phone: () => visibleMenuItems[selectedIndex] && handleOpenApp(visibleMenuItems[selectedIndex]),
       cameras: () => visibleMenuItems[selectedIndex] && handleOpenApp(visibleMenuItems[selectedIndex]),
       "messages-picker": () => visibleMenuItems[selectedIndex] && handleOpenApp(visibleMenuItems[selectedIndex]),
-      "recent-calls": () => {
-        const call = visibleMenuItems[selectedIndex];
-        if (call?.number) {
-          handleMakeCall(call.number);
-        }
-      },
+
       contacts: () => {
         const contact = visibleMenuItems[selectedIndex];
         if (contact?.number) {
           handleMakeCall(contact.number);
         }
       },
-      "message-thread": () => {
-        const textToSend = (committedText + pendingChar).trim();
-        if (textToSend.length > 0) {
-          handleSendSms();
-          return;
-        }
-        if (activeThread?.address) {
-          handleMakeCall(activeThread.address);
-        }
-      },
-      "message-compose": () => {
-        handleSendSms();
-      },
+
     }[currentView];
     sendAction?.();
-  }, [currentView, dialActive, dialNumber, featureRefsByView, handleOpenApp, handleOpenConversation, selectedIndex, visibleMenuItems, activeThread, committedText, pendingChar, handleSendSms, handleMakeCall]);
+  }, [currentView, dialActive, dialNumber, featureRefsByView, handleOpenApp, selectedIndex, visibleMenuItems, committedText, pendingChar, handleMakeCall]);
 
   const handleSettingClick = useCallback((setting) => {
     if (!setting) return;
@@ -2196,7 +1353,6 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
         [KEY_INTENTS.END]: returnHome,
         [KEY_INTENTS.BACK]: handleUniversalBack,
         [KEY_INTENTS.DELETE]: handleUniversalDelete,
-        [KEY_INTENTS.LONG_DELETE]: handleDeleteCurrentItem,
         [KEY_INTENTS.SELECT]: handleUniversalSelect,
         [KEY_INTENTS.SEND]: handleUniversalSend,
         [KEY_INTENTS.TAB]: handleUniversalTab,
@@ -2264,18 +1420,12 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       }
 
       const isSearchOrComposeTextActive =
-        ["menu", "settings", "contacts", "recent-calls", "ai", "maps", "phone", "cameras", "messages-picker"].includes(currentView) ||
-        (currentView === "messages" && searchActiveRef.current) ||
-        currentView === "message-compose" ||
-        currentView === "message-thread";
+        ["menu", "settings", "contacts", "ai", "maps", "phone", "cameras", "messages-picker"].includes(currentView);
 
       const textHandlers = isSearchOrComposeTextActive
         ? {
           [KEY_INTENTS.CAPS_LOCK]: () => {
-            if (currentView === "message-compose" && composeFieldRef.current === "recipient") {
-              setRecipientInputMode((prev) => (prev === "digits" ? "multi-tap" : "digits"));
-              return;
-            }
+
             commitPending();
             const now = Date.now();
             const nextMode = resolveNextCaseMode(
@@ -2292,19 +1442,8 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
           ...Object.fromEntries([...Object.keys(NOKIA_MULTI_TAP_CYCLES), "0", "*"].map((textKey) => [
             textKey,
             () => {
-              if (currentView === "message-compose" && composeFieldRef.current === "recipient") {
-                if (recipientInputModeRef.current === "digits") {
-                  if (textKey === "*") {
-                    setComposeRecipient((prev) => prev + "+");
-                    setComposeRecipientNumber((prev) => prev + "+");
-                  } else {
-                    setComposeRecipient((prev) => prev + textKey);
-                    setComposeRecipientNumber((prev) => prev + textKey);
-                  }
-                  return;
-                }
-              }
-              if (currentView !== "message-compose" && currentView !== "message-thread" && !searchActiveRef.current) activateSearch();
+
+              if (!searchActiveRef.current) activateSearch();
               handleMultiTapInput(textKey);
             },
           ])),
@@ -2338,7 +1477,6 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       featureRefsByView,
       handleUniversalBack,
       handleUniversalDelete,
-      handleDeleteCurrentItem,
       handleUniversalDirection,
       handleUniversalSelect,
       handleUniversalSend,
@@ -2446,29 +1584,9 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
               handleMakeCall(contact.number);
             }
           }}
-          onCallClick={(call) => {
-            triggerHaptic(65);
-            if (call?.number) {
-              handleMakeCall(call.number);
-            }
-          }}
-          onDeleteCall={handleDeleteRecentCall}
-          onConversationClick={handleOpenConversation}
-          activeThread={activeThread}
-          threadMessages={threadMessages}
-          onReplyClick={handleReplyThread}
-          composeRecipient={composeRecipient}
-          composeRecipientNumber={composeRecipientNumber}
-          composeField={composeField}
-          recipientInputMode={recipientInputMode}
+
           caseMode={caseMode}
-          onSelectComposeField={(field) => {
-            commitPending();
-            setComposeField(field);
-          }}
-          composeText={fullInput}
-          onSendSms={handleSendSms}
-          messageSendStatus={messageSendStatus}
+
           onOpenMenu={() => { triggerHaptic(65); setCurrentView("menu"); }}
           onOpenSettings={() => { triggerHaptic(65); openSettings(currentView); }}
           onSettingClick={(s) => { triggerHaptic(65); handleSettingClick(s); }}
@@ -2479,9 +1597,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
           isCalling={isCalling}
           onCall={(num) => { handleUniversalSend(); triggerHaptic(65); }}
           onDelete={() => { handleUniversalDelete(); triggerHaptic(65); }}
-          onDeleteConversation={handleDeleteConversation}
-          onDeleteMessage={handleDeleteMessage}
-          onOpenUrl={(url) => { triggerHaptic(65); openWebUrl(url); }}
+
           deviceStatus={deviceStatus}
           onNotificationStatusClick={() => { triggerHaptic(65); openNotificationAccessSettings(); }}
           onSirenToggle={() => { triggerHaptic(65); handleSirenToggle(); }}

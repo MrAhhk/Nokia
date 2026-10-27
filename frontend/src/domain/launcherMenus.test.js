@@ -103,7 +103,8 @@ describe("launcher menu models", () => {
       "Maps",
       "Camera",
     ]);
-    expect(shortcuts.every((shortcut) => shortcut.app)).toBe(true);
+    expect(shortcuts.filter((shortcut) => shortcut.id !== "messages").every((shortcut) => shortcut.app)).toBe(true);
+    expect(shortcuts.find((shortcut) => shortcut.id === "messages").app).toBeNull();
     expect(shortcuts.find((shortcut) => shortcut.id === "camera")).toMatchObject({
       action: "built-in-camera",
     });
@@ -115,7 +116,7 @@ describe("launcher menu models", () => {
     expect(resolveHomeShortcut(shortcuts, "phone")).toMatchObject({ action: "default-phone" });
     expect(resolveHomeShortcut(shortcuts, "maps")).toMatchObject({ action: "default-maps" });
     expect(resolveHomeShortcut(shortcuts, "camera")).toMatchObject({ action: "built-in-camera" });
-    expect(resolveHomeShortcut(shortcuts, "messages")).toMatchObject({ action: "built-in-messages" });
+    expect(resolveHomeShortcut(shortcuts, "messages")).toMatchObject({ action: "default-messages" });
   });
 
   test("marks the prioritized Camera drawer item as built-in without changing other apps", () => {
@@ -243,8 +244,8 @@ describe("launcher menu models", () => {
     expect(cameraApps.some((a) => a.id === "instagram")).toBe(false);
 
     const messageApps = filterAppsByCategory(appsWithAddictive, "messages");
-    expect(messageApps[0].id).toBe("built-in-messages");
-    expect(messageApps[0].name).toBe("Built-in Messages");
+    expect(messageApps.some((a) => a.id === "built-in-messages")).toBe(false);
+    expect(messageApps.every((a) => a.packageName)).toBe(true);
     expect(messageApps.some((a) => a.id === "zalo")).toBe(true);
     expect(messageApps.some((a) => a.id === "gemini")).toBe(false);
     expect(messageApps.some((a) => a.id === "snapchat")).toBe(false);
@@ -262,12 +263,13 @@ describe("launcher menu models", () => {
       data: {},
       getItem(k) { return this.data[k] || null; },
       setItem(k, v) { this.data[k] = String(v); },
+      removeItem(k) { delete this.data[k]; },
     };
 
     // Before any user choice, falls back to built-in for phone, camera, messages, or first match for AI/maps
     expect(getDefaultApp("phone", apps, mockStorage)?.id).toBe("default-phone");
     expect(getDefaultApp("camera", apps, mockStorage)?.id).toBe("built-in-camera");
-    expect(getDefaultApp("messages", apps, mockStorage)?.id).toBe("built-in-messages");
+    expect(getDefaultApp("messages", apps, mockStorage)).toBeNull();
     expect(getDefaultApp("ai", apps, mockStorage)?.id).toBe("gemini");
     expect(getDefaultApp("maps", apps, mockStorage)?.id).toBe("maps");
 
@@ -298,6 +300,6 @@ describe("launcher menu models", () => {
     setDefaultApp("messages", { id: "built-in-messages", action: "built-in-messages" }, mockStorage);
     expect(getDefaultApp("phone", apps, mockStorage)?.id).toBe("default-phone");
     expect(getDefaultApp("camera", apps, mockStorage)?.id).toBe("built-in-camera");
-    expect(getDefaultApp("messages", apps, mockStorage)?.id).toBe("built-in-messages");
+    expect(getDefaultApp("messages", apps, mockStorage)).toBeNull();
   });
 });

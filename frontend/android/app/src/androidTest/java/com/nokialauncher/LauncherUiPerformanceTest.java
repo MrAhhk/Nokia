@@ -37,6 +37,56 @@ public class LauncherUiPerformanceTest {
         }
         fail("UI did not become ready: " + condition + " BODY=" + js("document.body.innerText.slice(0,800)"));
     }
+    private void awaitVisualFrame() throws Exception {
+        CountDownLatch drawn=new CountDownLatch(1);
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->web.postVisualStateCallback(0,new WebView.VisualStateCallback(){
+            @Override public void onComplete(long id){web.postOnAnimation(()->web.postOnAnimation(drawn::countDown));}
+        }));
+        assertTrue("WebView visual frame timed out",drawn.await(5,TimeUnit.SECONDS));
+    }
+    private void tapControl(String selector) throws Exception {
+        awaitVisualFrame();
+        JSONObject point=new JSONObject(js("(()=>{let r=document.querySelector("+JSONObject.quote(selector)+").getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,width:innerWidth}})()"));
+        float scale=web.getWidth()/(float)point.getDouble("width");int[] location=new int[2];
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->web.getLocationOnScreen(location));
+        float x=location[0]+(float)point.getDouble("x")*scale,y=location[1]+(float)point.getDouble("y")*scale;
+        long time=SystemClock.uptimeMillis();MotionEvent down=MotionEvent.obtain(time,time,MotionEvent.ACTION_DOWN,x,y,0);
+        MotionEvent up=MotionEvent.obtain(time,time+30,MotionEvent.ACTION_UP,x,y,0);
+        try { InstrumentationRegistry.getInstrumentation().sendPointerSync(down);SystemClock.sleep(30);InstrumentationRegistry.getInstrumentation().sendPointerSync(up); }
+        finally { down.recycle();up.recycle(); }
+    }
+    @Test public void optionAExternalMessagesAndDirectDialInBothSkins() throws Exception {
+        assertEquals("Offline isolated package required","com.nokialauncher.uismoke",InstrumentationRegistry.getInstrumentation().getTargetContext().getPackageName());
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity->web=activity.getBridge().getWebView());
+            waitFor("!!document.querySelector('.onboarding-coach, .lcd-home')");
+            JSONObject saved=new JSONObject(js("Object.fromEntries(['nokia-launcher.onboarding','nokia-launcher.appearance.v1','nokia-launcher.default-app.messages'].map(k=>[k,localStorage.getItem(k)]))"));
+            try {
+                for(String skin:new String[]{"nokia","sidephone"}) {
+                    js("window.__optionAReloadPending=true;localStorage.setItem('nokia-launcher.onboarding',JSON.stringify({completed:true}));localStorage.setItem('nokia-launcher.appearance.v1',"+JSONObject.quote(skin)+");localStorage.removeItem('nokia-launcher.default-app.messages')");
+                    scenario.onActivity(activity->web.reload());
+                    waitFor("(()=>{if(window.__optionAReloadPending)return false;document.querySelector('[data-notice-dismiss]')?.click();document.querySelector('[data-tone-choice=skip]')?.click();return document.fonts.status==='loaded'&&!!document.querySelector('[data-testid=home-menu-item-messages]')&&!document.querySelector('.onboarding-coach')})()");
+                    tapControl("[data-testid=home-menu-item-messages]");waitFor("!!document.querySelector('[data-testid=screen-messages-picker]')");
+                    assertEquals("No built-in message app","true",js("!document.querySelector('[data-testid=app-list-item-built-in-messages]')&&!document.querySelector('[data-testid=screen-messages]')"));
+                    awaitVisualFrame();
+                    android.graphics.Bitmap picker=InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
+                    try(FileOutputStream out=new FileOutputStream(new File(InstrumentationRegistry.getInstrumentation().getTargetContext().getExternalFilesDir(null),"option-a-"+skin+"-messages.png"))) { picker.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out); } finally { picker.recycle(); }
+                    tapControl("[data-testid=keypad-btn-end]");waitFor("!!document.querySelector('[data-testid=screen-home]')");
+                    tapControl("[aria-label=Down]");waitFor("!!document.querySelector('[data-testid=screen-dial]')");
+                    assertEquals("No call history","true",js("!document.querySelector('[data-testid=screen-recent-calls]')"));
+                    js("window.__optionAFrames=[];document.querySelector('[data-testid=keypad-btn-2]').addEventListener('pointerdown',()=>{let t=performance.now();requestAnimationFrame(()=>window.__optionAFrames.push(performance.now()-t))})");
+                    for(int i=0;i<20;i++) { tapControl("[data-testid=keypad-btn-2]");waitFor("document.querySelector('.lcd-dial-number').textContent.length==="+(i+1)); }
+                    waitFor("window.__optionAFrames.length===20");
+                    String frames=js("window.__optionAFrames");
+                    try(FileOutputStream out=new FileOutputStream(new File(InstrumentationRegistry.getInstrumentation().getTargetContext().getExternalFilesDir(null),"option-a-"+skin+"-frames.json"))) { out.write(frames.getBytes(StandardCharsets.UTF_8)); }
+                    // Screenshot happens after the measurement window. Never press Call/Green.
+                    awaitVisualFrame();
+                    android.graphics.Bitmap dial=InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
+                    try(FileOutputStream out=new FileOutputStream(new File(InstrumentationRegistry.getInstrumentation().getTargetContext().getExternalFilesDir(null),"option-a-"+skin+"-dial.png"))) { dial.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out); } finally { dial.recycle(); }
+                }
+            } finally { js("Object.entries("+saved+").forEach(([k,v])=>v===null?localStorage.removeItem(k):localStorage.setItem(k,v))"); }
+        }
+    }
     @Test public void twentyDirectionsRemainOrderedAndRenderWithoutHeavyEffects() throws Exception {
         assertEquals("This probe requires offline uiSmoke", "com.nokialauncher.uismoke", InstrumentationRegistry.getInstrumentation().getTargetContext().getPackageName());
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {

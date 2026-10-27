@@ -25,11 +25,6 @@ test("built-in Contacts exists without an installed contacts app and loads when 
   expect(api.getDeviceContacts).toHaveBeenCalledWith(true);
   expect(container.textContent).toContain("Device Contact");
 });
-test("phone SMS renders even while the notification source has not completed", async () => {
-  await mount();
-  await act(async () => container.querySelector('[data-testid="home-menu-item-messages"]').click());
-  expect(container.textContent).toContain("Device SMS");
-});
 
 test("a call waiting for native permission is not dispatched twice", async () => {
   let finishPermission;

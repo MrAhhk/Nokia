@@ -12,7 +12,7 @@ src/
   LauncherApp.jsx            launcher routes and shell
   components/
     NokiaLauncher.jsx        navigation and feature orchestration (still large)
-    Screen.jsx               miniscreen rendering (still includes messages)
+    Screen.jsx               miniscreen and direct dial rendering; external Messages picker
     Keypad.jsx               one physical input surface shared by both hosts
     NokiaSystemKeyboard.jsx  IME UI and existing IME adapter
   domain/
@@ -22,7 +22,6 @@ src/
   features/
     checkIn/                 once-only week check-in, Play review and app sharing
     onboarding/              four-screen first-use guide, static preview, stable-ID progress
-    messages/                outgoing transport and recipient rules
     browser/                 screen, URL rules, commands, keypad controller
     camera/                  screen, state reducer, commands
     clock/                   clock/timer/stopwatch and persistence
@@ -31,19 +30,14 @@ src/
   lib/
     launcherApps.js          public launcher-to-native facade; still large
     playIntegrity.js         separate integrity adapter
-    smsReadStatus.js         local read markers; not Android SMS delivery truth
 android/app/src/main/java/com/nokialauncher/
   LauncherEntryActivity.java app-icon -> Home routing
   MainActivity.java          single Home host, window and renderer lifecycle
-  LauncherAppsPlugin.java    bridge/permissions; still includes SMS/contact queries
+  LauncherAppsPlugin.java    bridge/permissions; contacts and direct calls; retired SMS/log exports
   NokiaIME.java              InputMethodService, trusted WebView, InputConnection
   InputSessionPolicy.java    keyboard visibility policy
   KeyboardResourcePolicy.java  packaged-resource trust rule
   NokiaNotificationListener.java notification ingestion, cache, reply handles
-  SmsBroadcastReceiver.java  SMS events
-  SmsSender.java             bounded pending sends and Android sent acknowledgements
-  SmsSendState.java          recipient validation and multipart acknowledgement rules
-  NotificationImageLoader.java bounded asynchronous notification previews
   SessionGeneration.java    stale native session callback guard
   BoundedInputReader.java    bounded provider stream consumption
   browser/BuiltInBrowserController.java  isolated remote browsing and tabs
@@ -154,3 +148,5 @@ gate. See the [friend authentication contract](../../docs/superpowers/specs/2026
 2026-10-02 sound: SoundFeature owns four explicit switches and a separate tone customization surface. Phone switches apply default ringtone/notification/alarm URIs only after WRITE_SETTINGS access; app-specific channels remain Android-owned. Keyboard preferences persist through LauncherAppsPlugin to shared native preferences; NokiaSystemKeyboard reads them through its existing IME adapter. NokiaLauncher observes the sound change event immediately. No additional polling or Activities.
 
 2026-10-09 visual language: `components/CalmMiniscreen.css` applies the approved Dumb Mode typography, cards, selected rows and persistent softkeys to existing LCD owners. NokiaLauncher/NokiaFrame import it; feature state, keypad grammar and hardware geometry remain in their mapped modules. Native camera Canvas chrome and browser toolbar remain owned by their existing Android controllers. Static About/Privacy/Terms routes receive scoped, scrollable document styling in App.css.
+
+2026-10-27 Option A supersedes historical Messages/Recent Calls ownership: Home Down opens the existing built-in dial keypad and CALL_PHONE remains explicit user-initiated calling. Messages uses the existing installed-app category picker on first use and remembers only an external app. Built-in SMS/thread/compose/history UI and native provider/receiver/send owners are retired. SMS/Call Log compatibility exports return unsupported without invoking providers. Notification listener retains count/package status only, with no content or reply extraction. Shared Home/IME keypad, contacts and unrelated features remain in their existing owners.

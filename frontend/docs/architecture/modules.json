@@ -132,13 +132,14 @@
       ]
     },
     {
-      "id": "recent-calls",
+      "id": "phone",
       "aliases": [
-        "recent",
-        "call-log",
-        "history"
+        "dial",
+        "direct-call",
+        "recent-calls",
+        "call-log"
       ],
-      "trace": "Home DOWN -> NokiaLauncher -> Screen; launcherApps bounded shared snapshot -> LauncherAppsPlugin provider executor/CallLog observer -> recentCallsChanged",
+      "trace": "Home DOWN -> NokiaLauncher dialActive -> Screen keypad -> launcherApps.makePhoneCall -> LauncherAppsPlugin ACTION_CALL with CALL_PHONE. Recent-call providers retired; legacy bridge exports return unsupported.",
       "files": [
         "src/components/NokiaLauncher.jsx",
         "src/components/Screen.jsx",
@@ -146,9 +147,10 @@
         "android/app/src/main/java/com/nokialauncher/LauncherAppsPlugin.java"
       ],
       "tests": [
-        "src/components/NokiaLauncher.recentCalls.test.jsx",
+        "src/components/NokiaLauncher.communication.test.jsx",
         "src/lib/launcherApps.recentCalls.test.js",
-        "src/auditRegression.test.js"
+        "src/auditRegression.test.js",
+        "android/app/src/androidTest/java/com/nokialauncher/LauncherUiPerformanceTest.java"
       ]
     },
     {
@@ -275,34 +277,28 @@
       "id": "messages",
       "aliases": [
         "sms",
-        "contacts",
-        "recipient",
-        "notification",
-        "reply",
-        "inbox",
-        "unread"
+        "message-app",
+        "default-messages",
+        "external-app",
+        "notification-status"
       ],
-      "trace": "NokiaLauncher/Screen -> smsReadStatus -> launcherApps -> LauncherAppsPlugin -> SMS/contact providers or NokiaNotificationListener; incoming -> SmsBroadcastReceiver/notification event -> launcher",
+      "trace": "Messages first use -> existing category app picker -> launcherMenus saved external app -> launcherApps -> installed messaging activity. No built-in inbox, SMS transport or notification conversations. NokiaNotificationListener retains generic count/status only.",
       "files": [
         "src/components/NokiaLauncher.jsx",
         "src/components/Screen.jsx",
-        "src/lib/smsReadStatus.js",
+        "src/domain/launcherMenus.js",
+        "src/lib/launcherApps.js",
         "android/app/src/main/java/com/nokialauncher/LauncherAppsPlugin.java",
-        "android/app/src/main/java/com/nokialauncher/SmsBroadcastReceiver.java",
         "android/app/src/main/java/com/nokialauncher/NokiaNotificationListener.java",
-        "android/app/src/main/java/com/nokialauncher/BoundedInputReader.java",
-        "src/features/messages/outgoingMessage.js",
-        "android/app/src/main/java/com/nokialauncher/SmsSender.java",
-        "android/app/src/main/java/com/nokialauncher/SmsSendState.java",
-        "android/app/src/main/java/com/nokialauncher/NotificationImageLoader.java"
+        "android/app/src/main/java/com/nokialauncher/MainActivity.java",
+        "android/app/src/main/AndroidManifest.xml"
       ],
       "tests": [
         "src/lib/launcherApps.messages.test.js",
-        "src/lib/smsReadStatus.test.js",
+        "src/domain/launcherMenus.test.js",
         "src/components/Screen.test.jsx",
-        "android/app/src/test/java/com/nokialauncher/BoundedInputReaderTest.java",
-        "src/features/messages/outgoingMessage.test.js",
-        "android/app/src/test/java/com/nokialauncher/SmsSendStateTest.java"
+        "src/components/NokiaLauncher.communication.test.jsx",
+        "src/auditRegression.test.js"
       ]
     },
     {
@@ -556,7 +552,6 @@
     "src/features/clock/clockState.js",
     "src/features/snake/snakeEngine.js",
     "src/features/sound/soundState.js",
-    "src/features/messages/outgoingMessage.js",
     "src/features/dumbMode/pairingFlow.js"
   ],
   "nativeAccessOwners": {

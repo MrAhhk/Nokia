@@ -75,7 +75,7 @@ describe("launcher lifecycle performance", () => {
     const getRecentCalls = jest.spyOn(launcherApps, "getDeviceRecentCalls").mockResolvedValue([]);
     const { root } = await mountLauncher();
 
-    expect(getConversations).toHaveBeenCalledTimes(1);
+    expect(getConversations).not.toHaveBeenCalled();
     expect(getRecentCalls).not.toHaveBeenCalled();
 
     await act(async () => {
@@ -88,34 +88,8 @@ describe("launcher lifecycle performance", () => {
       await Promise.resolve();
     });
 
-    expect(getConversations).toHaveBeenCalledTimes(1);
+    expect(getConversations).not.toHaveBeenCalled();
     expect(getRecentCalls).not.toHaveBeenCalled();
-    act(() => root.unmount());
-  });
-
-  test("coalesces focus and visibility into one refresh for the visible provider screen", async () => {
-    let visibilityState = "visible";
-    jest.spyOn(document, "visibilityState", "get").mockImplementation(() => visibilityState);
-    jest.spyOn(launcherApps, "getDeviceStatus").mockResolvedValue({ batteryLevel: 80 });
-    const getRecentCalls = jest.spyOn(launcherApps, "getDeviceRecentCalls").mockResolvedValue([]);
-    const { container, root } = await mountLauncher();
-
-    act(() => container.querySelector('[aria-label="Down"]').click());
-    await act(async () => Promise.resolve());
-    const callsBeforeResume = getRecentCalls.mock.calls.length;
-
-    await act(async () => {
-      window.dispatchEvent(new Event("blur"));
-      visibilityState = "hidden";
-      document.dispatchEvent(new Event("visibilitychange"));
-      visibilityState = "visible";
-      window.dispatchEvent(new Event("focus"));
-      document.dispatchEvent(new Event("visibilitychange"));
-      await Promise.resolve();
-    });
-
-    expect(getRecentCalls).toHaveBeenCalledTimes(callsBeforeResume + 1);
-    expect(getRecentCalls).toHaveBeenLastCalledWith(true);
     act(() => root.unmount());
   });
 

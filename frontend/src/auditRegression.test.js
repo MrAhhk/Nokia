@@ -1,6 +1,5 @@
 import fs from "fs";
 import path from "path";
-import { getReadMap, isConversationUnread } from "./lib/smsReadStatus";
 
 const native = (file) => fs.readFileSync(path.resolve(__dirname,
   "../android/app/src/main/java/com/nokialauncher", file), "utf8");
@@ -13,11 +12,19 @@ test.each(["getRecentCalls", "deleteRecentCall", "markConversationRead", "getNot
       `@PluginMethod\\s+public void ${method}\\(PluginCall call\\)`));
   });
 
-test.each(["null", "[]", "42", '"broken"'])("invalid persisted read map %s cannot break inbox", (raw) => {
-  localStorage.setItem("nokia_read_conversations_v1", raw);
-  const map = getReadMap();
-  expect(map).toEqual({});
-  expect(isConversationUnread({ address: "123", unread: true }, map)).toBe(true);
+test('Option A removes restricted SMS/Call Log permissions but retains direct calling', () => {
+  const manifest=fs.readFileSync(path.resolve(__dirname,'../android/app/src/main/AndroidManifest.xml'),'utf8');
+  for(const permission of ['READ_CALL_LOG','WRITE_CALL_LOG','READ_SMS','SEND_SMS','RECEIVE_SMS','RECEIVE_MMS','RECEIVE_WAP_PUSH']) {
+    expect(manifest).not.toContain('android.permission.'+permission);
+  }
+  expect(manifest).toContain('android.permission.CALL_PHONE');
+  expect(manifest).not.toContain('.SmsBroadcastReceiver');
+});
+
+test('retired communications cannot read providers or extract notification conversations', () => {
+  const bridge=native('LauncherAppsPlugin.java'), listener=native('NokiaNotificationListener.java');
+  expect(bridge).not.toMatch(/content:\/\/(?:sms|mms|call_log)/);
+  expect(listener).not.toMatch(/getNotification\(\)|Notification\.EXTRA_|RemoteInput/);
 });
 
 test("the keyboard bridge host blocks network and content-provider resources", () => {

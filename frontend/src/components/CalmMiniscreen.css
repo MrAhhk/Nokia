@@ -7,7 +7,7 @@
   --ui-footer-row: calc(17px + 2%);
   --ui-softkey-hit-height: 32px;
 }
-.nokia-launcher .lcd-screen:is(.lcd-list-screen, .lcd-thread-screen, .lcd-dial-screen, .customization-screen, .clock-screen, .sound-screen, .snake-feature, .tone-setup) {
+.nokia-launcher .lcd-screen:is(.lcd-list-screen, .lcd-dial-screen, .customization-screen, .clock-screen, .sound-screen, .snake-feature, .tone-setup) {
   font-family: var(--ui-body);
   -webkit-font-smoothing: antialiased;
   padding: 12px;
@@ -19,7 +19,7 @@
 }
 
 /* One title/search header. The clock is quiet metadata, not a second hero. */
-.nokia-launcher .lcd-list-screen:not(.customization-screen):not(.lcd-composer-screen) {
+.nokia-launcher .lcd-list-screen:not(.customization-screen) {
   grid-template-rows: 20px 48px auto minmax(0, 1fr) var(--ui-footer-row);
   gap: 6px;
 }
@@ -51,7 +51,7 @@
 }
 .nokia-launcher .lcd-list-search span { font: inherit; text-shadow: none; }
 .nokia-launcher .lcd-list { padding: 2px; }
-.nokia-launcher :is(.lcd-list-row, .lcd-contact-row, .lcd-call-row, .lcd-conversation-row) {
+.nokia-launcher :is(.lcd-list-row, .lcd-contact-row) {
   width: 100%;
   height: auto;
   min-height: 52px;
@@ -82,19 +82,11 @@
 .nokia-launcher .phone-name-body input { min-height: 48px; width: 100%; border: 2px solid var(--ink); background: transparent; color: var(--ink); padding: 10px; font: 800 20px/1.2 var(--ui-body); }
 .nokia-launcher .phone-name-body p { margin: 0; font: 14px/1.4 var(--ui-body); }
 .nokia-wordmark__name { font: inherit; letter-spacing: inherit; text-transform: uppercase; max-width: 80%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nokia-launcher :is(.lcd-contact-name, .lcd-call-name, .lcd-conversation-name) {
+.nokia-launcher :is(.lcd-contact-name) {
   font: 600 16px/1.3 var(--ui-body);
   text-shadow: none;
 }
 .nokia-launcher .lcd-contact-number { align-self: flex-start; margin-top: 6px; font: 14px/1.3 var(--ui-display); text-shadow: none; }
-.nokia-launcher :is(.lcd-call-time, .lcd-call-meta, .lcd-conversation-date) { font: 12px/1.3 var(--ui-body); text-shadow: none; }
-.nokia-launcher .lcd-call-top { align-items: flex-start; gap: 8px; }
-.nokia-launcher .lcd-call-time { max-width: 40%; text-align: right; white-space: normal; }
-.nokia-launcher .lcd-call-bottom { margin-top: 8px; gap: 8px; }
-.nokia-launcher .lcd-call-number { font: 13px/1.3 var(--ui-display); text-shadow: none; }
-.nokia-launcher .lcd-call-badge { border: 1px solid currentColor; border-radius: 6px; padding: 3px; }
-.nokia-launcher .lcd-conversation-snippet { margin-top: 6px; font: 14px/1.4 var(--ui-body); text-shadow: none; }
-.nokia-launcher .lcd-conversation-new { font: 600 16px/1.3 var(--ui-body); }
 .nokia-launcher .lcd-list-empty {
   padding: 18px 14px;
   border: 1px dashed var(--ink);
@@ -138,33 +130,6 @@
 .nokia-launcher .drawer-app-options button:disabled { opacity: .4; }
 .nokia-launcher .lcd-setting-switch { flex-basis: 36px; width: 36px; height: 22px; padding: 3px; }
 .nokia-launcher .lcd-setting-switch > span { width: 14px; height: 14px; }
-
-/* Keep message bubbles intrinsically sized; only the thread scrolls. */
-.nokia-launcher .lcd-thread-screen { grid-template-rows: 20px 32px auto minmax(0, 1fr) auto var(--ui-footer-row); gap: 6px; }
-.nokia-launcher .lcd-thread-screen .lcd-list-header { height: auto; min-height: 38px; padding: 4px 0 8px; }
-.nokia-launcher .lcd-thread-screen .lcd-list-title { font-size: 20px; }
-.nokia-launcher .lcd-thread-container { gap: 10px; padding: 4px 2px; }
-.nokia-launcher .lcd-thread-bubble { padding: 10px 12px; border-radius: var(--card-radius); }
-.nokia-launcher .lcd-thread-bubble-body { font: 15px/1.45 var(--ui-body); text-shadow: none; }
-.nokia-launcher .lcd-thread-bubble-time { font: 11px/1.3 var(--ui-body); }
-.nokia-launcher .lcd-thread-composer {
-  padding: 8px 10px;
-  border: 1px solid var(--ink);
-  border-radius: var(--control-radius);
-}
-.nokia-launcher .lcd-thread-composer-header { font: 11px/1.3 var(--ui-body); text-shadow: none; }
-.nokia-launcher .lcd-thread-composer-input { max-height: 64px; min-height: 24px; font: 15px/1.4 var(--ui-body); }
-.nokia-launcher :is(.lcd-thread-composer-text, .lcd-thread-composer-placeholder) { font: inherit; text-shadow: none; }
-.nokia-launcher .lcd-composer-screen { grid-template-rows: 20px 24px auto minmax(0, 1fr) var(--ui-footer-row); gap: 6px; }
-.nokia-launcher :is(.lcd-composer-to, .lcd-composer-body) {
-  padding: 12px;
-  border: 1px solid var(--ink);
-  border-radius: var(--card-radius);
-  font: 15px/1.4 var(--ui-body);
-  text-shadow: none;
-  overflow-wrap: anywhere;
-}
-.nokia-launcher .lcd-nokia-toast { border-radius: var(--control-radius); padding: 10px 12px; font: 14px/1.4 var(--ui-body); text-shadow: none; }
 
 /* A deliberate dial pad readout; the real hardware below still enters digits. */
 .nokia-launcher .lcd-dial-screen { grid-template-rows: 20px 32px 38px minmax(0, 1fr) 1px var(--ui-footer-row); gap: 6px; }
@@ -349,9 +314,9 @@
 /* Short LCDs retain scrollable content and fixed, reachable softkeys. */
 @media (orientation: landscape), (max-height: 600px) {
   .nokia-launcher { --ui-footer-row: calc(24px + 2%); }
-  .nokia-launcher .lcd-list-screen:not(.customization-screen):not(.lcd-composer-screen) { grid-template-rows: 18px 32px auto minmax(0, 1fr) var(--ui-footer-row); gap: 3px; }
+  .nokia-launcher .lcd-list-screen:not(.customization-screen) { grid-template-rows: 18px 32px auto minmax(0, 1fr) var(--ui-footer-row); gap: 3px; }
   .nokia-launcher .lcd-list-header { padding-bottom: 4px; }
-  .nokia-launcher .lcd-screen:is(.lcd-list-screen, .lcd-thread-screen, .lcd-dial-screen, .clock-screen, .snake-feature, .sound-screen) { padding: 8px; }
+  .nokia-launcher .lcd-screen:is(.lcd-list-screen, .lcd-dial-screen, .clock-screen, .snake-feature, .sound-screen) { padding: 8px; }
   .nokia-launcher .lcd-screen.clock-screen { grid-template-rows: 28px 48px minmax(0, 1fr) 18px var(--ui-footer-row); gap: 3px; }
   .nokia-launcher .clock-readout { overflow-y: auto; justify-content: safe center; }
   .nokia-launcher .customization-choice { min-height: 72px; font-size: 14px; }

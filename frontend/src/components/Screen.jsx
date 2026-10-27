@@ -84,123 +84,6 @@ function DrawerAppOptions({ app, currentTime, onOpen, onDelete, onClose }) {
   </section>;
 }
 
-const formatMessageDate = (timestamp) => {
-  if (!timestamp) return "";
-  const date = new Date(timestamp);
-  const now = new Date();
-  if (date.toDateString() === now.toDateString()) {
-    return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-  }
-  return date.toLocaleDateString([], { year: "numeric", month: "numeric", day: "numeric" });
-};
-
-const formatMessageTime = (timestamp) => {
-  if (!timestamp) return "";
-  const date = new Date(timestamp);
-  const now = new Date();
-  const timeStr = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-  if (date.toDateString() === now.toDateString()) {
-    return timeStr;
-  }
-  const dateStr = date.toLocaleDateString([], { year: "numeric", month: "numeric", day: "numeric" });
-  return `${dateStr} ${timeStr}`;
-};
-
-export const formatCallDate = (timestamp) => {
-  if (!timestamp) return "";
-  const date = new Date(timestamp);
-  if (isNaN(date.getTime())) return "";
-  const pad = (n) => String(n).padStart(2, "0");
-  const hours = pad(date.getHours());
-  const mins = pad(date.getMinutes());
-  const timeStr = `${hours}:${mins}`;
-  const day = pad(date.getDate());
-  const month = pad(date.getMonth() + 1);
-  const year = date.getFullYear();
-
-  return `${timeStr} ${day}/${month}/${year}`;
-};
-
-export const formatCallDuration = (durationInSeconds) => {
-  if (!durationInSeconds || durationInSeconds <= 0) return "0s";
-  const sec = Math.floor(durationInSeconds);
-  const mins = Math.floor(sec / 60);
-  const remainingSec = sec % 60;
-  if (mins >= 60) {
-    const hours = Math.floor(mins / 60);
-    const remMins = mins % 60;
-    return `${hours}h ${remMins}m`;
-  }
-  if (mins > 0) {
-    return `${mins}m ${remainingSec}s`;
-  }
-  return `${sec}s`;
-};
-
-const formatSmsCounter = (text = "") => {
-  const len = text.length;
-  const maxChars = 160;
-  const segment = Math.floor(len / maxChars) + 1;
-  const remaining = maxChars - (len % maxChars);
-  return `${remaining}(${segment})`;
-};
-
-const extractImageUrl = (body) => {
-  if (!body || typeof body !== "string") return null;
-  if (body.startsWith("data:image/")) return body;
-  const dataUriMatch = body.match(/(data:image\/[a-zA-Z0-9.+_-]+;base64,[A-Za-z0-9+/=]+)/);
-  if (dataUriMatch) return dataUriMatch[1];
-  const match = body.match(/(https?:\/\/[^\s]+?\.(?:gif|png|jpe?g|webp)(?:\?[^\s]*)?)/i);
-  if (match) return match[1];
-  const gifMatch = body.match(/(https?:\/\/(?:media\.tenor\.com|c\.tenor\.com|media\.giphy\.com|i\.giphy\.com|i\.imgur\.com)[^\s]+)/i);
-  if (gifMatch) return gifMatch[1];
-  return null;
-};
-
-const URL_REGEX = /(https?:\/\/[^\s<]+[^<.,:;"')\]\s])/gi;
-
-const renderBodyWithLinks = (text, isOut, onOpenUrl) => {
-  if (!text) return null;
-  const parts = [];
-  let lastIndex = 0;
-  let match;
-  const regex = new RegExp(URL_REGEX);
-
-  while ((match = regex.exec(text)) !== null) {
-    const url = match[0];
-    const matchIndex = match.index;
-    if (matchIndex > lastIndex) {
-      parts.push(text.slice(lastIndex, matchIndex));
-    }
-    parts.push(
-      <a
-        key={`link_${matchIndex}`}
-        href={url}
-        onClick={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          onOpenUrl?.(url);
-        }}
-        rel="noopener noreferrer"
-      >
-        {url}
-      </a>
-    );
-    lastIndex = matchIndex + url.length;
-  }
-
-  if (lastIndex < text.length) {
-    parts.push(text.slice(lastIndex));
-  }
-
-  return (
-    <>
-      {isOut ? "» " : ""}
-      {parts}
-    </>
-  );
-};
-
 const Screen = ({
   currentView,
   menuItems,
@@ -219,20 +102,6 @@ const Screen = ({
   onOpenSettings,
   onSettingClick,
   onContactClick,
-  onCallClick,
-  onConversationClick,
-  activeThread,
-  threadMessages,
-  onReplyClick,
-  composeRecipient,
-  composeRecipientNumber,
-  composeField = "body",
-  recipientInputMode = "digits",
-  caseMode = "abc",
-  onSelectComposeField,
-  composeText,
-  onSendSms,
-  messageSendStatus = "",
   onListSearchFocus,
   onBack,
   dialActive,
@@ -240,10 +109,6 @@ const Screen = ({
   isCalling = false,
   onCall,
   onDelete,
-  onDeleteCall,
-  onDeleteConversation,
-  onDeleteMessage,
-  onOpenUrl,
   deviceStatus,
   onNotificationStatusClick,
   onNotificationModeCycle,
@@ -251,168 +116,8 @@ const Screen = ({
   onStatusIconClick,
 }) => {
   const menuScrollRef = useRef(null);
-  const composerInputRef = useRef(null);
-  const touchStartRef = useRef({ x: 0, y: 0 });
-  const [toastMessage, setToastMessage] = useState("");
   const [drawerApp, setDrawerApp] = useState(null);
-  const prevThreadLenRef = useRef(0);
-  const prevViewForScrollRef = useRef(currentView);
-  const deleteLongPressTimerRef = useRef(null);
-  const isLongPressRef = useRef(false);
-  const toastTimerRef = useRef(null);
-  useLayoutEffect(() => {
-    setToastMessage("");
-    setDrawerApp(null);
-    return () => {
-    clearTimeout(toastTimerRef.current);
-    clearTimeout(deleteLongPressTimerRef.current);
-    deleteLongPressTimerRef.current = null;
-    isLongPressRef.current = false;
-    };
-  }, [currentView]);
-
-  const showToast = useCallback((msg) => {
-    clearTimeout(toastTimerRef.current);
-    setToastMessage(msg);
-    toastTimerRef.current = setTimeout(() => setToastMessage(""), 800);
-  }, []);
-
-  const handleTouchStart = useCallback((e) => {
-    const touch = (e.touches && e.touches[0]) || (e.nativeEvent?.touches && e.nativeEvent.touches[0]);
-    if (touch) {
-      touchStartRef.current = { x: touch.clientX, y: touch.clientY, time: Date.now() };
-    }
-  }, []);
-
-  const handleTouchEnd = useCallback((e, item, type = "conversation") => {
-    const touch = (e.changedTouches && e.changedTouches[0]) || (e.nativeEvent?.changedTouches && e.nativeEvent.changedTouches[0]);
-    if (touch) {
-      const deltaX = touch.clientX - touchStartRef.current.x;
-      const deltaY = touch.clientY - touchStartRef.current.y;
-      if (Math.abs(deltaX) > 55 && Math.abs(deltaX) > Math.abs(deltaY) * 1.3) {
-        if (type === "message") {
-          showToast("Message deleted");
-          onDeleteMessage?.(item);
-        } else {
-          showToast("Deleted");
-          onDeleteConversation?.(item);
-        }
-        return;
-      }
-
-      if (type === "conversation") {
-        const startTime = touchStartRef.current.time || Date.now();
-        const elapsed = Date.now() - startTime;
-        if (Math.abs(deltaX) < 15 && Math.abs(deltaY) < 15 && elapsed < 400) {
-          if (onConversationClick) {
-            onConversationClick(item);
-          } else if (onAppClick) {
-            onAppClick(item);
-          }
-        }
-      }
-    }
-  }, [onConversationClick, onAppClick, onDeleteConversation, onDeleteMessage, showToast]);
-
-  const handleInboxDeleteDown = useCallback(() => {
-    isLongPressRef.current = false;
-    deleteLongPressTimerRef.current = setTimeout(() => {
-      isLongPressRef.current = true;
-      showToast("Deleted");
-      const item = menuItems[selectedIndex];
-      if (item && item.id !== "new_message" && !item.isNotificationAccessPrompt) {
-        onDeleteConversation?.(item);
-      }
-    }, 400);
-  }, [menuItems, selectedIndex, onDeleteConversation, showToast]);
-
-  const handleInboxDeleteUp = useCallback((e) => {
-    e?.preventDefault?.();
-    if (deleteLongPressTimerRef.current) {
-      clearTimeout(deleteLongPressTimerRef.current);
-      deleteLongPressTimerRef.current = null;
-    }
-    if (!isLongPressRef.current) {
-      showToast("Hold to delete");
-    }
-    isLongPressRef.current = false;
-  }, [showToast]);
-
-  const handleInboxDeleteCancel = useCallback(() => {
-    if (deleteLongPressTimerRef.current) {
-      clearTimeout(deleteLongPressTimerRef.current);
-      deleteLongPressTimerRef.current = null;
-    }
-    isLongPressRef.current = false;
-  }, []);
-
-  // Thread scroll: auto-scroll to bottom only when entering thread or when a new message arrives
-  useEffect(() => {
-    if (currentView === "message-thread") {
-      const currentLen = threadMessages?.length || 0;
-      const enteredView = prevViewForScrollRef.current !== "message-thread";
-      const hasNewMessage = currentLen > prevThreadLenRef.current;
-      prevViewForScrollRef.current = currentView;
-      prevThreadLenRef.current = currentLen;
-
-      if (enteredView || hasNewMessage) {
-        const scrollToBottom = () => {
-          if (menuScrollRef.current) {
-            menuScrollRef.current.scrollTop = menuScrollRef.current.scrollHeight;
-          }
-        };
-        scrollToBottom();
-        const r1 = requestAnimationFrame(scrollToBottom);
-        return () => cancelAnimationFrame(r1);
-      }
-    } else {
-      prevViewForScrollRef.current = currentView;
-    }
-  }, [currentView, threadMessages?.length]);
-
-  // Thread D-Pad scroll: scroll selected message bubble into view using strictly internal container scrollTop.
-  // NEVER use scrollIntoView, which causes Chromium to scroll ancestor containers and break the launcher UI!
-  useEffect(() => {
-    if (currentView === "message-thread") {
-      const container = menuScrollRef.current;
-      if (!container) return;
-      const selectedBubble = container.querySelector('[data-selected-app-row="true"]');
-      if (selectedBubble) {
-        const containerRect = container.getBoundingClientRect();
-        const bubbleRect = selectedBubble.getBoundingClientRect();
-        const bubbleTop = (bubbleRect.top - containerRect.top) + container.scrollTop;
-        const bubbleBottom = bubbleTop + bubbleRect.height;
-        const viewTop = container.scrollTop;
-        const viewBottom = viewTop + container.clientHeight;
-
-        if (bubbleTop < viewTop) {
-          container.scrollTop = bubbleTop;
-        } else if (bubbleBottom > viewBottom) {
-          container.scrollTop = bubbleBottom - container.clientHeight;
-        }
-      }
-    }
-  }, [currentView, selectedIndex]);
-
-  // Auto-scroll composer input to bottom as user types so active cursor is visible,
-  // and keep message history anchored to bottom when composer expands.
-  useEffect(() => {
-    if (currentView === "message-thread") {
-      const frame = requestAnimationFrame(() => {
-        if (composerInputRef.current) {
-          composerInputRef.current.scrollTop = composerInputRef.current.scrollHeight;
-        }
-        if (menuScrollRef.current) {
-          const container = menuScrollRef.current;
-          const isNearBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 80;
-          if (isNearBottom) {
-            container.scrollTop = container.scrollHeight;
-          }
-        }
-      });
-      return () => cancelAnimationFrame(frame);
-    }
-  }, [currentView, composeText]);
+  useLayoutEffect(() => { setDrawerApp(null); }, [currentView]);
 
   // List scroll for other views
   useEffect(() => {
@@ -420,8 +125,6 @@ const Screen = ({
       currentView !== "menu" &&
       currentView !== "settings" &&
       currentView !== "contacts" &&
-      currentView !== "recent-calls" &&
-      currentView !== "messages" &&
       currentView !== "ai" &&
       currentView !== "maps" &&
       currentView !== "phone" &&
@@ -459,7 +162,7 @@ const Screen = ({
     });
 
     return () => cancelAnimationFrame(frame);
-  }, [currentView, selectedIndex, menuItems?.length, threadMessages?.length]);
+  }, [currentView, selectedIndex, menuItems?.length]);
 
   const formattedTime = useMemo(() => {
     return currentTime.toLocaleTimeString("en-US", {
@@ -560,20 +263,18 @@ const Screen = ({
     );
   }
 
-  if (currentView === "menu" || currentView === "settings" || currentView === "contacts" || currentView === "recent-calls" || currentView === "messages" || currentView === "ai" || currentView === "maps" || currentView === "phone" || currentView === "cameras" || currentView === "messages-picker") {
+  if (currentView === "menu" || currentView === "settings" || currentView === "contacts" || currentView === "ai" || currentView === "maps" || currentView === "phone" || currentView === "cameras" || currentView === "messages-picker") {
     const isSettings = currentView === "settings";
     const isContacts = currentView === "contacts";
-    const isRecentCalls = currentView === "recent-calls";
-    const isMessages = currentView === "messages";
     const isAi = currentView === "ai";
     const isMaps = currentView === "maps";
     const isPhone = currentView === "phone";
     const isCameras = currentView === "cameras";
     const isMessagesPicker = currentView === "messages-picker";
-    const screenTitle = isSettings ? "Settings" : isContacts ? "Contacts" : isRecentCalls ? "Recent Calls" : (isMessages || isMessagesPicker) ? "Messages" : isAi ? "AI" : isMaps ? "Maps" : isPhone ? "Phone" : isCameras ? "Camera" : "Menu";
+    const screenTitle = isSettings ? "Settings" : isContacts ? "Contacts" : isMessagesPicker ? "Messages" : isAi ? "AI" : isMaps ? "Maps" : isPhone ? "Phone" : isCameras ? "Camera" : "Menu";
 
     return (
-      <div className={`lcd-screen lcd-list-screen ${isContacts ? "lcd-list-screen--contacts" : isRecentCalls ? "lcd-list-screen--recent-calls" : ""}`} data-testid={isContacts ? "screen-contacts" : isRecentCalls ? "screen-recent-calls" : isSettings ? "screen-settings" : isMessages ? "screen-messages" : isMessagesPicker ? "screen-messages-picker" : isAi ? "screen-ai" : isMaps ? "screen-maps" : isPhone ? "screen-phone" : isCameras ? "screen-cameras" : "screen-menu"}>
+      <div className={`lcd-screen lcd-list-screen ${isContacts ? "lcd-list-screen--contacts" : ""}`} data-testid={isContacts ? "screen-contacts" : isSettings ? "screen-settings" : isMessagesPicker ? "screen-messages-picker" : isAi ? "screen-ai" : isMaps ? "screen-maps" : isPhone ? "screen-phone" : isCameras ? "screen-cameras" : "screen-menu"}>
         <LcdStatus status={deviceStatus} onNotificationsClick={onNotificationModeCycle} onNotificationsLongPress={onNotificationStatusClick} onSirenToggle={onSirenToggle} onStatusClick={onStatusIconClick} />
         <div className="lcd-list-time">{formattedTime}</div>
         <div className="lcd-list-header">
@@ -592,13 +293,13 @@ const Screen = ({
 
         <div
           ref={menuScrollRef}
-          className={`lcd-list ${isContacts ? "lcd-list--contacts" : isRecentCalls ? "lcd-list--recent-calls" : ""}`}
+          className={`lcd-list ${isContacts ? "lcd-list--contacts" : ""}`}
           data-search-active={!isSettings && searchActive ? "true" : undefined}
           data-search-query={!isSettings && searchQuery ? searchQuery : undefined}
         >
           {menuItems.length === 0 && (
             <div className="lcd-list-empty" data-testid="app-search-empty">
-              {isRecentCalls ? "No recent calls" : "No matches"}
+              {"No matches"}
             </div>
           )}
 
@@ -617,106 +318,6 @@ const Screen = ({
                 >
                   <div className="lcd-contact-name">{item.name}</div>
                   <div className="lcd-contact-number">{item.number}</div>
-                </div>
-              );
-            }
-
-            if (isRecentCalls) {
-              const isMissed = item.type === "missed";
-              const isOutgoing = item.type === "outgoing";
-              const typeGlyph = isMissed ? "✕" : isOutgoing ? "↗" : "↙";
-              const typeLabel = isMissed ? "Missed" : isOutgoing ? "Outgoing" : "Incoming";
-
-              return (
-                <div
-                  key={item.id || `${item.number}-${item.date}-${index}`}
-                  className={`lcd-call-row ${isSelected ? "is-selected" : ""} ${isMissed ? "is-missed" : ""}`}
-                  data-selected-app-row={isSelected ? "true" : undefined}
-                  data-testid={`call-row-${item.id || index}`}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => onCallClick ? onCallClick(item) : onContactClick ? onContactClick(item) : onAppClick(item)}
-                >
-                  <div className="lcd-call-top">
-                    <div className="lcd-call-caller">
-                      <span className={`lcd-call-badge lcd-call-badge--${item.type || "incoming"}`} title={typeLabel}>
-                        {typeGlyph}
-                      </span>
-                      <span className="lcd-call-name">
-                        {item.name || item.number || "Unknown"}
-                      </span>
-                    </div>
-                    <div className="lcd-call-time">
-                      {formatCallDate(item.date)}
-                    </div>
-                  </div>
-                  <div className="lcd-call-bottom">
-                    <span className="lcd-call-number">
-                      {item.name ? item.number : ""}
-                    </span>
-                    <div className="lcd-call-meta">
-                      <span className="lcd-call-sim">{item.sim || "SIM 1"}</span>
-                      <span className="lcd-call-duration">
-                        {isMissed ? "Missed" : formatCallDuration(item.duration)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              );
-            }
-
-            if (isMessages && (item.id === "new_message" || item.address || item.snippet)) {
-              if (item.id === "new_message") {
-                return (
-                  <div
-                    key="new_message"
-                    className={`lcd-conversation-row lcd-conversation-new ${isSelected ? "is-selected" : ""}`}
-                    data-selected-app-row={isSelected ? "true" : undefined}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => onConversationClick ? onConversationClick(item) : onAppClick(item)}
-                  >
-                    <span>[+ New Message]</span>
-                  </div>
-                );
-              }
-
-              if (item.isNotificationAccessPrompt) {
-                return (
-                  <div
-                    key={item.id}
-                    className={`lcd-conversation-row is-access-prompt ${isSelected ? "is-selected" : ""}`}
-                    data-selected-app-row={isSelected ? "true" : undefined}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => onConversationClick ? onConversationClick(item) : onAppClick(item)}
-                  >
-                    <div className="lcd-conversation-top">
-                      <span className="lcd-conversation-name">⚠️ Enable Notif Sync</span>
-                    </div>
-                    <div className="lcd-conversation-snippet">Select to allow in Settings</div>
-                  </div>
-                );
-              }
-
-              return (
-                <div
-                  key={item.id || `${item.address}-${index}`}
-                  className={`lcd-conversation-row ${isSelected ? "is-selected" : ""}`}
-                  data-selected-app-row={isSelected ? "true" : undefined}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => onConversationClick ? onConversationClick(item) : onAppClick(item)}
-                  onTouchStart={handleTouchStart}
-                  onTouchEnd={(e) => handleTouchEnd(e, item)}
-                >
-                  <div className="lcd-conversation-top">
-                    <span className="lcd-conversation-name">{item.unread ? "● " : ""}{item.appTag ? `${item.appTag} ` : ""}{item.contactName || item.address || "Unknown"}</span>
-                    <span className="lcd-conversation-date">{formatMessageDate(item.date)}</span>
-                  </div>
-                  <div className="lcd-conversation-snippet">
-                    {item.snippet?.startsWith("data:image/") ? "[Hình ảnh]" : (item.snippet || (item.imageUrl ? "[Hình ảnh]" : ""))}
-                  </div>
                 </div>
               );
             }
@@ -740,31 +341,6 @@ const Screen = ({
             <button type="button" onClick={() => onContactClick ? onContactClick(menuItems[selectedIndex]) : onAppClick(menuItems[selectedIndex])}>Call</button>
             <button type="button" onClick={onBack}>Exit</button>
           </div>
-        ) : isRecentCalls ? (
-          <div className="lcd-list-softkeys lcd-list-softkeys--recent-calls">
-            <button type="button" onClick={() => onDeleteCall ? onDeleteCall(menuItems[selectedIndex]) : onDelete?.()}>Delete</button>
-            <button type="button" onClick={() => onCallClick ? onCallClick(menuItems[selectedIndex]) : onContactClick ? onContactClick(menuItems[selectedIndex]) : onAppClick(menuItems[selectedIndex])}>Call</button>
-            <button type="button" onClick={onBack}>Exit</button>
-          </div>
-        ) : isMessages ? (
-          <div className="lcd-list-softkeys lcd-list-softkeys--messages">
-            <button
-              type="button"
-              onPointerDown={handleInboxDeleteDown}
-              onPointerUp={handleInboxDeleteUp}
-              onPointerLeave={handleInboxDeleteCancel}
-              onClick={() => {
-                if (!isLongPressRef.current) {
-                  showToast("Hold to delete");
-                }
-              }}
-              onContextMenu={(e) => e.preventDefault()}
-            >
-              Delete
-            </button>
-            <button type="button" onClick={() => onConversationClick ? onConversationClick(menuItems[selectedIndex]) : onAppClick(menuItems[selectedIndex])}>Open</button>
-            <button type="button" onClick={onBack}>Exit</button>
-          </div>
         ) : isSettings ? (
           <div className="lcd-list-softkeys lcd-list-softkeys--settings">
             <button type="button" onClick={onDelete}>Delete</button>
@@ -779,161 +355,7 @@ const Screen = ({
           </div>
         )}
 
-        {toastMessage && <div className="lcd-nokia-toast">{toastMessage}</div>}
         {drawerApp && <DrawerAppOptions app={drawerApp} currentTime={currentTime} onOpen={onAppClick} onDelete={onDeleteApp} onClose={() => setDrawerApp(null)} />}
-      </div>
-    );
-  }
-
-  if (currentView === "message-thread") {
-    const threadRecipient = `${activeThread?.appTag ? `${activeThread.appTag} ` : ""}${activeThread?.contactName || activeThread?.address || "Unknown"}`;
-    const threadList = threadMessages || [];
-
-    return (
-      <div className="lcd-screen lcd-thread-screen" data-testid="screen-message-thread">
-        <LcdStatus status={deviceStatus} onNotificationsClick={onNotificationModeCycle} onNotificationsLongPress={onNotificationStatusClick} onSirenToggle={onSirenToggle} onStatusClick={onStatusIconClick} />
-        <MiniscreenClock currentTime={currentTime} />
-        <div className="lcd-list-header">
-          <div className="lcd-list-title">{threadRecipient}</div>
-          <div className="lcd-composer-counter">{threadList.length} msgs</div>
-        </div>
-
-        <div ref={menuScrollRef} className="lcd-list lcd-thread-container">
-          {threadList.length === 0 && (
-            <div className="lcd-list-empty">No messages</div>
-          )}
-          {threadList.map((msg, index) => {
-            const isOut = msg.type === 2;
-            const isSelected = selectedIndex === index;
-            const mediaSrc = msg.imageUrl || extractImageUrl(msg.body);
-            let displayBody = msg.body || "";
-            if (displayBody.startsWith("data:image/")) {
-              displayBody = "";
-            } else if (mediaSrc && displayBody.trim() === mediaSrc.trim()) {
-              displayBody = "";
-            }
-            return (
-              <div
-                key={`msg_${msg.id || msg.date || index}_${index}`}
-                className={`lcd-thread-bubble ${isOut ? "lcd-thread-bubble--out" : "lcd-thread-bubble--in"} ${isSelected ? "is-selected" : ""}`}
-                data-selected-app-row={isSelected ? "true" : undefined}
-                onTouchStart={handleTouchStart}
-                onTouchEnd={(e) => handleTouchEnd(e, msg, "message")}
-              >
-                {mediaSrc && (
-                  <div className="lcd-thread-media-wrapper">
-                    <img
-                      src={mediaSrc}
-                      alt="attachment"
-                      className="lcd-thread-media"
-                      loading="lazy"
-                      onError={(e) => {
-                        e.currentTarget.style.display = "none";
-                      }}
-                    />
-                  </div>
-                )}
-                {displayBody ? (
-                  <div className="lcd-thread-bubble-body">
-                    {renderBodyWithLinks(displayBody, isOut, onOpenUrl)}
-                  </div>
-                ) : null}
-                <div className="lcd-thread-bubble-time">
-                  {formatMessageTime(msg.date)}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {toastMessage && <div className="lcd-nokia-toast">{toastMessage}</div>}
-
-        {messageSendStatus && <div role="status" className="lcd-nokia-toast">{messageSendStatus}</div>}
-
-        {/* Direct inline reply composer */}
-        <div className="lcd-thread-composer" data-testid="thread-reply-bar">
-          <div className="lcd-thread-composer-header">
-            <span className="lcd-thread-composer-badge">[REPLY]</span>
-            <span className="lcd-thread-composer-counter">{formatSmsCounter(composeText)}</span>
-            <span className="lcd-thread-composer-mode">{(caseMode || "abc").toUpperCase()}</span>
-          </div>
-          <div ref={composerInputRef} className="lcd-thread-composer-input">
-            {composeText ? (
-              <span className="lcd-thread-composer-text">{composeText}</span>
-            ) : (
-              <span className="lcd-thread-composer-placeholder">Press 0-9 to reply...</span>
-            )}
-            <span className="lcd-composer-cursor" />
-          </div>
-        </div>
-
-        <div className="lcd-list-softkeys lcd-list-softkeys--thread">
-          {composeText ? (
-            <>
-              <button type="button" onClick={onDelete}>Delete</button>
-              <button type="button" onClick={onSendSms}>Send</button>
-              <button type="button" onClick={onBack}>Back</button>
-            </>
-          ) : (
-            <>
-              <button type="button" onClick={() => {
-                const selectedMsg = threadList[selectedIndex];
-                if (selectedMsg) {
-                  showToast("Message deleted");
-                  if (onDeleteMessage) onDeleteMessage(selectedMsg);
-                  else if (onDeleteConversation) onDeleteConversation(activeThread);
-                  else onDelete?.();
-                }
-              }}>Delete</button>
-              <button type="button" onClick={() => onCall ? onCall(activeThread?.address) : null}>Call</button>
-              <button type="button" onClick={onBack}>Back</button>
-            </>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  if (currentView === "message-compose") {
-    const isRecipientActive = composeField === "recipient";
-    const isBodyActive = composeField === "body";
-
-    return (
-      <div className="lcd-screen lcd-list-screen lcd-composer-screen" data-testid="screen-message-compose">
-        <LcdStatus status={deviceStatus} onNotificationsClick={onNotificationModeCycle} onNotificationsLongPress={onNotificationStatusClick} onSirenToggle={onSirenToggle} onStatusClick={onStatusIconClick} />
-        <div className="lcd-list-time">{formattedTime}</div>
-        <div
-          className={`lcd-composer-to ${isRecipientActive ? "is-active" : ""}`}
-          onClick={() => onSelectComposeField?.("recipient")}
-        >
-          <div className="lcd-composer-to-content">
-            <span>To: {composeRecipient || (isRecipientActive ? "" : "Recipient")}</span>
-            {isRecipientActive && <span className="lcd-composer-cursor" />}
-          </div>
-          <div className="lcd-composer-to-meta">
-            {isRecipientActive && (
-              <span className="lcd-composer-mode">
-                [{recipientInputMode === "digits" ? "123" : (caseMode || "abc")}]
-              </span>
-            )}
-            <span className="lcd-composer-counter">{formatSmsCounter(composeText)}</span>
-          </div>
-        </div>
-
-        <div
-          className={`lcd-composer-body ${isBodyActive ? "is-active" : ""}`}
-          onClick={() => onSelectComposeField?.("body")}
-        >
-          {composeText || ""}
-          {isBodyActive && <span className="lcd-composer-cursor" />}
-        </div>
-
-        {messageSendStatus && <div role="status" className="lcd-nokia-toast">{messageSendStatus}</div>}
-        <div className="lcd-list-softkeys lcd-list-softkeys--composer">
-          <button type="button" onClick={onSendSms}>Send</button>
-          <button type="button" onClick={onDelete}>Delete</button>
-          <button type="button" onClick={onBack}>Cancel</button>
-        </div>
       </div>
     );
   }
@@ -1105,7 +527,6 @@ const areScreenPropsEqual = (previous, next) => {
     (typeof previous[key] === "function" || typeof next[key] === "function") &&
     previous[key] !== next[key]
   )) return false;
-  if (previous.messageSendStatus !== next.messageSendStatus) return false;
   if (previous.currentView !== next.currentView) {
     return false;
   }
@@ -1139,29 +560,7 @@ const areScreenPropsEqual = (previous, next) => {
     }
   }
 
-  if (next.currentView === "message-thread") {
-    return (
-      previous.threadMessages === next.threadMessages &&
-      previous.selectedIndex === next.selectedIndex &&
-      previous.activeThread === next.activeThread &&
-      previous.composeText === next.composeText &&
-      previous.caseMode === next.caseMode &&
-      previous.onOpenUrl === next.onOpenUrl
-    );
-  }
-
-  if (next.currentView === "message-compose") {
-    return (
-      previous.composeRecipient === next.composeRecipient &&
-      previous.composeRecipientNumber === next.composeRecipientNumber &&
-      previous.composeField === next.composeField &&
-      previous.recipientInputMode === next.recipientInputMode &&
-      previous.caseMode === next.caseMode &&
-      previous.composeText === next.composeText
-    );
-  }
-
-  if (next.currentView === "menu" || next.currentView === "settings" || next.currentView === "contacts" || next.currentView === "recent-calls" || next.currentView === "messages" || next.currentView === "ai" || next.currentView === "maps" || next.currentView === "phone" || next.currentView === "cameras" || next.currentView === "messages-picker") {
+  if (next.currentView === "menu" || next.currentView === "settings" || next.currentView === "contacts" || next.currentView === "ai" || next.currentView === "maps" || next.currentView === "phone" || next.currentView === "cameras" || next.currentView === "messages-picker") {
     return (
       previous.menuItems === next.menuItems &&
       previous.selectedIndex === next.selectedIndex &&

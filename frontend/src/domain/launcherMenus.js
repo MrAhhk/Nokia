@@ -6,7 +6,7 @@ const getSearchText = (item) =>
 
 const HOME_SHORTCUT_DEFINITIONS = [
   { id: "phone", label: "Phone", matches: ["phone", "dialer"], action: "default-phone" },
-  { id: "messages", label: "Messages", matches: ["messages", "messaging", "sms"], action: "built-in-messages" },
+  { id: "messages", label: "Messages", matches: ["messages", "messaging", "sms"], action: "default-messages" },
   { id: "ai", label: "ChatGPT", matches: ["chatgpt", "openai", "copilot", "gemini", "claude", "ai"] },
   { id: "maps", label: "Maps", matches: ["maps", "map"], action: "default-maps" },
   { id: "camera", label: "Camera", matches: ["camera"], action: "built-in-camera" },
@@ -90,22 +90,10 @@ export const BUILTIN_PHONE_APP = Object.freeze({
   action: "default-phone",
 });
 
-export const BUILTIN_RECENT_CALLS_APP = Object.freeze({
-  id: "recent-calls",
-  name: "Recent Calls",
-  action: "recent-calls",
-});
-
 export const BUILTIN_CONTACTS_APP = Object.freeze({
   id: "contacts",
   name: "Contacts",
   action: "contacts",
-});
-
-export const BUILTIN_MESSAGES_APP = Object.freeze({
-  id: "built-in-messages",
-  name: "Built-in Messages",
-  action: "built-in-messages",
 });
 
 export const BUILTIN_CAMERA_APP = Object.freeze({
@@ -191,7 +179,7 @@ export const filterAppsByCategory = (apps, category) => {
       }
       return MESSAGE_APP_KEYWORDS.some((k) => matchesKeyword(text, k));
     }) : [];
-    return [BUILTIN_MESSAGES_APP, ...list];
+    return list.filter((app) => app.packageName && app.id !== "built-in-messages" && app.action !== "built-in-messages");
   }
 
   if (category === "camera") {
@@ -239,14 +227,14 @@ export const getDefaultApp = (category, apps, storage = defaultAppStorage()) => 
 
   if (category === "messages") {
     const savedId = readDefaultApp(storage, DEFAULT_MESSAGES_APP_KEY);
-    if (!savedId || savedId === "built-in-messages" || savedId === "messages") {
-      return BUILTIN_MESSAGES_APP;
+    if (!savedId) return null;
+    if (savedId === "built-in-messages" || savedId === "messages") {
+      try { storage?.removeItem(DEFAULT_MESSAGES_APP_KEY); } catch (_) { /* Treat retired choices as unset even if storage is unavailable. */ }
+      return null;
     }
-    if (Array.isArray(apps)) {
-      const matched = apps.find((app) => app.id === savedId || app.packageName === savedId);
-      if (matched) return matched;
-    }
-    return BUILTIN_MESSAGES_APP;
+    return Array.isArray(apps)
+      ? apps.find((app) => app.id === savedId || app.packageName === savedId) || null
+      : null;
   }
 
   if (category === "camera") {
@@ -278,6 +266,10 @@ export const getDefaultApp = (category, apps, storage = defaultAppStorage()) => 
 
 export const setDefaultApp = (category, app, storage = defaultAppStorage()) => {
   if (!storage || !app) return;
+  if (category === "messages" && (app.id === "built-in-messages" || app.action === "built-in-messages")) {
+    try { storage.removeItem(DEFAULT_MESSAGES_APP_KEY); } catch (_) {}
+    return;
+  }
   const key = category === "phone"
     ? DEFAULT_PHONE_APP_KEY
     : category === "camera"
@@ -291,9 +283,7 @@ export const setDefaultApp = (category, app, storage = defaultAppStorage()) => {
     ? "default-phone"
     : app.action === "built-in-camera" || app.id === "built-in-camera"
       ? "built-in-camera"
-      : app.action === "built-in-messages" || app.id === "built-in-messages"
-        ? "built-in-messages"
-        : (app.id || app.packageName);
+      : (category === "messages" ? app.packageName || app.id : app.id || app.packageName);
   try { storage.setItem(key, val); } catch (_) { /* Keep the current interaction usable. */ }
 };
 

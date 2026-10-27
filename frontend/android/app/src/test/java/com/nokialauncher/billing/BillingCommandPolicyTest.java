@@ -59,9 +59,23 @@ public class BillingCommandPolicyTest {
         for (Command command : Command.values()) classified.add(command.name());
         assertFalse(actual.isEmpty()); assertEquals(actual, classified);
     }
+    @Test public void retiredExportsAlwaysRejectWithoutReadingBillingAuthority() throws Exception {
+        String plugin = source("LauncherAppsPlugin.java");
+        for (Command command : Command.values()) {
+            if (command.category != Category.RETIRED) continue;
+            for (boolean rollout : new boolean[] { false, true }) {
+                assertFalse(permits(rollout, command, () -> { throw new AssertionError("Retired command read rights"); }));
+            }
+            int start = plugin.indexOf("public void " + command.name() + "(PluginCall call) {");
+            assertTrue(start >= 0);
+            String body = plugin.substring(plugin.indexOf("{", start) + 1, plugin.indexOf("\n    }", start)).trim();
+            assertEquals("call.reject(\"communications_feature_retired\");", body);
+        }
+    }
     @Test public void rolloutOffNeverReadsOrInitializesAuthorityEvenForPaidCommands() {
         for (Command command : Command.values()) {
-            assertTrue(permits(false, command, () -> { throw new AssertionError("No runtime read"); }));
+            assertEquals(command.category != Category.RETIRED,
+                    permits(false, command, () -> { throw new AssertionError("No runtime read"); }));
         }
     }
     @Test public void fullAccessRequiresActualHomeAndEstablishedLocalDecision() {
@@ -117,7 +131,7 @@ public class BillingCommandPolicyTest {
         for (Command command : Arrays.asList(Command.beginFriendPairing, Command.acceptFriendPairing,
                 Command.completeFriendPairing, Command.acknowledgeFriendPairing, Command.prepareDumbMode,
                 Command.activateDumbMode, Command.startFriendPairingScan, Command.startBrowser,
-                Command.startVideo, Command.capturePhoto, Command.sendSms, Command.launchApp)) {
+                Command.startVideo, Command.capturePhoto, Command.launchApp)) {
             assertEquals(command.name(), Category.PAID_FEATURE, command.category);
             assertFalse(permits(true, command, () -> new Access(true, true, true, false)));
         }

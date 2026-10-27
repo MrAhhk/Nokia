@@ -11,7 +11,7 @@ import java.util.function.Supplier;
 public final class BillingCommandPolicy {
     private BillingCommandPolicy() { }
     public enum Category { BILLING_RECOVERY, EXISTING_FRIEND_OBLIGATION, CLEANUP,
-        SYSTEM_SAFETY, PREPAYMENT_SETUP, IME_AND_FEEDBACK, PAID_FEATURE }
+        SYSTEM_SAFETY, PREPAYMENT_SETUP, IME_AND_FEEDBACK, PAID_FEATURE, RETIRED }
     public enum Command {
         getBillingBootstrapPolicy(Category.BILLING_RECOVERY),
         initializeBilling(Category.BILLING_RECOVERY),
@@ -53,19 +53,19 @@ public final class BillingCommandPolicy {
         shareApp(Category.PAID_FEATURE),
         makePhoneCall(Category.SYSTEM_SAFETY),
         getContacts(Category.PAID_FEATURE),
-        getRecentCalls(Category.PAID_FEATURE),
-        deleteRecentCall(Category.PAID_FEATURE),
-        simulateIncomingSms(Category.PAID_FEATURE),
-        getConversations(Category.PAID_FEATURE),
-        getThreadMessages(Category.PAID_FEATURE),
-        markConversationRead(Category.PAID_FEATURE),
-        sendSms(Category.PAID_FEATURE),
-        getNotificationConversations(Category.PAID_FEATURE),
-        replyNotificationMessage(Category.PAID_FEATURE),
-        deleteConversation(Category.PAID_FEATURE),
-        deleteMessage(Category.PAID_FEATURE),
+        getRecentCalls(Category.RETIRED),
+        deleteRecentCall(Category.RETIRED),
+        simulateIncomingSms(Category.RETIRED),
+        getConversations(Category.RETIRED),
+        getThreadMessages(Category.RETIRED),
+        markConversationRead(Category.RETIRED),
+        sendSms(Category.RETIRED),
+        getNotificationConversations(Category.RETIRED),
+        replyNotificationMessage(Category.RETIRED),
+        deleteConversation(Category.RETIRED),
+        deleteMessage(Category.RETIRED),
         checkNotificationAccess(Category.PREPAYMENT_SETUP),
-        simulateIncomingNotification(Category.PAID_FEATURE),
+        simulateIncomingNotification(Category.RETIRED),
         openDefaultPhone(Category.SYSTEM_SAFETY),
         openDefaultMaps(Category.PAID_FEATURE),
         selectDefaultApp(Category.PAID_FEATURE),
@@ -76,6 +76,7 @@ public final class BillingCommandPolicy {
         lockScreen(Category.SYSTEM_SAFETY),
         vibrate(Category.IME_AND_FEEDBACK),
         getSystemToneAccess(Category.PREPAYMENT_SETUP),
+        syncKeyboardColor(Category.IME_AND_FEEDBACK),
         syncKeyboardSoundSettings(Category.IME_AND_FEEDBACK),
         toggleFlashlight(Category.SYSTEM_SAFETY),
         requestSystemToneAccess(Category.PREPAYMENT_SETUP),
@@ -138,6 +139,7 @@ public final class BillingCommandPolicy {
      * The supplier must use existing in-memory state only. Rollout-off does not read it.
      */
     public static boolean permits(boolean rollout, Command command, Supplier<Access> latest) {
+        if (command != null && command.category == Category.RETIRED) return false;
         if (!rollout) return true;
         if (command == null) return false;
         if (command.category != Category.PAID_FEATURE) return true;

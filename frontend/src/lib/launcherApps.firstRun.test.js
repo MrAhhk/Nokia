@@ -3,7 +3,6 @@ afterEach(() => { delete window.Capacitor; });
 
 test.each([
   ["getDeviceContacts", "getContacts", "contacts"],
-  ["getDeviceConversations", "getConversations", "conversations"],
 ])("%s retries after a denied first permission instead of caching an empty success", async (facade, method, field) => {
   const query = jest.fn().mockRejectedValueOnce(new Error("permission_denied"))
     .mockResolvedValue({ [field]: [{ id: "real" }] });

@@ -10,8 +10,8 @@ WHAT EACH FUNCTION IS FOR
 
 - Home screen: Keeps only essential actions visible, helping you begin with a purpose instead of browsing.
 - Clock: Shows the time immediately without opening another app.
-- Phone and direct dialing: Supports the phone's most fundamental job—making a call quickly.
-- Messages: Keeps intentional person-to-person communication close.
+- Phone and direct dialing: Enter a number on the built-in keypad and initiate a call with Phone calling permission. Android handles the call; Nokia Launcher does not access call history.
+- Messages: Choose an installed messaging app on first use, then open it from the Messages shortcut. Nokia Launcher does not read, receive or send SMS.
 - Maps: Preserves modern navigation without placing distracting content on the home screen.
 - Built-in camera: Captures photos and videos and provides a local gallery within the same focused interface.
 - Search: Provides deliberate access to Google when information is genuinely needed.

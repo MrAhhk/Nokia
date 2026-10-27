@@ -14,7 +14,7 @@ export const privacySections = [
   ],
   [
     "Keyboard, contacts, calls and messages",
-    "The optional system keyboard processes input locally to send it to the app where you are typing. Nokia Launcher does not upload keyboard input for tracking or advertising. The receiving app has its own privacy practices. When you use built-in communication features and grant the corresponding permissions, Nokia Launcher accesses contact names and numbers, SMS content and metadata, and call-log entries to display contacts, conversations and recent calls. Direct dialing uses Phone access. Sending SMS and placing calls deliver your selected message or call to the recipient through Android and your carrier, whose charges and privacy practices apply. Local read markers and feature state may be retained on the device. Permission availability and functionality remain subject to Android and Google Play requirements."
+    "The optional system keyboard processes input locally to send it to the app where you are typing. Nokia Launcher does not upload keyboard input for tracking or advertising. The receiving app has its own privacy practices. Optional Contacts access displays contact names and phone numbers on the device. The built-in phone keypad can place a call you explicitly initiate after you grant Phone calling permission; Android and your carrier handle the call. Nokia Launcher does not read or write call history and does not read, receive or send SMS messages. The Messages shortcut opens the installed messaging app you choose. That app handles messages under its own permissions and privacy policy. Your selected app and launcher preferences are saved locally. Carrier charges and Android permission requirements apply."
   ],
   [
     "Camera, microphone and gallery",
@@ -22,7 +22,7 @@ export const privacySections = [
   ],
   [
     "Optional notification access",
-    "If you enable notification access, Nokia Launcher reads notification information, including sender/title, message text, application identity, timestamps and available images or reply actions. It uses this information for status indicators and supported notification conversations and replies. A bounded on-device cache supports this display; notification history is not a complete SMS mailbox. Replies use the originating app's Android reply action. Notification content is not uploaded to the developer by this feature. You can revoke notification access in Android Settings."
+    "If you enable notification access, Nokia Launcher uses the active notification count and application identity for its status indicator. Although Android's notification-access setting grants broader access, this feature does not extract or store sender names, message bodies, images, conversation history or reply actions. It does not use notification access to obtain SMS or call-log data. Notification status information is not uploaded to the developer. You can revoke notification access in Android Settings."
   ],
   [
     "Purchases and service providers",
@@ -34,7 +34,7 @@ export const privacySections = [
   ],
   [
     "Retention, deletion and your choices",
-    "Local settings, read markers, caches, media and pairing information are retained as needed for their features. You can revoke Android permissions, disable the keyboard or Accessibility service, manage or delete media, and clear app storage or uninstall the app. Android or your device provider may back up eligible app data under your system settings; clearing app storage does not erase media saved outside private app storage or provider-side purchase records. Clearing or uninstalling the app does not cancel a subscription: manage subscriptions in Google Play. Google and RevenueCat retain purchase/service records under their applicable policies and legal obligations. Contact mr.ahhk142857@gmail.com for privacy or deletion requests; we may need purchase/support information to locate the relevant record."
+    "Local settings, chosen app shortcuts, caches, media and pairing information are retained as needed for their features. You can revoke Android permissions, disable the keyboard or Accessibility service, manage or delete media, and clear app storage or uninstall the app. Android or your device provider may back up eligible app data under your system settings; clearing app storage does not erase media saved outside private app storage or provider-side purchase records. Clearing or uninstalling the app does not cancel a subscription: manage subscriptions in Google Play. Google and RevenueCat retain purchase/service records under their applicable policies and legal obligations. Contact mr.ahhk142857@gmail.com for privacy or deletion requests; we may need purchase/support information to locate the relevant record."
   ],
   [
     "Sharing and security",
@@ -42,7 +42,7 @@ export const privacySections = [
   ],
   [
     "Changes to this policy",
-    "We update this policy when data practices change. Changes to Accessibility use require an updated disclosure and renewed consent. Last updated: 12 October 2026. Policy version: 2.1."
+    "We update this policy when data practices change. Changes to Accessibility use require an updated disclosure and renewed consent. Last updated: 27 October 2026. Policy version: 2.2."
   ]
 ];
 

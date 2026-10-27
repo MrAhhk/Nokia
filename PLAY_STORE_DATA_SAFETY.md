@@ -1,5 +1,22 @@
 # Google Play Data Safety Declaration
 
+## Option A communications change — 27 October 2026
+
+The launcher retains its user-initiated phone keypad and `CALL_PHONE`. Messages
+opens the external installed app selected by the user. Nokia no longer provides
+an SMS inbox, notification-conversation inbox, SMS sending or call history.
+
+Remove `READ_CALL_LOG`, `WRITE_CALL_LOG`, `READ_SMS`, `SEND_SMS`, `RECEIVE_SMS` from
+the final merged artifact. No SMS/Call Log runtime requests, providers, listeners
+or notification-content extraction substitute for these permissions. Generic
+notification count/status access and optional Contacts are separate features.
+
+Packaged privacy policy version2.2 describes these practices. Public policy,
+Console declarations and all active production/testing artifacts must be aligned
+with the actual submitted AAB. Local source/build work does not perform those
+external updates or establish Google approval. Older sections below concern
+other integrations and do not assert that this release processes SMS/call logs.
+
 ## Nokia Launcher — integrity integration review 22 August 2026
 
 ### Data Safety form answer

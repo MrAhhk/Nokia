@@ -700,250 +700,21 @@ export const getDeviceContacts = async (forceRefresh = false) => {
   return request;
 };
 
-export const STATIC_FALLBACK_RECENT_CALLS = [
-  {
-    id: "call_1",
-    number: "0915231765",
-    name: "An Na",
-    type: "missed",
-    date: Date.now() - 1000 * 60 * 35,
-    duration: 0,
-    sim: "SIM 1",
-  },
-  {
-    id: "call_2",
-    number: "0796359718",
-    name: "Anh Bình. pbqlto..",
-    type: "outgoing",
-    date: Date.now() - 1000 * 60 * 60 * 3,
-    duration: 145,
-    sim: "SIM 1",
-  },
-  {
-    id: "call_3",
-    number: "0918404949",
-    name: "Anh Châu. cơm",
-    type: "incoming",
-    date: Date.now() - 1000 * 60 * 60 * 25,
-    duration: 62,
-    sim: "SIM 2",
-  },
-  {
-    id: "call_4",
-    number: "0913893896",
-    name: "Anh Khôi",
-    type: "missed",
-    date: Date.now() - 1000 * 60 * 60 * 49,
-    duration: 0,
-    sim: "SIM 1",
-  },
-  {
-    id: "call_5",
-    number: "0908123456",
-    name: "Anh Sinh",
-    type: "outgoing",
-    date: Date.now() - 1000 * 60 * 60 * 75,
-    duration: 310,
-    sim: "SIM 2",
-  },
-  {
-    id: "call_6",
-    number: "0909999888",
-    name: "",
-    type: "incoming",
-    date: Date.now() - 1000 * 60 * 60 * 120,
-    duration: 45,
-    sim: "SIM 1",
-  },
-];
-
-let deviceRecentCallsCache = null;
-let deviceRecentCallsRequest = null;
-let recentCallsCacheGeneration = 0;
-
-export const getDeviceRecentCalls = async (forceRefresh = false, limit = 100) => {
-  // One bounded native snapshot; callers requesting fewer rows share its cache.
-  const boundedLimit = Number.isFinite(limit) ? Math.max(1, Math.min(100, Math.floor(limit))) : 100;
-  if (boundedLimit !== 100) {
-    return (await getDeviceRecentCalls(forceRefresh, 100)).slice(0, boundedLimit);
-  }
-  if (deviceRecentCallsRequest) {
-    return deviceRecentCallsRequest;
-  }
-  if (!forceRefresh && deviceRecentCallsCache !== null) {
-    return deviceRecentCallsCache;
-  }
-
-  const generation = recentCallsCacheGeneration;
-  const request = (async () => {
-    const plugin = getLauncherAppsPlugin();
-    if (!plugin || typeof plugin.getRecentCalls !== "function") {
-      return STATIC_FALLBACK_RECENT_CALLS;
-    }
-    try {
-      const result = await plugin.getRecentCalls({ limit });
-      return Array.isArray(result?.calls) ? result.calls : [];
-    } catch (error) {
-      console.warn("Could not fetch device recent calls:", error);
-      return [];
-    }
-  })().then((calls) => {
-    if (generation !== recentCallsCacheGeneration) {
-      // Release this request before retrying, otherwise it waits on itself forever.
-      if (deviceRecentCallsRequest === request) deviceRecentCallsRequest = null;
-      return getDeviceRecentCalls(true, limit);
-    }
-    deviceRecentCallsCache = calls;
-    return calls;
-  });
-
-  deviceRecentCallsRequest = request;
-  request.then(
-    () => { if (deviceRecentCallsRequest === request) deviceRecentCallsRequest = null; },
-    () => { if (deviceRecentCallsRequest === request) deviceRecentCallsRequest = null; }
-  );
-  return request;
-};
-
-export const deleteDeviceRecentCall = async (id) => {
-  const plugin = getLauncherAppsPlugin();
-  if (!plugin || typeof plugin.deleteRecentCall !== "function") {
-    if (plugin) return { success: false, error: "delete_unavailable" };
-    recentCallsCacheGeneration += 1;
-    deviceRecentCallsCache = (deviceRecentCallsCache ?? STATIC_FALLBACK_RECENT_CALLS).filter((c) => c.id !== id);
-    return { success: true };
-  }
-  try {
-    const result = await plugin.deleteRecentCall({ id });
-    if (result?.success) clearRecentCallsCache();
-    return result;
-  } catch (error) {
-    console.warn("Failed to delete recent call:", error);
-    return { success: false, error: error?.message };
-  }
-};
-
-export const clearRecentCallsCache = () => {
-  recentCallsCacheGeneration += 1;
-  deviceRecentCallsCache = null;
-};
-
-export const STATIC_FALLBACK_CONVERSATIONS = [
-  {
-    id: "c1",
-    threadId: "1",
-    address: "0915231765",
-    contactName: "An Na",
-    snippet: "Alo bạn có nhà không?",
-    date: Date.now() - 1000 * 60 * 15,
-    type: 1,
-    unread: false,
-  },
-  {
-    id: "c2",
-    threadId: "2",
-    address: "0796359718",
-    contactName: "Anh Bình. pbqltopaz",
-    snippet: "Ok để mình gửi file qua nhé.",
-    date: Date.now() - 1000 * 60 * 60 * 2,
-    type: 1,
-    unread: false,
-  },
-  {
-    id: "c3",
-    threadId: "3",
-    address: "0918404949",
-    contactName: "Anh Châu. cơm",
-    snippet: "Nay quán có món mới nha em.",
-    date: Date.now() - 1000 * 60 * 60 * 24,
-    type: 1,
-    unread: false,
-  },
-];
-
-export const STATIC_FALLBACK_THREADS = {
-  "1": [
-    { id: "m1", address: "0915231765", body: "Chào bạn", date: Date.now() - 1000 * 60 * 30, type: 1, unread: false },
-    { id: "m2", address: "0915231765", body: "Alo bạn có nhà không?", date: Date.now() - 1000 * 60 * 15, type: 1, unread: false },
-  ],
-  "0915231765": [
-    { id: "m1", address: "0915231765", body: "Chào bạn", date: Date.now() - 1000 * 60 * 30, type: 1, unread: false },
-    { id: "m2", address: "0915231765", body: "Alo bạn có nhà không?", date: Date.now() - 1000 * 60 * 15, type: 1, unread: false },
-  ],
-};
-
-let deviceConversationsCache = null;
-let deviceConversationsRequest = null;
-const deviceThreadCache = Object.create(null);
-const deviceThreadRequests = Object.create(null);
-let smsCacheGeneration = 0;
-
-export const getDeviceConversations = async (forceRefresh = false) => {
-  if (deviceConversationsRequest) return deviceConversationsRequest;
-  if (!forceRefresh && deviceConversationsCache !== null) return deviceConversationsCache;
-  const generation = smsCacheGeneration;
-  const request = Promise.resolve().then(async () => {
-    const plugin = getLauncherAppsPlugin();
-    if (!plugin || typeof plugin.getConversations !== "function") return STATIC_FALLBACK_CONVERSATIONS;
-    try {
-      const result = await plugin.getConversations();
-      return Array.isArray(result?.conversations) ? result.conversations : [];
-    } catch (_) { return null; }
-  }).then((conversations) => {
-    if (deviceConversationsRequest === request) deviceConversationsRequest = null;
-    if (generation !== smsCacheGeneration) return getDeviceConversations(true);
-    if (conversations !== null) deviceConversationsCache = conversations;
-    return conversations ?? [];
-  });
-  deviceConversationsRequest = request;
-  return request;
-};
-
-export const getDeviceThread = async (threadIdOrOptions, maybeAddress, forceRefresh = false) => {
-  let threadId = "";
-  let address = "";
-  if (typeof threadIdOrOptions === "object" && threadIdOrOptions !== null) {
-    threadId = threadIdOrOptions.threadId || threadIdOrOptions.id || "";
-    address = threadIdOrOptions.address || "";
-  } else {
-    threadId = threadIdOrOptions || "";
-    address = maybeAddress || "";
-  }
-
-  const cacheKey = threadId || address;
-  if (cacheKey && deviceThreadRequests[cacheKey]) {
-    return deviceThreadRequests[cacheKey];
-  }
-  if (!forceRefresh && cacheKey && deviceThreadCache[cacheKey]) {
-    return deviceThreadCache[cacheKey];
-  }
-
-  const generation = smsCacheGeneration;
-  const request = Promise.resolve().then(async () => {
-    const plugin = getLauncherAppsPlugin();
-    if (!plugin || typeof plugin.getThreadMessages !== "function") {
-      return (threadId && STATIC_FALLBACK_THREADS[threadId]) ||
-        (address && STATIC_FALLBACK_THREADS[address]) || STATIC_FALLBACK_THREADS["1"] || [];
-    }
-    try {
-      const result = await plugin.getThreadMessages({ threadId, address });
-      return Array.isArray(result?.messages) ? result.messages : [];
-    } catch (_) { return []; }
-  }).then((messages) => {
-    if (cacheKey && deviceThreadRequests[cacheKey] === request) delete deviceThreadRequests[cacheKey];
-    if (generation !== smsCacheGeneration) return getDeviceThread({ threadId, address }, undefined, true);
-    if (cacheKey) deviceThreadCache[cacheKey] = messages;
-    return messages;
-  });
-  if (cacheKey) deviceThreadRequests[cacheKey] = request;
-  return request;
-};
-
-export const clearSmsCaches = () => {
-  smsCacheGeneration += 1;
-  deviceConversationsCache = null;
-  Object.keys(deviceThreadCache).forEach((k) => delete deviceThreadCache[k]);
-};
+// Stable compatibility exports for retired communications features. These never
+// reach native providers, retain conversation content, or fabricate preview history.
+export const COMMUNICATIONS_RETIRED = "communications_feature_retired";
+const retiredCommunicationsResult = () => ({
+  success: false, sent: false, unsupported: true, error: COMMUNICATIONS_RETIRED,
+});
+export const STATIC_FALLBACK_RECENT_CALLS = [];
+export const STATIC_FALLBACK_CONVERSATIONS = [];
+export const STATIC_FALLBACK_THREADS = {};
+export const getDeviceRecentCalls = async () => [];
+export const deleteDeviceRecentCall = async () => retiredCommunicationsResult();
+export const clearRecentCallsCache = () => {};
+export const getDeviceConversations = async () => [];
+export const getDeviceThread = async () => [];
+export const clearSmsCaches = () => {};
 
 const subscribeNativeEvent = (name, callback) => {
   const plugin = getLauncherAppsPlugin();
@@ -964,10 +735,7 @@ const subscribeNativeEvent = (name, callback) => {
   return () => { disposed = true; remove(handle); handle = null; };
 };
 
-export const subscribeToSmsUpdates = (callback) => subscribeNativeEvent("smsReceived", (event) => {
-  clearSmsCaches();
-  callback?.(event);
-});
+export const subscribeToSmsUpdates = () => () => {};
 
 export const subscribeToDumbModeUpdates = (callback) => subscribeNativeEvent("dumbModeChanged", callback);
 export const subscribeToSystemSettingReturns = callback => subscribeNativeEvent("systemSettingReturned", callback);
@@ -979,104 +747,14 @@ export const subscribeToInstalledAppsUpdates = (callback) => subscribeNativeEven
   callback?.();
 });
 
-export const subscribeToRecentCallsUpdates = (callback) => subscribeNativeEvent("recentCallsChanged", (event) => {
-  clearRecentCallsCache();
-  callback?.(event);
-});
-
-export const sendDeviceSms = async (address, body) => {
-  const plugin = getLauncherAppsPlugin();
-  // Clear caches so updated message list shows
-  clearSmsCaches();
-
-  if (!plugin || typeof plugin.sendSms !== "function") {
-    console.warn("sendSms not supported on this platform");
-    return { sent: false, fallback: true };
-  }
-
-  try {
-    return await plugin.sendSms({ address, body });
-  } catch (error) {
-    console.warn("Failed to send device SMS:", error);
-    return { sent: false, fallback: true, error: error?.message };
-  }
-};
-
-export const markDeviceConversationRead = async (threadId, address) => {
-  const plugin = getLauncherAppsPlugin();
-  if (!plugin || typeof plugin.markConversationRead !== "function") {
-    return;
-  }
-  try {
-    await plugin.markConversationRead({ threadId, address });
-  } catch (error) {
-    console.warn("Failed to mark conversation read:", error);
-  }
-};
-
-let deviceNotificationConversationsCache = [];
-
-export const getDeviceNotificationConversations = async () => {
-  const plugin = getLauncherAppsPlugin();
-  if (!plugin || typeof plugin.getNotificationConversations !== "function") {
-    return deviceNotificationConversationsCache;
-  }
-  try {
-    const result = await plugin.getNotificationConversations();
-    if (result && Array.isArray(result.conversations)) {
-      deviceNotificationConversationsCache = result.conversations;
-      return result.conversations;
-    }
-    return deviceNotificationConversationsCache;
-  } catch (error) {
-    console.warn("Failed to get notification conversations:", error);
-    return deviceNotificationConversationsCache;
-  }
-};
-
-export const replyDeviceNotification = async (notificationKey, body) => {
-  const plugin = getLauncherAppsPlugin();
-  if (!plugin || typeof plugin.replyNotificationMessage !== "function") {
-    console.warn("replyNotificationMessage not supported on this platform");
-    return { success: false, error: "Not supported" };
-  }
-  try {
-    return await plugin.replyNotificationMessage({ notificationKey, body });
-  } catch (error) {
-    console.warn("Failed to reply notification:", error);
-    return { success: false, error: error?.message };
-  }
-};
-
-export const deleteDeviceConversation = async ({ threadId, address, notificationKey, source } = {}) => {
-  const plugin = getLauncherAppsPlugin();
-  if (!plugin || typeof plugin.deleteConversation !== "function") {
-    return { success: true };
-  }
-  try {
-    return await plugin.deleteConversation({ threadId, address, notificationKey, source });
-  } catch (error) {
-    console.warn("Failed to delete conversation:", error);
-    return { success: false, error: error?.message };
-  }
-};
-
-export const deleteDeviceMessage = async ({ id, notificationKey } = {}) => {
-  const plugin = getLauncherAppsPlugin();
-  if (!plugin || typeof plugin.deleteMessage !== "function") {
-    return { success: true };
-  }
-  try {
-    return await plugin.deleteMessage({ id, notificationKey });
-  } catch (error) {
-    console.warn("Failed to delete message:", error);
-    return { success: false, error: error?.message };
-  }
-};
-
-
-export const subscribeToNotificationMessages = (callback) =>
-  subscribeNativeEvent("notificationMessageReceived", callback);
+export const subscribeToRecentCallsUpdates = () => () => {};
+export const sendDeviceSms = async () => retiredCommunicationsResult();
+export const markDeviceConversationRead = async () => retiredCommunicationsResult();
+export const getDeviceNotificationConversations = async () => [];
+export const replyDeviceNotification = async () => retiredCommunicationsResult();
+export const deleteDeviceConversation = async () => retiredCommunicationsResult();
+export const deleteDeviceMessage = async () => retiredCommunicationsResult();
+export const subscribeToNotificationMessages = () => () => {};
 
 export const subscribeToNotificationCounts = (callback) =>
   subscribeNativeEvent("notificationCountsChanged", callback);

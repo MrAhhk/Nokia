@@ -30,17 +30,12 @@ import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.content.ContentResolver;
-import android.content.ContentValues;
 import android.database.Cursor;
-import android.database.ContentObserver;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.ContactsContract;
-import android.provider.CallLog;
 import android.provider.Settings;
 import android.telecom.TelecomManager;
-import android.telephony.SmsManager;
-import android.telephony.SubscriptionManager;
 import android.view.inputmethod.InputMethodManager;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -55,7 +50,6 @@ import com.nokialauncher.browser.BuiltInBrowserController;
 import java.util.ArrayList;
 import java.text.Collator;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -73,9 +67,7 @@ import org.json.JSONArray;
         @Permission(alias = "camera", strings = { Manifest.permission.CAMERA }),
         @Permission(alias = "microphone", strings = { Manifest.permission.RECORD_AUDIO }),
         @Permission(alias = "phone", strings = { Manifest.permission.CALL_PHONE }),
-        @Permission(alias = "contacts", strings = { Manifest.permission.READ_CONTACTS }),
-        @Permission(alias = "callLog", strings = { Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG }),
-        @Permission(alias = "sms", strings = { Manifest.permission.READ_SMS, Manifest.permission.SEND_SMS, Manifest.permission.RECEIVE_SMS })
+        @Permission(alias = "contacts", strings = { Manifest.permission.READ_CONTACTS })
     }
 )
 @SuppressWarnings({"unused", "SpellCheckingInspection", "deprecation"})
@@ -372,13 +364,12 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
     private BuiltInBrowserController browserController;
     private boolean flashlightOn = false;
     private ToneGenerator toneGenerator;
-    private SmsSender smsSender;
     private final Set<PluginCall> providerCalls = Collections.newSetFromMap(new ConcurrentHashMap<PluginCall, Boolean>());
     private final ThreadPoolExecutor providerExecutor = new ThreadPoolExecutor(
         2, 2, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(16),
         new ThreadPoolExecutor.AbortPolicy()
     );
-    private NokiaNotificationListener.NotificationMessageListener notificationMessageListener;
+    private NokiaNotificationListener.NotificationCountListener notificationCountListener;
 
     private com.nokialauncher.dumbmode.DumbModeController dumbMode;
     private com.nokialauncher.dumbmode.PairingQrController pairingQr;
@@ -429,55 +420,6 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
             packageService = null;
         }
     }
-    private ContentObserver callLogObserver;
-    private ContentResolver callLogResolver;
-    private final Handler callLogHandler = new Handler(Looper.getMainLooper());
-    private Runnable pendingCallLogNotify;
-
-    private synchronized void registerCallLogObserver() {
-        if (destroyed || callLogObserver != null) return;
-        Context context = getContext();
-        if (context == null || context.checkSelfPermission(Manifest.permission.READ_CALL_LOG)
-                != PackageManager.PERMISSION_GRANTED) return;
-        ContentResolver resolver = context.getContentResolver();
-        ContentObserver observer = new ContentObserver(callLogHandler) {
-            @Override public void onChange(boolean selfChange, Uri uri) {
-                synchronized (LauncherAppsPlugin.this) {
-                    if (destroyed || callLogObserver != this || pendingCallLogNotify != null) return;
-                    // Coalesce a burst without indefinitely postponing an update.
-                    pendingCallLogNotify = () -> {
-                        synchronized (LauncherAppsPlugin.this) {
-                            pendingCallLogNotify = null;
-                            if (destroyed || callLogObserver != this) return;
-                            JSObject event = new JSObject();
-                            event.put("timestamp", System.currentTimeMillis());
-                            notifyListeners("recentCallsChanged", event);
-                        }
-                    };
-                    callLogHandler.postDelayed(pendingCallLogNotify, 300);
-                }
-            }
-        };
-        try {
-            resolver.registerContentObserver(CallLog.Calls.CONTENT_URI, true, observer);
-            callLogResolver = resolver;
-            callLogObserver = observer;
-        } catch (RuntimeException deniedOrUnavailable) {
-            android.util.Log.w("LauncherAppsPlugin", "Call log observer unavailable");
-        }
-    }
-
-    private synchronized void unregisterCallLogObserver() {
-        if (pendingCallLogNotify != null) callLogHandler.removeCallbacks(pendingCallLogNotify);
-        pendingCallLogNotify = null;
-        if (callLogObserver != null && callLogResolver != null) {
-            try { callLogResolver.unregisterContentObserver(callLogObserver); }
-            catch (RuntimeException ignored) {}
-        }
-        callLogObserver = null;
-        callLogResolver = null;
-    }
-
     private synchronized ToneGenerator getToneGenerator() {
         if (toneGenerator == null) {
             try {
@@ -498,187 +440,29 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         }
     }
 
-    private android.database.ContentObserver smsObserver = null;
-    private android.content.BroadcastReceiver dynamicSmsReceiver = null;
-    private long lastSmsNotifyTime = 0;
-
     @Override
     public void load() {
         super.load();
         dumbMode = com.nokialauncher.dumbmode.DumbModeController.get(getContext());
         dumbMode.attach(dumbModeListener, this);
         registerPackageUpdates();
-        smsSender = new SmsSender(getContext());
-        initSmsListeners();
-        initNotificationMessageListener();
+        initNotificationCountListener();
     }
 
-    private synchronized void initNotificationMessageListener() {
-        Context context = getContext();
-        if (context != null) {
-            NokiaNotificationListener.ensureBound(context);
-        }
-        notificationMessageListener = new NokiaNotificationListener.NotificationMessageListener() {
-            @Override
-            public void onMessageReceived(NokiaNotificationListener.NotificationConversation conv, String body) {
-                JSObject event = new JSObject();
-                event.put("id", conv.id);
-                event.put("threadId", conv.threadId);
-                event.put("address", conv.address);
-                event.put("contactName", conv.contactName);
-                event.put("appTag", conv.appTag);
-                event.put("appName", conv.appName);
-                event.put("packageName", conv.packageName);
-                event.put("notificationKey", conv.notificationKey);
-                event.put("body", body);
-                event.put("snippet", conv.snippet);
-                event.put("date", conv.date);
-                event.put("canReply", conv.canReply);
-                event.put("imageUrl", conv.imageUrl);
-                event.put("source", "notification");
-                notifyListeners("notificationMessageReceived", event);
+    private synchronized void initNotificationCountListener() {
+        NokiaNotificationListener.ensureBound(getContext());
+        notificationCountListener = (counts, totalCount) -> {
+            if (destroyed) return;
+            JSObject event = new JSObject();
+            event.put("totalCount", totalCount);
+            JSObject pkgCounts = new JSObject();
+            for (Map.Entry<String, Integer> entry : counts.entrySet()) {
+                pkgCounts.put(entry.getKey(), entry.getValue());
             }
-
-            @Override
-            public void onImageUpdated(NokiaNotificationListener.NotificationConversation conv) {
-                JSObject event = new JSObject();
-                event.put("id", conv.id);
-                event.put("threadId", conv.threadId);
-                event.put("imageUrl", conv.imageUrl);
-                event.put("imageOnly", true);
-                notifyListeners("notificationMessageReceived", event);
-            }
-
-            @Override
-            public void onNotificationRemoved(String notificationKey) {
-                JSObject event = new JSObject();
-                event.put("notificationKey", notificationKey);
-                notifyListeners("notificationMessageRemoved", event);
-            }
-
-            @Override
-            public void onNotificationCountsChanged(Map<String, Integer> counts, int totalCount) {
-                JSObject event = new JSObject();
-                event.put("totalCount", totalCount);
-                JSObject pkgCounts = new JSObject();
-                if (counts != null) {
-                    for (Map.Entry<String, Integer> entry : counts.entrySet()) {
-                        pkgCounts.put(entry.getKey(), entry.getValue());
-                    }
-                }
-                event.put("packageNotificationCounts", pkgCounts);
-                notifyListeners("notificationCountsChanged", event);
-            }
+            event.put("packageNotificationCounts", pkgCounts);
+            notifyListeners("notificationCountsChanged", event);
         };
-        NokiaNotificationListener.setMessageListener(notificationMessageListener);
-    }
-
-    private static final java.util.Map<String, Long> recentSmsCache = new java.util.concurrent.ConcurrentHashMap<>();
-
-    private synchronized void dispatchIncomingSms(String address, String body, long date) {
-        if (destroyed) return;
-        if (address == null) address = "";
-        if (body == null) body = "";
-        if (address.isEmpty() && body.isEmpty()) return;
-
-        String dedupKey = address + "::" + body;
-        long now = System.currentTimeMillis();
-        Long lastSeen = recentSmsCache.get(dedupKey);
-        if (lastSeen != null && (now - lastSeen < 3000)) {
-            // Suppress duplicate SMS event within 3 seconds
-            return;
-        }
-        recentSmsCache.put(dedupKey, now);
-        if (recentSmsCache.size() > 50) {
-            Iterator<Map.Entry<String, Long>> it = recentSmsCache.entrySet().iterator();
-            while (it.hasNext()) {
-                Map.Entry<String, Long> entry = it.next();
-                if (entry.getValue() != null && (now - entry.getValue() > 10000)) {
-                    it.remove();
-                }
-            }
-        }
-
-        if (recentSmsCache.size() > 100) recentSmsCache.clear();
-        JSObject event = new JSObject();
-        event.put("address", address);
-        event.put("body", body);
-        event.put("date", date > 0 ? date : now);
-        event.put("immediate", true);
-        event.put("type", "sms_received");
-        notifyListeners("smsReceived", event);
-    }
-
-    private void handleIncomingSmsIntent(Intent intent) {
-        try {
-            android.telephony.SmsMessage[] messages = android.provider.Telephony.Sms.Intents.getMessagesFromIntent(intent);
-            if (messages != null && messages.length > 0) {
-                String sender = messages[0].getDisplayOriginatingAddress();
-                StringBuilder body = new StringBuilder();
-                long timestamp = messages[0].getTimestampMillis();
-                for (android.telephony.SmsMessage msg : messages) {
-                    if (msg != null && msg.getDisplayMessageBody() != null) {
-                        body.append(msg.getDisplayMessageBody());
-                    }
-                }
-                dispatchIncomingSms(sender != null ? sender : "", body.toString(), timestamp);
-            }
-        } catch (Exception e) {
-            android.util.Log.w("LauncherAppsPlugin", "Error parsing incoming SMS intent: " + e.getMessage());
-        }
-    }
-
-    private synchronized void initSmsListeners() {
-        if (destroyed) return;
-        registerSmsReceiver();
-        SmsBroadcastReceiver.setListener((address, body, date) -> {
-            dispatchIncomingSms(address, body, date);
-        });
-    }
-
-    private synchronized void registerSmsReceiver() {
-        if (destroyed || dynamicSmsReceiver != null) return;
-        try {
-            Context context = getContext();
-            if (context == null) return;
-            dynamicSmsReceiver = new android.content.BroadcastReceiver() {
-                @Override
-                public void onReceive(Context ctx, Intent intent) {
-                    if (intent == null) return;
-                    if ("android.provider.Telephony.SMS_RECEIVED".equals(intent.getAction())) {
-                        handleIncomingSmsIntent(intent);
-                    }
-                }
-            };
-            IntentFilter filter = new IntentFilter("android.provider.Telephony.SMS_RECEIVED");
-            filter.setPriority(IntentFilter.SYSTEM_HIGH_PRIORITY);
-            androidx.core.content.ContextCompat.registerReceiver(context, dynamicSmsReceiver, filter,
-                Manifest.permission.BROADCAST_SMS, null, androidx.core.content.ContextCompat.RECEIVER_EXPORTED);
-        } catch (Exception e) {
-            dynamicSmsReceiver = null;
-            android.util.Log.w("LauncherAppsPlugin", "Dynamic SMS receiver unavailable");
-        }
-    }
-
-    private synchronized void unregisterSmsReceiver() {
-        if (dynamicSmsReceiver != null) {
-            try {
-                Context context = getContext();
-                if (context != null) {
-                    context.unregisterReceiver(dynamicSmsReceiver);
-                }
-            } catch (Exception ignored) {}
-            dynamicSmsReceiver = null;
-        }
-    }
-
-    private synchronized void registerSmsObserver() {
-        // No-op: ContentObserver on content://sms creates recursive feedback loops with markConversationRead.
-        // Incoming SMS is handled strictly and cleanly by Telephony.Sms.Intents.SMS_RECEIVED_ACTION.
-    }
-
-    private synchronized void unregisterSmsObserver() {
-        // No-op
+        NokiaNotificationListener.setCountListener(notificationCountListener);
     }
 
     @Override
@@ -718,9 +502,7 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
             notifyListeners("systemSettingReturned", event);
         }
         if (dumbMode != null) dumbMode.availabilityChanged();
-        registerCallLogObserver();
         if (browserController != null) browserController.resumeFromBackground();
-        initSmsListeners();
     }
 
     @Override
@@ -749,13 +531,8 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         }
         packageCallback = null;
         packageService = null;
-        unregisterCallLogObserver();
-        if (smsSender != null) smsSender.close();
-        NokiaNotificationListener.clearMessageListener(notificationMessageListener);
-        notificationMessageListener = null;
-        SmsBroadcastReceiver.setListener(null);
-        unregisterSmsReceiver();
-        unregisterSmsObserver();
+        NokiaNotificationListener.clearCountListener(notificationCountListener);
+        notificationCountListener = null;
         releaseToneGenerator();
         providerExecutor.shutdownNow();
         for (PluginCall call : providerCalls) call.reject("plugin_destroyed");
@@ -1375,902 +1152,60 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         });
     }
 
+    // Compatibility exports: communications data and transports are retired in Option A.
     @PluginMethod
     public void getRecentCalls(PluginCall call) {
-        withPaidCommand(call, "getRecentCalls", () -> paidGetRecentCalls(call));
-    }
-
-    private void paidGetRecentCalls(PluginCall call) {
-        if (getPermissionState("callLog") != PermissionState.GRANTED) {
-            requestPermissionForAlias("callLog", call, "callLogPermissionCallback");
-            return;
-        }
-        if (callLogObserver == null) {
-            registerCallLogObserver();
-        }
-        int limit = call.getInt("limit", 100);
-        limit = limit <= 0 ? 100 : Math.min(limit, 100);
-        fetchRecentCalls(call, limit);
-    }
-
-    @PermissionCallback
-    private void callLogPermissionCallback(PluginCall call) {
-        if (getPermissionState("callLog") != PermissionState.GRANTED) {
-            call.reject("call_log_permission_denied");
-            return;
-        }
-        if (callLogObserver == null) {
-            registerCallLogObserver();
-        }
-        int limit = call.getInt("limit", 100);
-        limit = limit <= 0 ? 100 : Math.min(limit, 100);
-        fetchRecentCalls(call, limit);
-    }
-
-    private void fetchRecentCalls(PluginCall call, int limit) {
-        executeProviderTask(call, () -> {
-            try {
-                Context context = getContext();
-                if (context == null) {
-                    call.reject("Context is null");
-                    return;
-                }
-
-                ContentResolver resolver = context.getContentResolver();
-                Uri uri = CallLog.Calls.CONTENT_URI;
-                String[] projection = new String[] {
-                    CallLog.Calls._ID,
-                    CallLog.Calls.NUMBER,
-                    CallLog.Calls.CACHED_NAME,
-                    CallLog.Calls.TYPE,
-                    CallLog.Calls.DATE,
-                    CallLog.Calls.DURATION,
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP
-                        ? CallLog.Calls.PHONE_ACCOUNT_ID
-                        : CallLog.Calls._ID
-                };
-                String sortOrder = CallLog.Calls.DATE + " DESC";
-
-                Cursor cursor = null;
-                try {
-                    cursor = resolver.query(uri, projection, null, null, sortOrder);
-                } catch (Exception qEx) {
-                    android.util.Log.w("LauncherAppsPlugin", "Recent calls query with full projection failed, retrying with basic projection", qEx);
-                    String[] basicProjection = new String[] {
-                        CallLog.Calls._ID,
-                        CallLog.Calls.NUMBER,
-                        CallLog.Calls.CACHED_NAME,
-                        CallLog.Calls.TYPE,
-                        CallLog.Calls.DATE,
-                        CallLog.Calls.DURATION
-                    };
-                    cursor = resolver.query(uri, basicProjection, null, null, sortOrder);
-                }
-
-                JSONArray callsArray = new JSONArray();
-                java.util.Map<String, String> contactNames = getPhoneNumberToNameMap(context);
-
-                if (cursor != null) {
-                    try {
-                        int idIndex = cursor.getColumnIndex(CallLog.Calls._ID);
-                        int numberIndex = cursor.getColumnIndex(CallLog.Calls.NUMBER);
-                        int nameIndex = cursor.getColumnIndex(CallLog.Calls.CACHED_NAME);
-                        int typeIndex = cursor.getColumnIndex(CallLog.Calls.TYPE);
-                        int dateIndex = cursor.getColumnIndex(CallLog.Calls.DATE);
-                        int durationIndex = cursor.getColumnIndex(CallLog.Calls.DURATION);
-                        int simIndex = Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP
-                            ? cursor.getColumnIndex(CallLog.Calls.PHONE_ACCOUNT_ID)
-                            : -1;
-
-                        int callCount = 0;
-                        while (cursor.moveToNext() && callCount < limit) {
-                            callCount++;
-                            String id = idIndex != -1 ? cursor.getString(idIndex) : "";
-                            String number = numberIndex != -1 ? cursor.getString(numberIndex) : "";
-                            String name = nameIndex != -1 ? cursor.getString(nameIndex) : "";
-                            int typeInt = typeIndex != -1 ? cursor.getInt(typeIndex) : 1;
-                            long date = dateIndex != -1 ? cursor.getLong(dateIndex) : 0;
-                            long duration = durationIndex != -1 ? cursor.getLong(durationIndex) : 0;
-                            String simId = (simIndex != -1) ? cursor.getString(simIndex) : "";
-
-                            if ((name == null || name.trim().isEmpty()) && number != null) {
-                                String clean = number.replaceAll("[^0-9+]", "");
-                                if (contactNames.containsKey(clean)) {
-                                    name = contactNames.get(clean);
-                                } else if (clean.length() >= 9 && contactNames.containsKey(clean.substring(clean.length() - 9))) {
-                                    name = contactNames.get(clean.substring(clean.length() - 9));
-                                }
-                            }
-
-                            String callType = "incoming";
-                            if (typeInt == CallLog.Calls.OUTGOING_TYPE) {
-                                callType = "outgoing";
-                            } else if (typeInt == CallLog.Calls.MISSED_TYPE) {
-                                callType = "missed";
-                            } else if (typeInt == CallLog.Calls.REJECTED_TYPE) {
-                                callType = "rejected";
-                            }
-
-                            String simSlot = "SIM 1";
-                            if (simId != null && (simId.contains("1") || simId.contains("2"))) {
-                                simSlot = simId.contains("2") ? "SIM 2" : "SIM 1";
-                            }
-
-                            JSObject callObj = new JSObject();
-                            callObj.put("id", id);
-                            callObj.put("number", number != null ? number.trim() : "");
-                            callObj.put("name", name != null ? name.trim() : "");
-                            callObj.put("type", callType);
-                            callObj.put("rawType", typeInt);
-                            callObj.put("date", date);
-                            callObj.put("duration", duration);
-                            callObj.put("sim", simSlot);
-
-                            callsArray.put(callObj);
-                        }
-                    } finally {
-                        cursor.close();
-                    }
-                }
-
-                JSObject ret = new JSObject();
-                ret.put("calls", callsArray);
-                call.resolve(ret);
-            } catch (Exception e) {
-                call.reject("Failed to read call log: " + e.getMessage());
-            }
-        });
+        call.reject("communications_feature_retired");
     }
 
     @PluginMethod
     public void deleteRecentCall(PluginCall call) {
-        withPaidCommand(call, "deleteRecentCall", () -> paidDeleteRecentCall(call));
-    }
-
-    private void paidDeleteRecentCall(PluginCall call) {
-        String id = call.getString("id");
-        if (id == null || id.trim().isEmpty()) {
-            call.reject("Missing call id");
-            return;
-        }
-        if (getPermissionState("callLog") != PermissionState.GRANTED) {
-            requestPermissionForAlias("callLog", call, "deleteCallLogPermissionCallback");
-            return;
-        }
-        executeDeleteRecentCall(call, id);
-    }
-
-    @PermissionCallback
-    private void deleteCallLogPermissionCallback(PluginCall call) {
-        if (getPermissionState("callLog") != PermissionState.GRANTED) {
-            call.reject("call_log_permission_denied");
-            return;
-        }
-        String id = call.getString("id");
-        executeDeleteRecentCall(call, id);
-    }
-
-    private void executeDeleteRecentCall(PluginCall call, String id) {
-        executeProviderTask(call, () -> {
-            try {
-                Context context = getContext();
-                if (context == null) {
-                    call.reject("Context is null");
-                    return;
-                }
-                ContentResolver resolver = context.getContentResolver();
-                int deleted = resolver.delete(
-                    CallLog.Calls.CONTENT_URI,
-                    CallLog.Calls._ID + " = ?",
-                    new String[]{ id }
-                );
-                JSObject ret = new JSObject();
-                ret.put("success", deleted > 0);
-                call.resolve(ret);
-            } catch (Exception e) {
-                JSObject ret = new JSObject();
-                ret.put("success", false);
-                ret.put("error", e.getMessage());
-                call.resolve(ret);
-            }
-        });
-    }
-
-    private final Object contactCacheLock = new Object();
-    private java.util.Map<String, String> cachedContactNames = null;
-    private long lastContactFetchTime = 0;
-
-    private java.util.Map<String, String> getPhoneNumberToNameMap(Context context) {
-        synchronized (contactCacheLock) {
-            if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-                cachedContactNames = null;
-                return Collections.emptyMap();
-            }
-            if (cachedContactNames != null && (android.os.SystemClock.elapsedRealtime() - lastContactFetchTime < 30000)) {
-                return cachedContactNames;
-            }
-            java.util.Map<String, String> map = new java.util.HashMap<>();
-            try {
-                ContentResolver resolver = context.getContentResolver();
-                Uri uri = ContactsContract.CommonDataKinds.Phone.CONTENT_URI;
-                String[] projection = new String[] {
-                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME_PRIMARY,
-                    ContactsContract.CommonDataKinds.Phone.NUMBER
-                };
-                Cursor cursor = resolver.query(uri, projection, null, null, null);
-                if (cursor != null) {
-                    try {
-                        int nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME_PRIMARY);
-                        int numIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER);
-                        int scannedContacts = 0;
-                        while (scannedContacts++ < 10000 && !Thread.currentThread().isInterrupted() && cursor.moveToNext()) {
-                            String name = nameIdx != -1 ? cursor.getString(nameIdx) : "";
-                            String number = numIdx != -1 ? cursor.getString(numIdx) : "";
-                            if (number != null && !number.trim().isEmpty() && name != null && !name.trim().isEmpty()) {
-                                String clean = number.replaceAll("[^0-9+]", "");
-                                map.put(clean, name.trim());
-                                if (clean.length() >= 9) {
-                                    map.put(clean.substring(clean.length() - 9), name.trim());
-                                }
-                            }
-                        }
-                    } finally {
-                        cursor.close();
-                    }
-                }
-            } catch (Exception ignored) {}
-            cachedContactNames = map;
-            lastContactFetchTime = android.os.SystemClock.elapsedRealtime();
-            return map;
-        }
+        call.reject("communications_feature_retired");
     }
 
     @PluginMethod
     public void simulateIncomingSms(PluginCall call) {
-        withPaidCommand(call, "simulateIncomingSms", () -> paidSimulateIncomingSms(call));
-    }
-
-    private void paidSimulateIncomingSms(PluginCall call) {
-        String address = call.getString("address", "198");
-        String body = call.getString("body", "Test Instant Message");
-        long date = System.currentTimeMillis();
-        JSObject event = new JSObject();
-        event.put("address", address);
-        event.put("body", body);
-        event.put("date", date);
-        event.put("immediate", true);
-        event.put("type", "simulated_sms");
-        notifyListeners("smsReceived", event);
-        call.resolve();
+        call.reject("communications_feature_retired");
     }
 
     @PluginMethod
     public void getConversations(PluginCall call) {
-        withPaidCommand(call, "getConversations", () -> paidGetConversations(call));
-    }
-
-    private void paidGetConversations(PluginCall call) {
-        if (getPermissionState("sms") != PermissionState.GRANTED) {
-            requestPermissionForAlias("sms", call, "conversationsPermissionCallback");
-            return;
-        }
-        fetchConversations(call);
-    }
-
-    @PermissionCallback
-    private void conversationsPermissionCallback(PluginCall call) {
-        if (getPermissionState("sms") != PermissionState.GRANTED) {
-            call.reject("sms_permission_denied");
-            return;
-        }
-        initSmsListeners();
-        fetchConversations(call);
-    }
-
-    private void fetchConversations(PluginCall call) {
-        executeProviderTask(call, () -> {
-            try {
-                Context context = getContext();
-                if (context == null) {
-                    call.reject("Context is null");
-                    return;
-                }
-
-                java.util.Map<String, String> contactNames = getPhoneNumberToNameMap(context);
-
-                ContentResolver resolver = context.getContentResolver();
-                Uri uri = Uri.parse("content://sms");
-                String[] projection = new String[] {
-                    "_id", "thread_id", "address", "body", "date", "type", "read"
-                };
-                String sortOrder = "date DESC";
-
-                Cursor cursor = resolver.query(uri, projection, null, null, sortOrder);
-                JSONArray conversationsArray = new JSONArray();
-
-                if (cursor != null) {
-                    try {
-                        int idIdx = cursor.getColumnIndex("_id");
-                        int threadIdx = cursor.getColumnIndex("thread_id");
-                        int addrIdx = cursor.getColumnIndex("address");
-                        int bodyIdx = cursor.getColumnIndex("body");
-                        int dateIdx = cursor.getColumnIndex("date");
-                        int typeIdx = cursor.getColumnIndex("type");
-                        int readIdx = cursor.getColumnIndex("read");
-
-                        java.util.LinkedHashMap<String, JSObject> threadMap = new java.util.LinkedHashMap<>();
-
-                        int scannedMessages = 0;
-                        while (scannedMessages++ < 1000 && !Thread.currentThread().isInterrupted() && cursor.moveToNext()) {
-                            String threadId = threadIdx != -1 ? cursor.getString(threadIdx) : "";
-                            String address = addrIdx != -1 ? cursor.getString(addrIdx) : "";
-                            if (address == null) address = "";
-                            String cleanAddress = address.replaceAll("[^0-9+]", "");
-                            String groupKey = (threadId != null && !threadId.isEmpty() && !threadId.equals("0"))
-                                ? threadId
-                                : (cleanAddress.isEmpty() ? address : cleanAddress);
-
-                            if (groupKey.isEmpty() || threadMap.containsKey(groupKey)) {
-                                continue;
-                            }
-
-                            String id = idIdx != -1 ? cursor.getString(idIdx) : "";
-                            String body = bodyIdx != -1 ? cursor.getString(bodyIdx) : "";
-                            long date = dateIdx != -1 ? cursor.getLong(dateIdx) : 0L;
-                            int type = typeIdx != -1 ? cursor.getInt(typeIdx) : 1;
-                            int read = readIdx != -1 ? cursor.getInt(readIdx) : 1;
-
-                            String contactName = address;
-                            String last9 = cleanAddress.length() >= 9 ? cleanAddress.substring(cleanAddress.length() - 9) : null;
-                            if (contactNames.containsKey(cleanAddress)) {
-                                contactName = contactNames.get(cleanAddress);
-                            } else if (last9 != null && contactNames.containsKey(last9)) {
-                                contactName = contactNames.get(last9);
-                            }
-
-                            JSObject conv = new JSObject();
-                            conv.put("id", id);
-                            conv.put("threadId", threadId);
-                            conv.put("address", address);
-                            conv.put("contactName", contactName);
-                            conv.put("snippet", body != null ? body : "");
-                            conv.put("date", date);
-                            conv.put("type", type);
-                            conv.put("unread", read == 0);
-
-                            threadMap.put(groupKey, conv);
-                            if (threadMap.size() >= 200) {
-                                break;
-                            }
-                        }
-
-                        for (JSObject obj : threadMap.values()) {
-                            conversationsArray.put(obj);
-                        }
-                    } finally {
-                        cursor.close();
-                    }
-                }
-
-                JSObject ret = new JSObject();
-                ret.put("conversations", conversationsArray);
-                call.resolve(ret);
-            } catch (Exception e) {
-                call.reject("Failed to read conversations: " + e.getMessage(), e);
-            }
-        });
+        call.reject("communications_feature_retired");
     }
 
     @PluginMethod
     public void getThreadMessages(PluginCall call) {
-        withPaidCommand(call, "getThreadMessages", () -> paidGetThreadMessages(call));
-    }
-
-    private void paidGetThreadMessages(PluginCall call) {
-        if (getPermissionState("sms") != PermissionState.GRANTED) {
-            requestPermissionForAlias("sms", call, "threadPermissionCallback");
-            return;
-        }
-        fetchThreadMessages(call);
-    }
-
-    @PermissionCallback
-    private void threadPermissionCallback(PluginCall call) {
-        if (getPermissionState("sms") != PermissionState.GRANTED) {
-            call.reject("sms_permission_denied");
-            return;
-        }
-        fetchThreadMessages(call);
-    }
-
-    private void fetchThreadMessages(PluginCall call) {
-        executeProviderTask(call, () -> {
-            try {
-                Context context = getContext();
-                if (context == null) {
-                    call.reject("Context is null");
-                    return;
-                }
-
-                String threadId = call.getString("threadId", "");
-                String address = call.getString("address", "");
-
-                ContentResolver resolver = context.getContentResolver();
-                Uri uri = Uri.parse("content://sms");
-                String[] projection = new String[] {
-                    "_id", "thread_id", "address", "body", "date", "type", "read"
-                };
-
-                String selection = null;
-                String[] selectionArgs = null;
-
-                if (threadId != null && !threadId.trim().isEmpty() && !threadId.equals("0")) {
-                    try {
-                        Long.parseLong(threadId);
-                        selection = "thread_id = ?";
-                        selectionArgs = new String[] { threadId };
-                    } catch (NumberFormatException nfe) {
-                        if (address == null || address.trim().isEmpty()) {
-                            address = threadId;
-                        }
-                    }
-                }
-
-                if (selection == null && address != null && !address.trim().isEmpty()) {
-                    String cleanAddress = address.replaceAll("[^0-9+]", "");
-                    if (cleanAddress.length() >= 9) {
-                        String queryDigits = cleanAddress.substring(cleanAddress.length() - 9);
-                        selection = "address = ? OR address LIKE ?";
-                        selectionArgs = new String[] { address, "%" + queryDigits };
-                    } else {
-                        selection = "address = ?";
-                        selectionArgs = new String[] { address };
-                    }
-                }
-
-                if (selection == null) {
-                    call.reject("conversation_required");
-                    return;
-                }
-                String sortOrder = "date DESC";
-                Cursor cursor = resolver.query(uri, projection, selection, selectionArgs, sortOrder);
-
-                JSONArray messagesArray = new JSONArray();
-                java.util.ArrayList<JSObject> list = new java.util.ArrayList<>();
-
-                if (cursor != null) {
-                    try {
-                        int idIdx = cursor.getColumnIndex("_id");
-                        int addrIdx = cursor.getColumnIndex("address");
-                        int bodyIdx = cursor.getColumnIndex("body");
-                        int dateIdx = cursor.getColumnIndex("date");
-                        int typeIdx = cursor.getColumnIndex("type");
-                        int readIdx = cursor.getColumnIndex("read");
-
-                        while (list.size() < 200 && !Thread.currentThread().isInterrupted() && cursor.moveToNext()) {
-                            String id = idIdx != -1 ? cursor.getString(idIdx) : "";
-                            String msgAddr = addrIdx != -1 ? cursor.getString(addrIdx) : address;
-                            String body = bodyIdx != -1 ? cursor.getString(bodyIdx) : "";
-                            long date = dateIdx != -1 ? cursor.getLong(dateIdx) : 0L;
-                            int type = typeIdx != -1 ? cursor.getInt(typeIdx) : 1;
-                            int read = readIdx != -1 ? cursor.getInt(readIdx) : 1;
-
-                            JSObject msgObj = new JSObject();
-                            msgObj.put("id", id);
-                            msgObj.put("address", msgAddr);
-                            msgObj.put("body", body != null ? body : "");
-                            msgObj.put("date", date);
-                            msgObj.put("type", type);
-                            msgObj.put("unread", read == 0);
-                            list.add(msgObj);
-                        }
-                    } finally {
-                        cursor.close();
-                    }
-                }
-
-                // Also load MMS messages if threadId is valid
-                if (threadId != null && !threadId.trim().isEmpty() && !threadId.equals("0")) {
-                    try {
-                        Uri mmsUri = Uri.parse("content://mms");
-                        Cursor mmsCursor = resolver.query(mmsUri, new String[]{"_id", "date", "msg_box"}, "thread_id = ?", new String[]{threadId}, "date DESC");
-                        if (mmsCursor != null) {
-                            try {
-                                int mmsIdIdx = mmsCursor.getColumnIndex("_id");
-                                int mmsDateIdx = mmsCursor.getColumnIndex("date");
-                                int mmsBoxIdx = mmsCursor.getColumnIndex("msg_box");
-                                int scannedMms = 0;
-                                int remainingImageBytes = 1024 * 1024;
-                                while (scannedMms++ < 50 && !Thread.currentThread().isInterrupted() && mmsCursor.moveToNext()) {
-                                    String mmsId = mmsIdIdx != -1 ? mmsCursor.getString(mmsIdIdx) : "";
-                                    long mmsDate = mmsDateIdx != -1 ? mmsCursor.getLong(mmsDateIdx) * 1000L : 0L;
-                                    int msgBox = mmsBoxIdx != -1 ? mmsCursor.getInt(mmsBoxIdx) : 1;
-                                    int type = (msgBox == 2) ? 2 : 1;
-
-                                    String mmsBody = "";
-                                    String mmsImage = null;
-
-                                    Cursor partCursor = resolver.query(Uri.parse("content://mms/part"), new String[]{"_id", "ct", "text"}, "mid = ?", new String[]{mmsId}, null);
-                                    if (partCursor != null) {
-                                        try {
-                                            int partIdIdx = partCursor.getColumnIndex("_id");
-                                            int ctIdx = partCursor.getColumnIndex("ct");
-                                            int textIdx = partCursor.getColumnIndex("text");
-                                            int scannedParts = 0;
-                                            while (scannedParts++ < 32 && !Thread.currentThread().isInterrupted() && partCursor.moveToNext()) {
-                                                String ct = ctIdx != -1 ? partCursor.getString(ctIdx) : "";
-                                                if (ct != null && ct.startsWith("image/") && mmsImage == null && remainingImageBytes > 0) {
-                                                    String partId = partIdIdx != -1 ? partCursor.getString(partIdIdx) : "";
-                                                    if (partId != null && partId.matches("[0-9]+")) {
-                                                        byte[] preview = readMmsPreview(resolver, Uri.parse("content://mms/part/" + partId));
-                                                        if (preview != null && preview.length <= remainingImageBytes) {
-                                                            remainingImageBytes -= preview.length;
-                                                            mmsImage = "data:image/jpeg;base64," + android.util.Base64.encodeToString(preview, android.util.Base64.NO_WRAP);
-                                                        }
-                                                    }
-                                                } else if (ct != null && ct.equals("text/plain") && textIdx != -1) {
-                                                    mmsBody = partCursor.getString(textIdx);
-                                                }
-                                            }
-                                        } finally {
-                                            partCursor.close();
-                                        }
-                                    }
-                                    if (mmsImage != null || (mmsBody != null && !mmsBody.isEmpty())) {
-                                        JSObject mmsObj = new JSObject();
-                                        mmsObj.put("id", "mms_" + mmsId);
-                                        mmsObj.put("address", address);
-                                        mmsObj.put("body", mmsBody != null ? mmsBody : "");
-                                        mmsObj.put("imageUrl", mmsImage);
-                                        mmsObj.put("date", mmsDate);
-                                        mmsObj.put("type", type);
-                                        mmsObj.put("unread", false);
-                                        list.add(mmsObj);
-                                    }
-                                }
-                            } finally {
-                                mmsCursor.close();
-                            }
-                        }
-                    } catch (Exception ignored) {}
-                }
-
-                // Sort chronological (earliest first)
-                java.util.Collections.sort(list, (a, b) -> {
-                    long d1 = a.optLong("date", 0L);
-                    long d2 = b.optLong("date", 0L);
-                    return Long.compare(d1, d2);
-                });
-
-                for (JSObject obj : list) {
-                    messagesArray.put(obj);
-                }
-
-                JSObject ret = new JSObject();
-                ret.put("messages", messagesArray);
-                call.resolve(ret);
-            } catch (Exception e) {
-                call.reject("Failed to read thread messages: " + e.getMessage(), e);
-            }
-        });
-    }
-
-    // Provider bytes and decoded pixels are bounded before crossing the WebView bridge.
-    private byte[] readMmsPreview(ContentResolver resolver, Uri uri) {
-        android.graphics.Bitmap bitmap = null;
-        try (java.io.InputStream stream = resolver.openInputStream(uri)) {
-            byte[] bytes = BoundedInputReader.read(stream, 4 * 1024 * 1024);
-            if (bytes == null || bytes.length == 0) return null;
-            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
-            options.inJustDecodeBounds = true;
-            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
-            int edge = Math.max(options.outWidth, options.outHeight);
-            if (edge <= 0 || options.outWidth <= 0 || options.outHeight <= 0) return null;
-            options.inSampleSize = 1;
-            while (edge / options.inSampleSize > 256) options.inSampleSize *= 2;
-            options.inJustDecodeBounds = false;
-            bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
-            if (bitmap == null) return null;
-            java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
-            if (!bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, output)) return null;
-            return output.size() <= 128 * 1024 ? output.toByteArray() : null;
-        } catch (Exception malformedOrDenied) {
-            return null;
-        } finally {
-            if (bitmap != null) bitmap.recycle();
-        }
+        call.reject("communications_feature_retired");
     }
 
     @PluginMethod
     public void markConversationRead(PluginCall call) {
-        withPaidCommand(call, "markConversationRead", () -> paidMarkConversationRead(call));
-    }
-
-    private void paidMarkConversationRead(PluginCall call) {
-        executeProviderTask(call, () -> {
-            try {
-                Context context = getContext();
-                if (context == null) {
-                    call.resolve();
-                    return;
-                }
-                String threadId = call.getString("threadId", "");
-                String address = call.getString("address", "");
-                ContentResolver resolver = context.getContentResolver();
-                Uri uri = Uri.parse("content://sms");
-                String selection = null;
-                String[] selectionArgs = null;
-
-                if (threadId != null && !threadId.trim().isEmpty() && !threadId.equals("0")) {
-                    try {
-                        Long.parseLong(threadId);
-                        selection = "thread_id = ?";
-                        selectionArgs = new String[] { threadId };
-                    } catch (NumberFormatException ignored) {}
-                }
-                if (selection == null && address != null && !address.trim().isEmpty()) {
-                    String cleanAddress = address.replaceAll("[^0-9+]", "");
-                    if (cleanAddress.length() >= 9) {
-                        String queryDigits = cleanAddress.substring(cleanAddress.length() - 9);
-                        selection = "address = ? OR address LIKE ?";
-                        selectionArgs = new String[] { address, "%" + queryDigits };
-                    } else {
-                        selection = "address = ?";
-                        selectionArgs = new String[] { address };
-                    }
-                }
-                if (selection == null) { call.reject("conversation_required"); return; }
-                ContentValues cv = new ContentValues();
-                cv.put("read", 1);
-                String markSelection = "(" + selection + ") AND read = 0";
-                resolver.update(uri, cv, markSelection, selectionArgs);
-                call.resolve();
-            } catch (Exception e) {
-                call.resolve();
-            }
-        });
+        call.reject("communications_feature_retired");
     }
 
     @PluginMethod
     public void sendSms(PluginCall call) {
-        withPaidCommand(call, "sendSms", () -> paidSendSms(call));
-    }
-
-    private void paidSendSms(PluginCall call) {
-        String address = call.getString("address", "");
-        String body = call.getString("body", "");
-        if (address == null || address.trim().isEmpty()) {
-            call.reject("Recipient address is required");
-            return;
-        }
-        if (!SmsSendState.acceptableBody(body)) {
-            call.reject(body == null || body.trim().isEmpty() ? "Message body is required" : "sms_body_too_long");
-            return;
-        }
-
-        if (getPermissionState("sms") != PermissionState.GRANTED) {
-            requestPermissionForAlias("sms", call, "sendSmsPermissionCallback");
-            return;
-        }
-        executeSendSms(call, address, body);
-    }
-
-    @PermissionCallback
-    private void sendSmsPermissionCallback(PluginCall call) {
-        String address = call.getString("address", "");
-        String body = call.getString("body", "");
-        if (getPermissionState("sms") != PermissionState.GRANTED) {
-            call.reject("sms_permission_denied");
-            return;
-        }
-        executeSendSms(call, address, body);
-    }
-
-    private void executeSendSms(PluginCall call, String address, String body) {
-        if (!SmsSendState.acceptableBody(body)) {
-            call.reject("sms_body_too_long");
-            return;
-        }
-        executeProviderTask(call, () -> {
-            try {
-                Context context = getContext();
-                if (context == null) {
-                    call.reject("Context is null");
-                    return;
-                }
-
-                String targetNumber = SmsSendState.recipient(address);
-                if (targetNumber.isEmpty()) {
-                    call.reject("sms_recipient_required");
-                    return;
-                }
-
-                SmsManager smsManager = null;
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    try {
-                        smsManager = context.getSystemService(SmsManager.class);
-                    } catch (Exception ignored) {}
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    try {
-                        int subId = SubscriptionManager.getDefaultSmsSubscriptionId();
-                        if (subId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
-                            smsManager = SmsManager.getSmsManagerForSubscriptionId(subId);
-                        }
-                    } catch (Exception ignored) {}
-                }
-                if (smsManager == null) {
-                    smsManager = SmsManager.getDefault();
-                }
-
-                if (smsSender == null) { call.reject("sms_sender_unavailable"); return; }
-                if (!requirePaidCommand(call, "sendSms")) return;
-                smsSender.send(smsManager, targetNumber, body, call);
-            } catch (Exception e) {
-                call.reject("sms_send_failed");
-            }
-        });
-    }
-
-    private void launchSmsIntentFallback(String address, String body) {
-        try {
-            Context context = getContext();
-            if (context != null) {
-                Intent intent = new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(address)));
-                intent.putExtra("sms_body", body);
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                context.startActivity(intent);
-            }
-        } catch (Exception ignored) {}
+        call.reject("communications_feature_retired");
     }
 
     @PluginMethod
     public void getNotificationConversations(PluginCall call) {
-        withPaidCommand(call, "getNotificationConversations", () -> paidGetNotificationConversations(call));
-    }
-
-    private void paidGetNotificationConversations(PluginCall call) {
-        try {
-            Context context = getContext();
-            if (context != null) {
-                NokiaNotificationListener.ensureBound(context);
-            }
-            List<NokiaNotificationListener.NotificationConversation> list = NokiaNotificationListener.getActiveConversations();
-            JSONArray array = new JSONArray();
-            if (list != null) {
-                for (NokiaNotificationListener.NotificationConversation conv : list) {
-                    JSObject obj = new JSObject();
-                    obj.put("id", conv.id);
-                    obj.put("threadId", conv.threadId);
-                    obj.put("address", conv.address);
-                    obj.put("contactName", conv.contactName);
-                    obj.put("appTag", conv.appTag);
-                    obj.put("appName", conv.appName);
-                    obj.put("packageName", conv.packageName);
-                    obj.put("notificationKey", conv.notificationKey);
-                    obj.put("snippet", conv.snippet);
-                    obj.put("date", conv.date);
-                    obj.put("unread", conv.unread);
-                    obj.put("canReply", conv.canReply);
-                    obj.put("imageUrl", conv.imageUrl);
-                    obj.put("source", "notification");
-                    array.put(obj);
-                }
-            }
-            JSObject ret = new JSObject();
-            ret.put("conversations", array);
-            call.resolve(ret);
-        } catch (Exception e) {
-            call.reject("Failed to get notification conversations: " + e.getMessage(), e);
-        }
+        call.reject("communications_feature_retired");
     }
 
     @PluginMethod
     public void replyNotificationMessage(PluginCall call) {
-        withPaidCommand(call, "replyNotificationMessage", () -> paidReplyNotificationMessage(call));
-    }
-
-    private void paidReplyNotificationMessage(PluginCall call) {
-        String key = call.getString("notificationKey", "");
-        String body = call.getString("body", "");
-        if (key == null || key.trim().isEmpty()) {
-            call.reject("notificationKey is required");
-            return;
-        }
-        if (body == null || body.trim().isEmpty()) {
-            call.reject("body is required");
-            return;
-        }
-
-        Context context = getContext();
-        if (context == null) {
-            call.reject("Context is null");
-            return;
-        }
-
-        boolean success = NokiaNotificationListener.reply(context, key, body);
-        JSObject ret = new JSObject();
-        ret.put("success", success);
-        if (!success) {
-            ret.put("error", "Reply action unavailable or notification dismissed");
-        }
-        call.resolve(ret);
+        call.reject("communications_feature_retired");
     }
 
     @PluginMethod
     public void deleteConversation(PluginCall call) {
-        withPaidCommand(call, "deleteConversation", () -> paidDeleteConversation(call));
-    }
-
-    private void paidDeleteConversation(PluginCall call) {
-        String threadId = call.getString("threadId", "");
-        String address = call.getString("address", "");
-        String notificationKey = call.getString("notificationKey", "");
-        String source = call.getString("source", "");
-        executeProviderTask(call, () -> {
-            boolean deleted = false;
-            try {
-                if ((notificationKey != null && !notificationKey.trim().isEmpty()) || "notification".equals(source)) {
-                    deleted = NokiaNotificationListener.dismissNotification(notificationKey);
-                } else {
-                    Context context = getContext();
-                    if (context == null) { call.reject("context_unavailable"); return; }
-                    ContentResolver resolver = context.getContentResolver();
-                    if (threadId != null && threadId.matches("[1-9][0-9]*")) {
-                        deleted = resolver.delete(Uri.parse("content://sms"), "thread_id = ?", new String[]{threadId}) > 0;
-                        deleted = resolver.delete(Uri.parse("content://mms"), "thread_id = ?", new String[]{threadId}) > 0 || deleted;
-                    } else if (address != null && !address.trim().isEmpty()) {
-                        deleted = resolver.delete(Uri.parse("content://sms"), "address = ?", new String[]{address}) > 0;
-                    } else { call.reject("conversation_required"); return; }
-                }
-                JSObject result = new JSObject();
-                result.put("success", deleted);
-                result.put("deleted", deleted);
-                call.resolve(result);
-            } catch (Exception deniedOrUnavailable) {
-                JSObject result = new JSObject();
-                result.put("success", false);
-                result.put("deleted", deleted);
-                result.put("error", "delete_failed_or_partial");
-                call.resolve(result);
-            }
-        });
+        call.reject("communications_feature_retired");
     }
 
     @PluginMethod
     public void deleteMessage(PluginCall call) {
-        withPaidCommand(call, "deleteMessage", () -> paidDeleteMessage(call));
-    }
-
-    private void paidDeleteMessage(PluginCall call) {
-        String messageId = call.getString("id", "");
-        String notificationKey = call.getString("notificationKey", "");
-        executeProviderTask(call, () -> {
-            try {
-                boolean deleted;
-                if (notificationKey != null && !notificationKey.trim().isEmpty()) {
-                    deleted = NokiaNotificationListener.dismissNotification(notificationKey);
-                } else {
-                    Context context = getContext();
-                    if (context == null) { call.reject("context_unavailable"); return; }
-                    boolean mms = messageId != null && messageId.startsWith("mms_");
-                    String providerId = mms ? messageId.substring(4) : messageId;
-                    if (providerId == null || !providerId.matches("[1-9][0-9]*")) {
-                        call.reject("message_id_required"); return;
-                    }
-                    Uri uri = Uri.parse(mms ? "content://mms" : "content://sms");
-                    deleted = context.getContentResolver().delete(uri, "_id = ?", new String[]{providerId}) > 0;
-                }
-                JSObject result = new JSObject();
-                result.put("success", deleted);
-                result.put("deleted", deleted);
-                call.resolve(result);
-            } catch (Exception deniedOrUnavailable) {
-                JSObject result = new JSObject();
-                result.put("success", false);
-                result.put("error", "delete_failed");
-                call.resolve(result);
-            }
-        });
+        call.reject("communications_feature_retired");
     }
 
     @PluginMethod
@@ -2287,51 +1222,7 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
 
     @PluginMethod
     public void simulateIncomingNotification(PluginCall call) {
-        withPaidCommand(call, "simulateIncomingNotification", () -> paidSimulateIncomingNotification(call));
-    }
-
-    private void paidSimulateIncomingNotification(PluginCall call) {
-        String pkg = call.getString("package", "com.whatsapp");
-        String sender = call.getString("sender", "Sarah");
-        String body = call.getString("body", "Hey, do you have the project doc?");
-        long date = System.currentTimeMillis();
-        String appTag = NokiaNotificationListener.resolveAppTag(getContext(), pkg);
-        String appName = NokiaNotificationListener.resolveAppName(getContext(), pkg);
-
-        NokiaNotificationListener.NotificationConversation conv = new NokiaNotificationListener.NotificationConversation();
-        conv.id = "simulated_" + date;
-        conv.threadId = "notif_" + pkg + "_" + sender;
-        conv.address = sender;
-        conv.contactName = sender;
-        conv.appTag = appTag;
-        conv.appName = appName;
-        conv.packageName = pkg;
-        conv.notificationKey = "simulated_" + date;
-        conv.snippet = body;
-        conv.date = date;
-        conv.msgCount = 1;
-        conv.unread = true;
-        conv.canReply = true;
-
-        JSObject event = new JSObject();
-        event.put("id", conv.id);
-        event.put("threadId", conv.threadId);
-        event.put("address", conv.address);
-        event.put("contactName", conv.contactName);
-        event.put("appTag", conv.appTag);
-        event.put("appName", conv.appName);
-        event.put("packageName", conv.packageName);
-        event.put("notificationKey", conv.notificationKey);
-        event.put("body", body);
-        event.put("snippet", conv.snippet);
-        event.put("date", conv.date);
-        event.put("canReply", conv.canReply);
-        event.put("source", "notification");
-        notifyListeners("notificationMessageReceived", event);
-
-        JSObject ret = new JSObject();
-        ret.put("simulated", true);
-        call.resolve(ret);
+        call.reject("communications_feature_retired");
     }
 
     @PluginMethod

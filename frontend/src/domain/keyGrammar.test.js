@@ -51,8 +51,6 @@ describe("unified Nokia key grammar", () => {
       menu: { SOFT_LEFT: "DELETE", GREEN: "RECENT_APPS", SOFT_RIGHT: "BACK" },
       settings: { SOFT_LEFT: "DELETE", GREEN: "RECENT_APPS", SOFT_RIGHT: "BACK" },
       messages: { SOFT_LEFT: "DELETE", GREEN: "RECENT_APPS", SOFT_RIGHT: "BACK", SELECT: "SELECT" },
-      "message-thread": { SOFT_LEFT: "DELETE", GREEN: "SEND", SOFT_RIGHT: "BACK", SELECT: "SEND" },
-      "message-compose": { SOFT_LEFT: "SEND", GREEN: "SEND", SOFT_RIGHT: "BACK", SELECT: "DELETE" },
     };
 
     Object.entries(expected).forEach(([context, mappings]) => {

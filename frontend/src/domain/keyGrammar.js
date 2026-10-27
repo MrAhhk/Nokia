@@ -45,8 +45,6 @@ const CONTEXTUAL_INTENTS = Object.freeze({
   [KEY_INTENTS.SOFT_LEFT]: Object.freeze({
     home: KEY_INTENTS.GOTO,
     dial: KEY_INTENTS.SEND,
-    "message-thread": KEY_INTENTS.DELETE,
-    "message-compose": KEY_INTENTS.SEND,
     default: KEY_INTENTS.DELETE,
   }),
   [KEY_INTENTS.SOFT_RIGHT]: Object.freeze({
@@ -61,16 +59,11 @@ const CONTEXTUAL_INTENTS = Object.freeze({
   }),
   [KEY_INTENTS.GREEN]: Object.freeze({
     dial: KEY_INTENTS.SEND,
-    "recent-calls": KEY_INTENTS.SEND,
-    "message-thread": KEY_INTENTS.SEND,
-    "message-compose": KEY_INTENTS.SEND,
     browser: KEY_INTENTS.TAB,
     camera: KEY_INTENTS.SEND,
     default: KEY_INTENTS.RECENT_APPS,
   }),
   [KEY_INTENTS.SELECT]: Object.freeze({
-    "message-thread": KEY_INTENTS.SEND,
-    "message-compose": KEY_INTENTS.DELETE,
     default: KEY_INTENTS.SELECT,
   }),
 });

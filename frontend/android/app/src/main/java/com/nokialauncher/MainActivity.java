@@ -213,6 +213,12 @@ public class MainActivity extends BridgeActivity {
                 metrics.widthPixels, metrics.heightPixels, metrics.densityDpi, spec.skin);
         final android.content.Context app = getApplicationContext();
         if ("webview".equals(source)) {
+            WebView liveWebView = bridge == null ? null : bridge.getWebView();
+            if (!getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+                    || liveWebView == null || !liveWebView.isAttachedToWindow()
+                    || liveWebView.getVisibility() != View.VISIBLE || liveWebView.getWindowVisibility() != View.VISIBLE) {
+                done.accept("not_ready"); return;
+            }
             android.graphics.Bitmap drawn = drawWebView();
             if (drawn == null || drawn.getWidth() != metrics.widthPixels || drawn.getHeight() != metrics.heightPixels) {
                 if (drawn != null) drawn.recycle(); done.accept("copy_failed"); return;
@@ -252,29 +258,46 @@ public class MainActivity extends BridgeActivity {
         android.graphics.Bitmap bitmap;
         try { bitmap = android.graphics.Bitmap.createBitmap(webView.getWidth(), webView.getHeight(), android.graphics.Bitmap.Config.ARGB_8888); }
         catch (OutOfMemoryError noMemory) { return null; }
-        webView.draw(new android.graphics.Canvas(bitmap));
+        try { webView.draw(new android.graphics.Canvas(bitmap)); }
+        catch (RuntimeException failed) { bitmap.recycle(); return null; }
         return bitmap;
     }
 
-    /** Debug builds only: the same frame captured both ways, for the C1 fidelity gate. */
+    /** Debug builds only: the same frame captured both ways, for the C1 fidelity gate. The window copy is requested
+     * first and the WebView is drawn inside its callback (main thread) so both come from the same state. */
     public void debugFidelityDump(java.util.function.Consumer<String> done) {
         if (!BuildConfig.DEBUG || Build.VERSION.SDK_INT < Build.VERSION_CODES.O || snapshotView != null) { done.accept("unsupported"); return; }
-        android.util.DisplayMetrics metrics = realMetrics();
-        final android.graphics.Bitmap window = android.graphics.Bitmap.createBitmap(metrics.widthPixels, metrics.heightPixels, android.graphics.Bitmap.Config.ARGB_8888);
-        final android.graphics.Bitmap drawn = drawWebView();
-        if (drawn == null) { window.recycle(); done.accept("unsupported"); return; }
         final java.io.File dir = getApplicationContext().getNoBackupFilesDir();
-        android.view.PixelCopy.request(getWindow(), window, result -> snapshotWorker.execute(() -> {
-            String outcome = result == android.view.PixelCopy.SUCCESS ? "dumped" : "copy_failed";
-            try (java.io.FileOutputStream a = new java.io.FileOutputStream(new java.io.File(dir, "fidelity-window.png"));
-                 java.io.FileOutputStream b = new java.io.FileOutputStream(new java.io.File(dir, "fidelity-webview.png"))) {
-                window.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, a);
-                drawn.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, b);
-            } catch (java.io.IOException failed) { outcome = "save_failed"; }
-            finally { window.recycle(); drawn.recycle(); }
-            final String finalOutcome = outcome;
-            shellHandler.post(() -> done.accept(finalOutcome));
-        }), shellHandler);
+        final java.io.File windowFile = new java.io.File(dir, "fidelity-window.png");
+        final java.io.File webViewFile = new java.io.File(dir, "fidelity-webview.png");
+        windowFile.delete(); webViewFile.delete();
+        android.util.DisplayMetrics metrics = realMetrics();
+        final android.graphics.Bitmap window;
+        try { window = android.graphics.Bitmap.createBitmap(metrics.widthPixels, metrics.heightPixels, android.graphics.Bitmap.Config.ARGB_8888); }
+        catch (OutOfMemoryError noMemory) { done.accept("no_memory"); return; }
+        try {
+            android.view.PixelCopy.request(getWindow(), window, result -> {
+                if (result != android.view.PixelCopy.SUCCESS) { window.recycle(); done.accept("copy_failed"); return; }
+                final android.graphics.Bitmap drawn = drawWebView();
+                if (drawn == null) { window.recycle(); done.accept("unsupported"); return; }
+                try {
+                    snapshotWorker.execute(() -> {
+                        boolean saved = false;
+                        try (java.io.FileOutputStream a = new java.io.FileOutputStream(windowFile);
+                             java.io.FileOutputStream b = new java.io.FileOutputStream(webViewFile)) {
+                            saved = window.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, a)
+                                    && drawn.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, b);
+                        } catch (java.io.IOException | RuntimeException failed) { saved = false; }
+                        finally { window.recycle(); drawn.recycle(); }
+                        if (!saved) { windowFile.delete(); webViewFile.delete(); }
+                        final String outcome = saved ? "dumped" : "save_failed";
+                        shellHandler.post(() -> done.accept(outcome));
+                    });
+                } catch (RuntimeException unavailable) {
+                    window.recycle(); drawn.recycle(); done.accept("save_failed");
+                }
+            }, shellHandler);
+        } catch (RuntimeException unavailable) { window.recycle(); done.accept("copy_failed"); }
     }
 
     /** The stored signature (null when none), read off the main thread by the caller's worker. */

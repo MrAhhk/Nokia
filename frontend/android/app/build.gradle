@@ -86,8 +86,8 @@ android {
         applicationId "com.nokialauncher"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 24
-        versionName "1.2.12"
+        versionCode 25
+        versionName "1.2.13"
         testInstrumentationRunner project.hasProperty('nokiaOptimizedDeviceTest') ? 'com.nokialauncher.OptimizedSmokeRunner' : 'androidx.test.runner.AndroidJUnitRunner'
         buildConfigField 'String', 'BILLING_PUBLIC_KEY', billingString('publicSdkKey')
         buildConfigField 'String', 'BILLING_SUBSCRIPTION_PRODUCT', billingString('subscriptionProductId')
@@ -97,6 +97,7 @@ android {
         buildConfigField 'String', 'BILLING_OFFERING', billingString('offeringId')
         buildConfigField 'boolean', 'BILLING_ROLLOUT_ENABLED', billingRollout
         buildConfigField 'boolean', 'TRIAL_ENABLED', billingTrial
+        buildConfigField 'long', 'TRIAL_DURATION_MS', '259200000L'
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
@@ -155,6 +156,12 @@ android {
             // Optional isolated device test; preserves an installed Play-signed app and its data.
             if (project.hasProperty('nokiaStartupDeviceTest')) {
                 applicationIdSuffix '.startuptest'
+                // Isolated device test only: a short trial so expiry can be observed on a real phone.
+                if (project.hasProperty('nokiaTrialTestDurationMs')) {
+                    def testDuration = project.property('nokiaTrialTestDurationMs').toString()
+                    if (!(testDuration ==~ /[0-9]{4,9}/)) throw new GradleException('nokiaTrialTestDurationMs must be 1000..259200000')
+                    buildConfigField 'long', 'TRIAL_DURATION_MS', testDuration + 'L'
+                }
             }
         }
         release {

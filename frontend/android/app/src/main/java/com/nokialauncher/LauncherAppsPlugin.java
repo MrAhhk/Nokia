@@ -273,6 +273,42 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
             lease.bind(runtime.restore(snapshot -> {}, id -> acknowledgeBillingCall(call, id)));
         });
     }
+    /** Presentation only: stores (or clears) a picture of the resting skin for the next cold start. The packaged Home
+     * sends its skin signature, LCD colour and the dynamic LCD rects to blank; nothing here reads or grants access. */
+    @PluginMethod
+    public void updateStartupSnapshot(PluginCall call) {
+        final android.webkit.WebView source = getBridge() == null ? null : getBridge().getWebView();
+        final org.json.JSONObject data = call.getData();
+        final String mode = data.optString("mode", "");
+        final com.nokialauncher.home.StartupSnapshot.Spec spec;
+        if ("clear".equals(mode) || "reveal".equals(mode)) {
+            if (data.length() != 1) { call.reject("invalid_snapshot_input"); return; }
+            spec = null;
+        } else if ("capture".equals(mode)) {
+            if (data.length() > 4 || data.toString().length() > 8192) { call.reject("invalid_snapshot_input"); return; }
+            android.util.DisplayMetrics metrics = getContext().getResources().getDisplayMetrics();
+            try {
+                com.google.gson.JsonObject json = com.google.gson.JsonParser.parseString(data.toString()).getAsJsonObject();
+                json.remove("mode");
+                for (String key : json.keySet()) if (!"skin".equals(key) && !"texts".equals(key) && !"battery".equals(key)) throw new IllegalArgumentException("snapshot_key");
+                spec = com.nokialauncher.home.StartupSnapshot.Spec.parse(json, Math.max(metrics.widthPixels, 1) * 2, Math.max(metrics.heightPixels, 1) * 2);
+            } catch (RuntimeException invalid) { call.reject("invalid_snapshot_input"); return; }
+        } else { call.reject("invalid_snapshot_input"); return; }
+        getBridge().executeOnMainThread(() -> {
+            if (!(getActivity() instanceof MainActivity) || source == null
+                    || !((MainActivity) getActivity()).permitsPackagedShell(source)) { call.reject("snapshot_host_not_allowed"); return; }
+            MainActivity activity = (MainActivity) getActivity();
+            JSObject result = new JSObject();
+            if ("reveal".equals(mode)) { activity.revealStartupSnapshot(source); result.put("outcome", "revealed"); call.resolve(result); return; }
+            if (spec == null) { activity.clearStartupSnapshot(); result.put("outcome", "cleared"); call.resolve(result); return; }
+            String wanted = activity.startupSnapshotSignature(spec.skin);
+            if (wanted.equals(com.nokialauncher.home.StartupSnapshot.storedSignature(activity.getApplicationContext()))) {
+                result.put("outcome", "current"); call.resolve(result); return;
+            }
+            activity.captureStartupSnapshot(spec, outcome -> { JSObject done = new JSObject(); done.put("outcome", outcome); call.resolve(done); });
+        });
+    }
+
     /** One healthy packaged DOM signal; never initializes SDK or grants access. */
     @PluginMethod
     public void billingShellReady(PluginCall call) {

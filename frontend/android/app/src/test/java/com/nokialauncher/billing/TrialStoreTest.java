@@ -33,7 +33,9 @@ public class TrialStoreTest {
     @Test public void unexpectedShapesAreUnknown() {
         for (String json : new String[]{"[]", "{}", "{\"schema\":1,\"kind\":\"expired\"}", "{\"schema\":2,\"kind\":\"pending\"}",
                 "{\"schema\":2,\"kind\":\"expired\",\"extra\":1}", "{\"schema\":2,\"kind\":\"active\",\"issuedAtMs\":1}",
-                "{\"schema\":2,\"kind\":\"active\",\"issuedAtMs\":1,\"clock\":{\"consumedMs\":-1,\"bootToken\":\"b\",\"elapsedAtCheckpointMs\":0}}"}) {
+                "{\"schema\":2,\"kind\":\"active\",\"issuedAtMs\":1,\"clock\":{\"consumedMs\":-1,\"bootToken\":\"b\",\"elapsedAtCheckpointMs\":0}}",
+                "{\"schema\":2,\"kind\":\"active\",\"issuedAtMs\":1,\"clock\":{\"durationMs\":0,\"consumedMs\":0,\"bootToken\":\"b\",\"elapsedAtCheckpointMs\":0}}",
+                "{\"schema\":2,\"kind\":\"active\",\"issuedAtMs\":1,\"clock\":{\"durationMs\":259200001,\"consumedMs\":0,\"bootToken\":\"b\",\"elapsedAtCheckpointMs\":0}}"}) {
             BillingStore fresh = TrialTestSupport.store();
             assertTrue(fresh.write(BillingStore.FileKind.TRIAL, json));
             assertEquals(json, TrialStore.Status.UNKNOWN, new TrialStore(() -> fresh).load().status);

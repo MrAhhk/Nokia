@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
 import NokiaLauncher from "@/components/NokiaLauncher";
 import { getCachedInstalledApps, getInstalledApps, subscribeToInstalledAppsUpdates } from "@/lib/launcherApps";
-import About from "@/pages/About";
-import PrivacyPolicy from "@/pages/PrivacyPolicy";
-import TermsOfService from "@/pages/TermsOfService";
 
 const LauncherApp = () => {
   const [apps, setApps] = useState(() => getCachedInstalledApps());
@@ -33,16 +29,8 @@ const LauncherApp = () => {
     };
   }, [refreshApps]);
 
-  return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<NokiaLauncher apps={apps} onDrawerOpen={refreshApps} />} />
-        <Route path="/privacy" element={<PrivacyPolicy />} />
-        <Route path="/terms" element={<TermsOfService />} />
-        <Route path="/about" element={<About />} />
-      </Routes>
-    </BrowserRouter>
-  );
+  // App.js mounts LauncherApp only for "/" (static pages are routed there), so no router is needed here.
+  return <NokiaLauncher apps={apps} onDrawerOpen={refreshApps} />;
 };
 
 export default LauncherApp;

@@ -1,0 +1,99 @@
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import useStartupSnapshot, { resetStartupSnapshotSession, SNAPSHOT_SETTLE_MS, SNAPSHOT_SKIN_KEY } from './useStartupSnapshot';
+import { buildCapturePayload } from './snapshotPayload';
+import { updateStartupSnapshot } from '@/lib/launcherApps';
+
+jest.mock('@/lib/launcherApps', () => ({ isNativeLauncher: () => true, updateStartupSnapshot: jest.fn() }));
+jest.mock('./snapshotPayload', () => ({ ...jest.requireActual('./snapshotPayload'), buildCapturePayload: jest.fn() }));
+global.IS_REACT_ACT_ENVIRONMENT = true;
+
+let root, container, frame, plateSeenDuringCall;
+function Probe({ onHome, skinKey }) { useStartupSnapshot(onHome, skinKey); return null; }
+const render = async (onHome, skinKey = 'a') => act(async () => root.render(<Probe onHome={onHome} skinKey={skinKey} />));
+const makeFrame = (keyboardColor = 'black') => {
+  frame?.remove();
+  frame = document.createElement('div');
+  frame.className = 'nokia-launcher';
+  Object.assign(frame.dataset, { appearance: 'nokia', font: 'vt323', keyboardColor });
+  const lcd = document.createElement('div'); lcd.className = 'lcd-screen lcd-home';
+  const time = document.createElement('button'); time.className = 'lcd-time';
+  const span = document.createElement('span'); span.textContent = '16:06'; time.append(span);
+  lcd.append(time); frame.append(lcd);
+  document.body.append(frame);
+};
+
+beforeEach(() => {
+  jest.useFakeTimers(); localStorage.clear(); resetStartupSnapshotSession(); updateStartupSnapshot.mockReset();
+  plateSeenDuringCall = null;
+  updateStartupSnapshot.mockImplementation(async request => {
+    if (request.mode === 'capture') plateSeenDuringCall = frame.hasAttribute('data-startup-plate');
+    return request.mode === 'capture' ? 'copied' : 'cleared';
+  });
+  global.requestAnimationFrame = cb => setTimeout(cb, 16);
+  buildCapturePayload.mockReset();
+  buildCapturePayload.mockImplementation(({ skin }) => ({ mode: 'capture', skin, texts: [], battery: null }));
+  makeFrame(); container = document.createElement('div'); root = createRoot(container);
+});
+afterEach(async () => { await act(async () => root.unmount()); frame.remove(); frame = null; jest.useRealTimers(); });
+
+const settle = async () => {
+  await act(async () => { jest.advanceTimersByTime(SNAPSHOT_SETTLE_MS); });
+  for (let i = 0; i < 5; i += 1) await act(async () => { jest.advanceTimersByTime(20); });
+};
+
+test('captures once after Home is idle, with the live values hidden only during the capture', async () => {
+  await render(true);
+  expect(updateStartupSnapshot).not.toHaveBeenCalled();
+  await settle();
+  expect(updateStartupSnapshot).toHaveBeenCalledTimes(1);
+  expect(plateSeenDuringCall).toBe(true);
+  expect(frame.hasAttribute('data-startup-plate')).toBe(false);
+  expect(localStorage.getItem(SNAPSHOT_SKIN_KEY)).toBe(updateStartupSnapshot.mock.calls[0][0].skin);
+  await render(false); await render(true); await settle();
+  expect(updateStartupSnapshot).toHaveBeenCalledTimes(1);
+});
+
+test('leaving Home before it settles captures nothing', async () => {
+  await render(true);
+  await act(async () => { jest.advanceTimersByTime(SNAPSHOT_SETTLE_MS - 1); });
+  await render(false);
+  await settle();
+  expect(updateStartupSnapshot).not.toHaveBeenCalled();
+});
+
+test('never captures during the guide, while a key is pressed, or off the resting Home screen', async () => {
+  frame.dataset.guide = 'welcome';
+  await render(true); await settle();
+  delete frame.dataset.guide;
+  const pressed = document.createElement('button'); pressed.setAttribute('data-pressed', 'true'); frame.append(pressed);
+  await render(true, 'b'); await settle();
+  pressed.remove();
+  frame.querySelector('.lcd-screen').className = 'lcd-screen lcd-dial-screen';
+  await render(true, 'c'); await settle();
+  expect(updateStartupSnapshot).not.toHaveBeenCalled();
+});
+
+test('an unreproducible screen is never captured and the plate is never left hidden', async () => {
+  buildCapturePayload.mockReturnValue(null);
+  await render(true); await settle();
+  expect(updateStartupSnapshot).not.toHaveBeenCalled();
+  expect(frame.hasAttribute('data-startup-plate')).toBe(false);
+});
+
+test('a failing native call still restores the live values', async () => {
+  updateStartupSnapshot.mockImplementation(async () => { throw new Error('bridge'); });
+  await render(true); await settle();
+  expect(frame.hasAttribute('data-startup-plate')).toBe(false);
+  expect(localStorage.getItem(SNAPSHOT_SKIN_KEY)).toBeNull();
+});
+
+test('a skin change clears the stored picture at once, then recaptures on Home', async () => {
+  await render(true); await settle();
+  makeFrame('red');
+  await render(false, 'b');
+  expect(updateStartupSnapshot).toHaveBeenLastCalledWith({ mode: 'clear' });
+  expect(localStorage.getItem(SNAPSHOT_SKIN_KEY)).toBeNull();
+  await render(true, 'b'); await settle();
+  expect(updateStartupSnapshot.mock.calls.at(-1)[0].mode).toBe('capture');
+});

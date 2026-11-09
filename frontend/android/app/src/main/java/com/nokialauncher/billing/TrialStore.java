@@ -39,6 +39,7 @@ public final class TrialStore {
         if (record.kind == TrialRecord.Kind.ACTIVE) {
             root.addProperty("issuedAtMs", record.issuedAtMs);
             JsonObject clock = new JsonObject();
+            clock.addProperty("durationMs", record.clock.durationMs);
             clock.addProperty("consumedMs", record.clock.consumedMs); clock.addProperty("bootToken", record.clock.bootToken);
             clock.addProperty("elapsedAtCheckpointMs", record.clock.elapsedAtCheckpointMs);
             root.add("clock", clock);
@@ -56,8 +57,10 @@ public final class TrialStore {
         if (!"active".equals(kind)) throw new IllegalArgumentException("trial_kind");
         keys(root, "schema", "kind", "issuedAtMs", "clock");
         JsonObject clockJson = root.getAsJsonObject("clock");
-        keys(clockJson, "consumedMs", "bootToken", "elapsedAtCheckpointMs");
-        TrialClock clock = new TrialClock(TrialClock.DURATION_MS, clockJson.get("consumedMs").getAsLong(),
+        keys(clockJson, "durationMs", "consumedMs", "bootToken", "elapsedAtCheckpointMs");
+        long durationMs = clockJson.get("durationMs").getAsLong();
+        if (durationMs <= 0 || durationMs > TrialClock.DURATION_MS) throw new IllegalArgumentException("trial_duration");
+        TrialClock clock = new TrialClock(durationMs, clockJson.get("consumedMs").getAsLong(),
                 clockJson.get("bootToken").getAsString(), clockJson.get("elapsedAtCheckpointMs").getAsLong());
         return TrialRecord.active(root.get("issuedAtMs").getAsLong(), clock);
     }

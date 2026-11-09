@@ -164,4 +164,27 @@ public class TrialControllerTest {
         second.loadBlocking();
         assertEquals(TrialPhase.EXPIRED, second.view().phase());
     }
+
+    @Test public void theConfiguredDurationIsClampedToAtMostSeventyTwoHours() {
+        assertEquals(TrialClock.DURATION_MS, new TrialController.Config(true, 0).durationMs);
+        assertEquals(TrialClock.DURATION_MS, new TrialController.Config(true, -5).durationMs);
+        assertEquals(TrialClock.DURATION_MS, new TrialController.Config(true, TrialClock.DURATION_MS + 1).durationMs);
+        assertEquals(120_000L, new TrialController.Config(true, 120_000L).durationMs);
+        assertEquals(TrialClock.DURATION_MS, new TrialController.Config(true).durationMs);
+    }
+
+    @Test public void aShortTestDurationExpiresAndIsRestoredWithItsOwnDuration() {
+        TrialController shortTrial = new TrialController(new TrialController.Config(true, 120_000L), new TrialStore(() -> backing),
+                time, Runnable::run, scheduler, () -> 1_700_000_000_000L);
+        assertTrue(start(shortTrial));
+        assertEquals(120_000L, scheduler.last().delayMs);
+        time.advance(60_000L);
+        shortTrial.checkpointNow();
+        TrialController reloaded = controller(true); // the default 72 h config must not stretch a stored short trial
+        reloaded.loadBlocking();
+        assertEquals(TrialPhase.ACTIVE, reloaded.view().phase());
+        time.advance(60_000L);
+        assertEquals(TrialPhase.EXPIRED, reloaded.view().phase());
+        assertFalse(reloaded.view().grantsAccess());
+    }
 }

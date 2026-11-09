@@ -26,6 +26,7 @@ import ToneSetupPrompt from "@/features/sound/ToneSetupPrompt";
 import OnboardingGuide from "@/features/onboarding/OnboardingGuide";
 import useOnboarding from "@/features/onboarding/useOnboarding";
 import DumbModeHandoffNotice from "@/features/onboarding/DumbModeHandoffNotice";
+import useStartupSnapshot from "@/features/startupSnapshot/useStartupSnapshot";
 import DefaultLauncherNotice from "@/features/onboarding/DefaultLauncherNotice";
 import AccessibilityHomeNotice from "@/features/onboarding/AccessibilityHomeNotice";
 import { pauseAudioEngine, playKeypadTone, preloadKeypadAudio } from "@/features/sound/nokiaAudioEngine";
@@ -342,6 +343,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   const [toneSetupBusy, setToneSetupBusy] = useState(false);
   const [toneSetupMessage, setToneSetupMessage] = useState("");
 
+  useStartupSnapshot(currentView === "home" && !onboarding.active, [appearance, phoneName, font, keyboardColor].join("|"));
   const defaultLauncherNoticeVisible = currentView === "home" && !onboarding.active && !homeNoticeDismissed
     && dumbMode.defaultLauncherAvailable === false && dumbMode.state !== "LOADING" && dumbMode.state !== "ERROR"
     && !searchActive && !dialActive && !dialNumber;

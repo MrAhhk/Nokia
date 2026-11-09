@@ -615,6 +615,34 @@
         "android/app/src/test/java/com/nokialauncher/home/DisplayCornerReaderTest.java",
         "src/components/useScreenEdgeFit.test.jsx"
       ]
+    },
+    {
+      "id": "startup-snapshot",
+      "aliases": [
+        "startup-snapshot",
+        "cold-start",
+        "first-frame",
+        "skin-picture",
+        "perceived-startup",
+        "splash"
+      ],
+      "trace": "settled Home (useStartupSnapshot) -> launcherApps.updateStartupSnapshot -> LauncherAppsPlugin.updateStartupSnapshot -> page hides live LCD values for 3 frames -> MainActivity PixelCopy clean plate + measured time/date/battery layout (StartupSnapshot, no-backup storage) -> at show time native draws CURRENT time, date, battery in the same font/size/colour/position -> next cold start: native ImageView until the page reports first contentful paint + fonts + skin textures (revealWhenPainted), then WebView visual-state callback; 5 s native backstop; presentation only, never grants access",
+      "files": [
+        "src/features/startupSnapshot/snapshotPayload.js",
+        "src/features/startupSnapshot/useStartupSnapshot.js",
+        "src/features/startupSnapshot/startupSnapshot.css",
+        "src/features/startupSnapshot/revealWhenPainted.js",
+        "android/app/src/main/java/com/nokialauncher/home/StartupSnapshot.java",
+        "android/app/src/main/java/com/nokialauncher/MainActivity.java",
+        "android/app/src/main/java/com/nokialauncher/LauncherAppsPlugin.java"
+      ],
+      "tests": [
+        "src/features/startupSnapshot/snapshotPayload.test.js",
+        "src/features/startupSnapshot/useStartupSnapshot.test.jsx",
+        "src/features/startupSnapshot/revealWhenPainted.test.js",
+        "android/app/src/test/java/com/nokialauncher/home/StartupSnapshotTest.java",
+        "src/startupSafety.test.js"
+      ]
     }
   ],
   "pureRules": [

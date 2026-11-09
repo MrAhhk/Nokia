@@ -632,6 +632,14 @@ export const triggerKeyHaptic = async (duration = 60) => {
 };
 
 
+// Presentation only: native stores or clears the cold-start skin picture. Never grants access.
+export const updateStartupSnapshot = async payload => {
+  const launcherApps = getLauncherAppsPlugin();
+  if (!launcherApps?.updateStartupSnapshot) return null;
+  try { return (await launcherApps.updateStartupSnapshot(payload))?.outcome ?? null; }
+  catch (_e) { return null; }
+};
+
 export const isDefaultLauncher = async () => {
   const launcherApps = getLauncherAppsPlugin();
   if (!launcherApps?.isDefaultLauncher) {

@@ -19,8 +19,14 @@ public final class TrialController {
 
     public static final class Config {
         public final boolean enabled;
-        public Config(boolean enabled) { this.enabled = enabled; }
-        public static Config fromBuild() { return new Config(BuildConfig.TRIAL_ENABLED); }
+        /** Always within (0, 72 h]; anything else falls back to 72 h. Only isolated device-test builds shorten it. */
+        public final long durationMs;
+        public Config(boolean enabled) { this(enabled, TrialClock.DURATION_MS); }
+        public Config(boolean enabled, long durationMs) {
+            this.enabled = enabled;
+            this.durationMs = durationMs > 0 && durationMs <= TrialClock.DURATION_MS ? durationMs : TrialClock.DURATION_MS;
+        }
+        public static Config fromBuild() { return new Config(BuildConfig.TRIAL_ENABLED, BuildConfig.TRIAL_DURATION_MS); }
     }
 
     /** One consistent lock-free read. */
@@ -128,7 +134,7 @@ public final class TrialController {
             String boot = time.bootToken();
             if (boot == null) return false;
             TrialRecord active = TrialRecord.active(Math.max(1, wallClock.getAsLong()),
-                    TrialClock.start(TrialClock.DURATION_MS, boot, time.elapsedRealtimeMs()));
+                    TrialClock.start(config.durationMs, boot, time.elapsedRealtimeMs()));
             if (!store.save(active)) return false;
             commit(active, true);
             arm();

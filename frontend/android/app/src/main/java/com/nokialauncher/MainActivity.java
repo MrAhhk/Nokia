@@ -12,6 +12,23 @@ import android.webkit.WebView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
+import android.widget.FrameLayout;
+import androidx.lifecycle.Lifecycle;
+import androidx.lifecycle.LifecycleOwner;
+import androidx.lifecycle.LifecycleRegistry;
+import androidx.lifecycle.LifecycleEventObserver;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.ActivityResultCallback;
+import androidx.activity.result.contract.ActivityResultContract;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+import androidx.webkit.WebViewOutcomeReceiver;
+import androidx.webkit.WebViewStartUpConfig;
+import androidx.webkit.WebViewStartUpResult;
+import androidx.webkit.WebViewStartupException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -22,21 +39,274 @@ import com.nokialauncher.billing.BillingRecoveryView;
 import com.nokialauncher.billing.BillingShellReadiness;
 
 public class MainActivity extends BridgeActivity {
+    private com.nokialauncher.home.DisplayCornerAdapter displayCorners;
+    private final BridgeResults bridgeResults = new BridgeResults();
+    private int bridgeResultIndex;
+    private static final class BridgeResults implements LifecycleOwner {
+        private final LifecycleRegistry lifecycle = new LifecycleRegistry(this);
+        private boolean ready;
+        @Override public Lifecycle getLifecycle() { return lifecycle; }
+        void sync(Lifecycle.State state) {
+            if (ready || state == Lifecycle.State.DESTROYED) lifecycle.setCurrentState(state);
+        }
+        void ready(Lifecycle.State state) { ready = true; sync(state); }
+    }
+
+    @Override
+    public <I, O> ActivityResultLauncher<I> registerForBridgeActivityResult(
+        ActivityResultContract<I, O> contract, ActivityResultCallback<O> callback
+    ) {
+        return getActivityResultRegistry().register("nokia-bridge-result-" + bridgeResultIndex++, bridgeResults, contract, callback);
+    }
+    private static final ThreadPoolExecutor webViewStartupWorker = new ThreadPoolExecutor(
+        0, 1, 10, TimeUnit.SECONDS, new ArrayBlockingQueue<>(8), runnable -> {
+            Thread thread = new Thread(runnable, "nokia-webview-startup");
+            thread.setDaemon(true);
+            return thread;
+        }
+    );
     private final BillingShellReadiness shellReadiness = new BillingShellReadiness();
     private final Handler shellHandler = new Handler(Looper.getMainLooper());
     private BillingRecoveryView recoveryView;
+    private boolean bridgeLoadPending;
+    private final long startupStartedAt = android.os.SystemClock.uptimeMillis();
+    // Native picture of the resting skin (LCD content blanked), shown until the WebView has drawn.
+    private static final java.util.concurrent.ExecutorService snapshotWorker = java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "nokia-startup-snapshot"); thread.setDaemon(true); return thread; });
+    private static final long SNAPSHOT_MAX_MS = 5000;
+    private android.widget.ImageView snapshotView;
+    private boolean shellShown;
+    private final Runnable snapshotTimeout = this::removeStartupSnapshot;
+
+    private void startupStage(String stage) {
+        if (BuildConfig.DEBUG) android.util.Log.i("NokiaBoot", stage + " "
+            + (android.os.SystemClock.uptimeMillis() - startupStartedAt) + "ms");
+    }
     private final Runnable bootDeadline = () -> {
-        if (!isFinishing() && !isDestroyed() && shellReadiness.deadline()) showNativeRecovery();
+        if (isFinishing() || isDestroyed()) return;
+        if (bridge == null) shellReadiness.rendererGone();
+        if (shellReadiness.isRecovery() || shellReadiness.deadline()) showNativeRecovery();
     };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Only background-capable engine tasks: overlap plugin/cache/layout setup.
+        startWebView(true);
         registerPlugin(LauncherAppsPlugin.class);
         registerPlugin(PlayIntegrityPlugin.class);
         sanitizeIntent(getIntent());
+        if (BuildConfig.BILLING_ROLLOUT_ENABLED)
+            com.nokialauncher.billing.BillingRuntime.get(this,
+                com.nokialauncher.billing.BillingProviderConfig.fromBuild()).prepareLocal();
+        bridgeResults.lifecycle.setCurrentState(Lifecycle.State.CREATED);
+        getLifecycle().addObserver((LifecycleEventObserver) (owner, event) ->
+            bridgeResults.sync(owner.getLifecycle().getCurrentState()));
         super.onCreate(savedInstanceState);
+        configureImmersiveWindow();
+        loadStartupSnapshot();
+    }
+
+    private android.util.DisplayMetrics realMetrics() {
+        android.util.DisplayMetrics metrics = new android.util.DisplayMetrics();
+        getWindowManager().getDefaultDisplay().getRealMetrics(metrics);
+        return metrics;
+    }
+
+    private void loadStartupSnapshot() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return; // capture needs PixelCopy
+        final android.util.DisplayMetrics metrics = realMetrics();
+        final android.content.Context app = getApplicationContext();
+        try {
+            snapshotWorker.execute(() -> {
+                android.graphics.Bitmap bitmap;
+                try { bitmap = com.nokialauncher.home.StartupSnapshot.load(app, BuildConfig.VERSION_CODE,
+                        metrics.widthPixels, metrics.heightPixels, metrics.densityDpi); }
+                catch (RuntimeException | OutOfMemoryError unavailable) { bitmap = null; }
+                if (bitmap == null) return;
+                final android.graphics.Bitmap loaded = bitmap;
+                if (!shellHandler.post(() -> showStartupSnapshot(loaded))) loaded.recycle();
+            });
+        } catch (java.util.concurrent.RejectedExecutionException unavailable) { /* first frame stays the plain window */ }
+    }
+
+    private void showStartupSnapshot(android.graphics.Bitmap bitmap) {
+        if (shellShown || snapshotView != null || isFinishing() || isDestroyed() || shellReadiness.isRecovery()) {
+            bitmap.recycle(); return;
+        }
+        android.widget.ImageView view = new android.widget.ImageView(this);
+        view.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
+        view.setImageBitmap(bitmap);
+        view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        ((ViewGroup) getWindow().getDecorView()).addView(view,
+                new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        snapshotView = view;
+        startupStage("snapshot-shown");
+        shellHandler.postDelayed(snapshotTimeout, SNAPSHOT_MAX_MS);
+    }
+
+    /** Called once the page reports its first contentful paint, fonts and skin textures are ready. The picture stays
+     * until Android confirms that state is drawn; the timeout set when it was shown remains the backstop. */
+    public void revealStartupSnapshot(WebView webView) {
+        shellShown = true;
+        if (snapshotView == null) return;
+        if (webView != null && WebViewFeature.isFeatureSupported(WebViewFeature.VISUAL_STATE_CALLBACK)) {
+            try { WebViewCompat.postVisualStateCallback(webView, 1, requestId -> removeStartupSnapshot()); return; }
+            catch (RuntimeException unavailable) { /* fall through */ }
+        }
+        removeStartupSnapshot();
+    }
+
+    private void removeStartupSnapshot() {
+        shellHandler.removeCallbacks(snapshotTimeout);
+        android.widget.ImageView view = snapshotView;
+        if (view == null) return;
+        snapshotView = null;
+        ViewParent parent = view.getParent();
+        if (parent instanceof ViewGroup) ((ViewGroup) parent).removeView(view);
+        android.graphics.drawable.Drawable drawable = view.getDrawable();
+        view.setImageDrawable(null);
+        if (drawable instanceof android.graphics.drawable.BitmapDrawable) {
+            android.graphics.Bitmap bitmap = ((android.graphics.drawable.BitmapDrawable) drawable).getBitmap();
+            if (bitmap != null) bitmap.recycle();
+        }
+        startupStage("snapshot-removed");
+    }
+
+    /** Main thread, packaged Home only. Captures the visible window (the page hides its live LCD values for this
+     * frame), reports "copied" as soon as the pixels are taken so the page can show them again, then saves off-thread. */
+    public void captureStartupSnapshot(com.nokialauncher.home.StartupSnapshot.Spec spec,
+            java.util.function.Consumer<String> done) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) { done.accept("unsupported"); return; }
+        if (isFinishing() || isDestroyed() || shellReadiness.isRecovery() || snapshotView != null || !hasWindowFocus()) {
+            done.accept("not_ready"); return;
+        }
+        android.util.DisplayMetrics metrics = realMetrics();
+        View decor = getWindow().getDecorView();
+        if (decor.getWidth() != metrics.widthPixels || decor.getHeight() != metrics.heightPixels) { done.accept("window_mismatch"); return; }
+        final String signature = com.nokialauncher.home.StartupSnapshot.signature(BuildConfig.VERSION_CODE,
+                metrics.widthPixels, metrics.heightPixels, metrics.densityDpi, spec.skin);
+        final android.content.Context app = getApplicationContext();
+        final android.graphics.Bitmap bitmap;
+        try { bitmap = android.graphics.Bitmap.createBitmap(metrics.widthPixels, metrics.heightPixels, android.graphics.Bitmap.Config.ARGB_8888); }
+        catch (OutOfMemoryError noMemory) { done.accept("no_memory"); return; }
+        try {
+            android.view.PixelCopy.request(getWindow(), bitmap, result -> {
+                if (result != android.view.PixelCopy.SUCCESS) { bitmap.recycle(); done.accept("copy_failed"); return; }
+                done.accept("copied");
+                try {
+                    snapshotWorker.execute(() -> {
+                        try { com.nokialauncher.home.StartupSnapshot.save(app, bitmap, signature, spec); }
+                        catch (RuntimeException failed) { com.nokialauncher.home.StartupSnapshot.clear(app); }
+                        finally { bitmap.recycle(); }
+                    });
+                } catch (java.util.concurrent.RejectedExecutionException unavailable) { bitmap.recycle(); }
+            }, shellHandler);
+        } catch (RuntimeException unavailable) { bitmap.recycle(); done.accept("copy_failed"); }
+    }
+
+    /** The stored signature (null when none), read off the main thread by the caller's worker. */
+    public String startupSnapshotSignature(String skin) {
+        android.util.DisplayMetrics metrics = realMetrics();
+        return com.nokialauncher.home.StartupSnapshot.signature(BuildConfig.VERSION_CODE,
+                metrics.widthPixels, metrics.heightPixels, metrics.densityDpi, skin);
+    }
+
+    public void clearStartupSnapshot() {
+        final android.content.Context app = getApplicationContext();
+        try { snapshotWorker.execute(() -> com.nokialauncher.home.StartupSnapshot.clear(app)); }
+        catch (java.util.concurrent.RejectedExecutionException ignored) { /* next load rejects a stale signature anyway */ }
+    }
+
+    /** BridgeActivity's existing inflation hook. Do not create a WebView before first window draw. */
+    @Override
+    public void setContentView(int layoutResID) {
+        if (layoutResID == com.getcapacitor.android.R.layout.bridge_layout_main) {
+            FrameLayout placeholder = new FrameLayout(this);
+            placeholder.setBackgroundResource(R.drawable.launcher_window_background);
+            placeholder.setFocusableInTouchMode(true);
+            placeholder.setClickable(true);
+            super.setContentView(placeholder);
+            placeholder.requestFocus();
+            startupStage("native-window-attached");
+            return;
+        }
+        super.setContentView(layoutResID);
+    }
+
+    /** Retain Capacitor's plugin loader and bridge builder; only defer their existing load seam. */
+    @Override
+    protected void load() {
+        // Native focus is the actual readiness condition. Waiting two animation
+        // frames after it adds avoidable cold latency on busy/low-refresh devices.
+        bridgeLoadPending = true;
+    }
+
+    private void startWebView() { startWebView(false); }
+
+    private void startWebView(boolean backgroundOnly) {
+        if (isFinishing() || isDestroyed() || shellReadiness.isRecovery()) return;
+        // A locked/background window is not a failed renderer. Start the user-
+        // visible deadline when full startup is requested after native focus.
+        if (!backgroundOnly) shellHandler.postDelayed(bootDeadline, BillingShellReadiness.BOOT_DEADLINE_MS);
+        startupStage(backgroundOnly ? "engine-background-requested" : "engine-start-requested");
+        try {
+            WebViewCompat.startUpWebView(getApplicationContext(),
+                new WebViewStartUpConfig.Builder(this::executeWebViewStartup)
+                    .setShouldRunUiThreadStartUpTasks(!backgroundOnly).build(),
+                new WebViewOutcomeReceiver<WebViewStartUpResult, WebViewStartupException>() {
+                    @Override public void onResult(WebViewStartUpResult result) {
+                        if (backgroundOnly) { startupStage("engine-background-ready"); return; }
+                        startupStage("engine-ready");
+                        createDeferredBridge();
+                    }
+                    @Override public void onError(WebViewStartupException error) {
+                        if (backgroundOnly) return; // Full startup owns recovery; no retry loop.
+                        if (BuildConfig.DEBUG) android.util.Log.e("NokiaStartup", "WebView engine startup failed", error);
+                        failWebViewStartup();
+                    }
+                });
+        } catch (RuntimeException unavailable) {
+            if (backgroundOnly) return;
+            if (BuildConfig.DEBUG) android.util.Log.e("NokiaStartup", "WebView startup unavailable", unavailable);
+            failWebViewStartup();
+        }
+    }
+
+    private void failWebViewStartup() {
+        if (isFinishing() || isDestroyed()) return;
+        shellReadiness.rendererGone();
+        showNativeRecovery();
+    }
+
+    private void executeWebViewStartup(Runnable startup) {
+        webViewStartupWorker.execute(() -> {
+            try { startup.run(); }
+            catch (RuntimeException unavailable) {
+                // Provider/classloader failure can escape AndroidX before its error callback.
+                if (BuildConfig.DEBUG) android.util.Log.e("NokiaStartup", "WebView provider unavailable", unavailable);
+                shellHandler.post(this::failWebViewStartup);
+            }
+        });
+    }
+
+    private void createDeferredBridge() {
+        if (isFinishing() || isDestroyed() || shellReadiness.isRecovery()) return;
+        // Keep the existing assembled renderer, following the MIT preload-browser
+        // preload/reuse approach. See assets/notices/preload-browser-MIT.txt.
+        if (bridge != null && bridge.getWebView() != null) return;
+        try {
+            super.setContentView(com.getcapacitor.android.R.layout.bridge_layout_main);
+            startupStage("view-inflated");
+            super.load();
+            startupStage("bridge-created");
+            // The real WebView owns first content. No branded cover or reveal wait.
+        } catch (RuntimeException unavailable) {
+            if (BuildConfig.DEBUG) android.util.Log.e("NokiaStartup", "Deferred bridge creation failed", unavailable);
+            failWebViewStartup(); return;
+        }
         if (bridge != null && bridge.getWebView() != null) {
             WebView webView = bridge.getWebView();
+            displayCorners = new com.nokialauncher.home.DisplayCornerAdapter(webView, getWindow().getDecorView());
             webView.getSettings().setAllowContentAccess(true);
             webView.getSettings().setAllowFileAccess(true);
             // Draw the same lightweight surface inside the WebView itself while
@@ -48,17 +318,26 @@ public class MainActivity extends BridgeActivity {
         installRecoveringWebViewClient();
         configureImmersiveWindow();
         boolean bridgePresent = bridge != null && bridge.getWebView() != null;
-        if (shellReadiness.start(BuildConfig.BILLING_ROLLOUT_ENABLED, bridgePresent)) {
-            shellHandler.postDelayed(bootDeadline, BillingShellReadiness.BOOT_DEADLINE_MS);
-        } else if (shellReadiness.isRecovery()) {
+        shellReadiness.start(BuildConfig.BILLING_ROLLOUT_ENABLED, bridgePresent);
+        if (shellReadiness.isRecovery()) {
             showNativeRecovery();
+            return;
+        }
+        bridgeResults.ready(getLifecycle().getCurrentState());
+        // Parent callbacks already ran while the bridge was absent. Catch up only live phases.
+        if (bridgePresent && getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)) bridge.onStart();
+        if (bridgePresent && getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) {
+            bridge.getApp().fireStatusChange(true);
+            bridge.onResume();
         }
     }
 
     /** Called by the packaged-shell PluginMethod on the UI thread, with its native WebView. */
     public boolean markPackagedShellReady(WebView source) {
         if (!permitsPackagedShell(source) || !shellReadiness.ready(source.getUrl(), true)) return false;
+        startupStage("access-ui-ready");
         shellHandler.removeCallbacks(bootDeadline);
+        shellShown = true; // a picture that finishes loading after this point is never shown
         return true;
     }
 
@@ -71,6 +350,7 @@ public class MainActivity extends BridgeActivity {
 
     private void showNativeRecovery() {
         shellHandler.removeCallbacks(bootDeadline);
+        removeStartupSnapshot();
         if (recoveryView != null || isFinishing() || isDestroyed()) return;
         // Existing instance only: this lookup must never initialize a plugin, SDK or storage.
         PluginHandle plugin = bridge == null ? null : bridge.getPlugin("LauncherApps");
@@ -84,8 +364,11 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
+        if (displayCorners != null) displayCorners.close();
+        bridgeResults.sync(Lifecycle.State.DESTROYED);
         shellHandler.removeCallbacks(bootDeadline);
         shellReadiness.destroy();
+        removeStartupSnapshot();
         recoveryView = null;
         super.onDestroy();
     }
@@ -93,7 +376,13 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) configureImmersiveWindow();
+        if (hasFocus) {
+            configureImmersiveWindow();
+            if (bridgeLoadPending) {
+                bridgeLoadPending = false;
+                startWebView();
+            }
+        }
     }
 
     @Override
@@ -127,6 +416,10 @@ public class MainActivity extends BridgeActivity {
 
     private void dispatchHomeRequest() {
         if (shellReadiness.isRecovery() || bridge == null || bridge.getWebView() == null) return;
+        PluginHandle plugin = bridge.getPlugin("LauncherApps");
+        if (plugin != null && plugin.getInstance() instanceof LauncherAppsPlugin) {
+            ((LauncherAppsPlugin) plugin.getInstance()).dismissBrowserForHome();
+        }
         WebView webView = bridge.getWebView();
         webView.post(() -> {
             if (shellReadiness.isRecovery() || bridge == null || bridge.getWebView() != webView) return;
@@ -142,7 +435,13 @@ public class MainActivity extends BridgeActivity {
         if (bridge == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         bridge.setWebViewClient(new BridgeWebViewClient(bridge) {
             @Override
+            public void onPageCommitVisible(WebView view, String url) {
+                super.onPageCommitVisible(view, url);
+                if (displayCorners != null) displayCorners.onPageReady();
+            }
+            @Override
             public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                if (displayCorners != null) { displayCorners.close(); displayCorners = null; }
                 ViewParent parent = view.getParent();
                 if (parent instanceof ViewGroup) {
                     ((ViewGroup) parent).removeView(view);

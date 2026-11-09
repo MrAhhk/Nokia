@@ -98,7 +98,9 @@ public final class BillingCommandPolicy {
         controlCameraMedia(Category.PAID_FEATURE),
         hideCameraMedia(Category.CLEANUP),
         triggerKeyHaptic(Category.IME_AND_FEEDBACK),
-        playKeypadTone(Category.IME_AND_FEEDBACK);
+        playKeypadTone(Category.IME_AND_FEEDBACK),
+        // Presentation only: a picture of the resting skin for cold start; never reads or grants access.
+        updateStartupSnapshot(Category.IME_AND_FEEDBACK);
         public final Category category;
         Command(Category category) { this.category = category; }
     }

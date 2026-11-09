@@ -3,6 +3,39 @@ import path from "path";
 
 const read = (file) => fs.readFileSync(path.resolve(__dirname, "..", file), "utf8");
 
+test('launch themes do not restore a branded splash or a black fallback on API 28+', () => {
+  const base = read('android/app/src/main/res/values/styles.xml');
+  const cutout = read('android/app/src/main/res/values-v28/styles.xml');
+  const modern = read('android/app/src/main/res/values-v31/styles.xml');
+  expect(base).not.toContain('parent="Theme.SplashScreen"');
+  expect(base).not.toContain('@drawable/splash');
+  expect(cutout).toContain('name="android:windowBackground">@drawable/launcher_window_background');
+  expect(modern).toContain('@drawable/launcher_start_icon_empty');
+  expect(modern).not.toContain('windowSplashScreenBrandingImage');
+});
+
+test("startup policy returns prepared rights without revealing an intermediate loading screen", () => {
+  const source = read("android/app/src/main/java/com/nokialauncher/MainActivity.java");
+  const plugin = read("android/app/src/main/java/com/nokialauncher/LauncherAppsPlugin.java");
+  const policy = plugin.match(/public void getBillingBootstrapPolicy\(PluginCall call\) \{([\s\S]*?)\n    \}/)?.[1];
+  expect(policy).not.toContain('markPackagedShellVisible');
+  expect(policy).toContain('runtime.snapshot()');
+  expect(policy).toContain('BuildConfig.BILLING_ROLLOUT_ENABLED');
+  expect(policy).not.toMatch(/\.start\(|\.configure\(/);
+  expect(source).not.toContain('brand.setText');
+  expect(source).toContain('.prepareLocal()');
+  expect(source).not.toContain('startupCover');
+  // Owner decision 2026-11-09: a native picture of the user's own resting skin (LCD blanked) may cover the window until
+  // the page reports its first contentful paint. The visual-state wait is allowed only inside that handover; the old
+  // branded cover and any other reveal wait stay forbidden.
+  expect(source.match(/postVisualStateCallback/g) || []).toHaveLength(1);
+  const reveal = source.match(/public void revealStartupSnapshot\(WebView webView\) \{([\s\S]*?)\r?\n    \}/)?.[1] || '';
+  expect(reveal).toContain('postVisualStateCallback');
+  expect(source).toContain('SNAPSHOT_MAX_MS');
+  expect(source).not.toContain('postOnAnimation');
+  expect(source).toContain('if (bridgeLoadPending)');
+});
+
 test("native recovery exposes only user-triggered system escapes without a new Home host", () => {
   const source = read("android/app/src/main/java/com/nokialauncher/billing/BillingRecoveryView.java");
   for (const action of ["Intent.ACTION_DIAL", "Settings.ACTION_HOME_SETTINGS", "Settings.ACTION_SETTINGS", "Settings.ACTION_INPUT_METHOD_SETTINGS"]) {
@@ -30,7 +63,7 @@ test("MainActivity owns one boot deadline and a terminal renderer fallback", () 
   expect(source.indexOf(".enterNativeRecovery()")).toBeLessThan(source.indexOf("setContentView(recoveryView)"));
   expect(source).toContain("public boolean permitsPackagedShell(WebView source)");
   expect(source).toContain("shellReadiness.permits(");
-  expect(source).not.toMatch(/recreate\(|new WebView|startActivity\(|finishAndRemoveTask/);
+  expect(source).not.toMatch(/recreate\(|new WebView\s*\(|startActivity\(|finishAndRemoveTask/);
   const resume = source.match(/public void onResume\(\) \{([\s\S]*?)\n    \}/)?.[1];
   expect(resume).not.toMatch(/start\(|postDelayed/);
   expect(source).toContain("BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE");

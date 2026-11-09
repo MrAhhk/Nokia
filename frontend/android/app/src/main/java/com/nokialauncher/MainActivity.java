@@ -74,6 +74,7 @@ public class MainActivity extends BridgeActivity {
     private static final java.util.concurrent.ExecutorService snapshotWorker = java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "nokia-startup-snapshot"); thread.setDaemon(true); return thread; });
     private static final long SNAPSHOT_MAX_MS = 5000;
+    private static final long SNAPSHOT_RIGHTS_WAIT_MS = 400, SNAPSHOT_RIGHTS_STEP_MS = 40;
     private android.widget.ImageView snapshotView;
     private boolean shellShown;
     private final Runnable snapshotTimeout = this::removeStartupSnapshot;
@@ -129,9 +130,20 @@ public class MainActivity extends BridgeActivity {
         } catch (java.util.concurrent.RejectedExecutionException unavailable) { /* first frame stays the plain window */ }
     }
 
-    private void showStartupSnapshot(android.graphics.Bitmap bitmap) {
+    private void showStartupSnapshot(android.graphics.Bitmap bitmap) { showStartupSnapshot(bitmap, 0); }
+
+    /** Local rights are prepared in parallel (BillingRuntime.prepareLocal). Wait for them a few frames at most, then give up. */
+    private void showStartupSnapshot(android.graphics.Bitmap bitmap, long waitedMs) {
         if (shellShown || snapshotView != null || isFinishing() || isDestroyed() || shellReadiness.isRecovery()) {
             bitmap.recycle(); return;
+        }
+        com.nokialauncher.billing.BillingRuntime runtime = com.nokialauncher.billing.BillingRuntime.existing();
+        com.nokialauncher.billing.BillingCommandPolicy.Access access = runtime == null ? null
+                : com.nokialauncher.billing.BillingCommandPolicy.Access.fromRuntime(true, runtime.read());
+        if (!com.nokialauncher.home.StartupSnapshotGate.mayShow(BuildConfig.BILLING_ROLLOUT_ENABLED, access)) {
+            if (waitedMs + SNAPSHOT_RIGHTS_STEP_MS <= SNAPSHOT_RIGHTS_WAIT_MS
+                    && shellHandler.postDelayed(() -> showStartupSnapshot(bitmap, waitedMs + SNAPSHOT_RIGHTS_STEP_MS), SNAPSHOT_RIGHTS_STEP_MS)) return;
+            bitmap.recycle(); startupStage("snapshot-skipped-no-access"); return;
         }
         android.widget.ImageView view = new android.widget.ImageView(this);
         view.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);

@@ -91,3 +91,4 @@ frontend/node_modules/.cache/default-development/6.pack
 .test-temp/
 **/.test-temp/
 frontend/sc_tmp.png
+worker/node_modules/@cloudflare/workerd-windows-64/bin/workerd.exe

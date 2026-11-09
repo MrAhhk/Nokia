@@ -1,4 +1,4 @@
-import { buildCapturePayload, liveText, opaqueColor, resolveFont, skinSignature } from './snapshotPayload';
+import { buildCapturePayload, lcdContentKey, liveText, opaqueColor, resolveFont, skinSignature } from './snapshotPayload';
 
 const base = { appearance: 'nokia', font: 'vt323', keyboardColor: 'black', nativeDisplay: 'true', cornerStyle: '', wordmark: 'NOKIA', width: 360, height: 800, dpr: 3 };
 const VT = { family: 'VT323', path: '/static/media/VT323-Regular.1d510e1cfdc4e09bf2b2.ttf', sizeAdjust: '133%' };
@@ -48,4 +48,17 @@ test('the request carries the time, date and battery track; anything unreproduci
   expect(buildCapturePayload({ skin: 'bad skin', texts: [time], battery: null, dpr: 3 })).toBeNull();
   expect(buildCapturePayload({ skin: 'nokia.black|abc', texts: [time], battery: { ...battery, color: 'transparent' }, dpr: 3 })).toBeNull();
   expect(buildCapturePayload({ skin: 'nokia.black|abc', texts: [time], battery: null, dpr: 3 }).battery).toBeNull();
+});
+
+test('the LCD content key ignores live values but changes with shortcuts, carrier, softkeys or a notice', () => {
+  const a = lcdContentKey('T-Mobile|Go to|Menu|Settings|Phone,Messages,Maps');
+  expect(a).toBe(lcdContentKey('T-Mobile|Go to|Menu|Settings|Phone,Messages,Maps'));
+  expect(lcdContentKey('Viettel|Go to|Menu|Settings|Phone,Messages,Maps')).not.toBe(a);
+  expect(lcdContentKey('T-Mobile|Go to|Menu|Settings|Phone,Camera,Maps')).not.toBe(a);
+  expect(lcdContentKey('')).toMatch(/^[a-z0-9]+$/);
+});
+
+test('the signature includes the LCD content', () => {
+  const sig = skinSignature({ ...base, lcdContent: 'k1' });
+  expect(skinSignature({ ...base, lcdContent: 'k2' })).not.toBe(sig);
 });

@@ -10,12 +10,15 @@ const hash = text => {
 };
 
 /** Everything visible on the resting skin that the user can change. Same inputs give the same signature. */
-export function skinSignature({ appearance, font, keyboardColor, nativeDisplay, cornerStyle, wordmark, width, height, dpr }) {
-  const parts = [appearance, font, keyboardColor, nativeDisplay, cornerStyle, wordmark, width, height, dpr]
+export function skinSignature({ appearance, font, keyboardColor, nativeDisplay, cornerStyle, wordmark, lcdContent, width, height, dpr }) {
+  const parts = [appearance, font, keyboardColor, nativeDisplay, cornerStyle, wordmark, lcdContent, width, height, dpr]
     .map(value => String(value ?? ''));
   const readable = `${parts[0]}.${parts[2]}`.replace(/[^A-Za-z0-9._-]/g, '').slice(0, 40) || 'skin';
   return `${readable}|${hash(parts.join('\u0001'))}`;
 }
+
+/** Short stable key of the resting LCD content with live values removed by the caller. */
+export const lcdContentKey = text => hash(String(text ?? ''));
 
 /** Parses a CSS colour like rgb(124, 126, 18) or rgba(...) with alpha 1 into 0xRRGGBB, otherwise null. */
 export function opaqueColor(css) {

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { isNativeLauncher, updateStartupSnapshot } from '@/lib/launcherApps';
-import { buildCapturePayload, skinSignature } from './snapshotPayload';
+import { buildCapturePayload, lcdContentKey, skinSignature } from './snapshotPayload';
 import './startupSnapshot.css';
 
 // Cold-start Home picture. Once resting Home has been idle for a moment, measure the live LCD values (time, date, battery),
@@ -21,6 +21,15 @@ const writeStored = value => {
 let inFlight = false;
 let sessionSkin = null;
 
+const LIVE_SELECTOR = '.lcd-time, .lcd-date, .lcd-battery, .lcd-notifications b';
+function restingLcdText(root) {
+  const lcd = root.querySelector('.lcd-screen.lcd-home');
+  if (!lcd) return '';
+  const clone = lcd.cloneNode(true);
+  clone.querySelectorAll(LIVE_SELECTOR).forEach(node => node.remove());
+  return clone.textContent.replace(/\s+/g, ' ').trim();
+}
+
 export function currentSkin(root) {
   if (!root) return null;
   const d = root.dataset;
@@ -28,6 +37,7 @@ export function currentSkin(root) {
     appearance: d.appearance, font: d.font, keyboardColor: d.keyboardColor, nativeDisplay: d.nativeDisplay,
     cornerStyle: root.getAttribute('style') || '',
     wordmark: root.querySelector('.nokia-wordmark')?.getAttribute('aria-label') || '',
+    lcdContent: lcdContentKey(restingLcdText(root)),
     width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio,
   });
 }

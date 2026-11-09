@@ -195,8 +195,15 @@ public class MainActivity extends BridgeActivity {
      * frame), reports "copied" as soon as the pixels are taken so the page can show them again, then saves off-thread. */
     public void captureStartupSnapshot(com.nokialauncher.home.StartupSnapshot.Spec spec,
             java.util.function.Consumer<String> done) {
+        captureStartupSnapshot(spec, "window", done);
+    }
+
+    /** Source is "window" (PixelCopy of the whole window) or "webview" (WebView.draw, native overlays excluded). */
+    public void captureStartupSnapshot(com.nokialauncher.home.StartupSnapshot.Spec spec, String source,
+            java.util.function.Consumer<String> done) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) { done.accept("unsupported"); return; }
-        if (isFinishing() || isDestroyed() || shellReadiness.isRecovery() || snapshotView != null || !hasWindowFocus()) {
+        if (isFinishing() || isDestroyed() || shellReadiness.isRecovery()
+                || (!"webview".equals(source) && (snapshotView != null || !hasWindowFocus()))) {
             done.accept("not_ready"); return;
         }
         android.util.DisplayMetrics metrics = realMetrics();
@@ -205,6 +212,21 @@ public class MainActivity extends BridgeActivity {
         final String signature = com.nokialauncher.home.StartupSnapshot.signature(BuildConfig.VERSION_CODE,
                 metrics.widthPixels, metrics.heightPixels, metrics.densityDpi, spec.skin);
         final android.content.Context app = getApplicationContext();
+        if ("webview".equals(source)) {
+            android.graphics.Bitmap drawn = drawWebView();
+            if (drawn == null || drawn.getWidth() != metrics.widthPixels || drawn.getHeight() != metrics.heightPixels) {
+                if (drawn != null) drawn.recycle(); done.accept("copy_failed"); return;
+            }
+            done.accept("copied");
+            try {
+                snapshotWorker.execute(() -> {
+                    try { com.nokialauncher.home.StartupSnapshot.save(app, drawn, signature, spec); }
+                    catch (RuntimeException failed) { com.nokialauncher.home.StartupSnapshot.clear(app); }
+                    finally { drawn.recycle(); }
+                });
+            } catch (java.util.concurrent.RejectedExecutionException unavailable) { drawn.recycle(); }
+            return;
+        }
         final android.graphics.Bitmap bitmap;
         try { bitmap = android.graphics.Bitmap.createBitmap(metrics.widthPixels, metrics.heightPixels, android.graphics.Bitmap.Config.ARGB_8888); }
         catch (OutOfMemoryError noMemory) { done.accept("no_memory"); return; }
@@ -221,6 +243,38 @@ public class MainActivity extends BridgeActivity {
                 } catch (java.util.concurrent.RejectedExecutionException unavailable) { bitmap.recycle(); }
             }, shellHandler);
         } catch (RuntimeException unavailable) { bitmap.recycle(); done.accept("copy_failed"); }
+    }
+
+    /** Pixels of the WebView alone (native overlays excluded). Main thread. Null when unavailable. */
+    private android.graphics.Bitmap drawWebView() {
+        WebView webView = bridge == null ? null : bridge.getWebView();
+        if (webView == null || webView.getWidth() <= 0 || webView.getHeight() <= 0) return null;
+        android.graphics.Bitmap bitmap;
+        try { bitmap = android.graphics.Bitmap.createBitmap(webView.getWidth(), webView.getHeight(), android.graphics.Bitmap.Config.ARGB_8888); }
+        catch (OutOfMemoryError noMemory) { return null; }
+        webView.draw(new android.graphics.Canvas(bitmap));
+        return bitmap;
+    }
+
+    /** Debug builds only: the same frame captured both ways, for the C1 fidelity gate. */
+    public void debugFidelityDump(java.util.function.Consumer<String> done) {
+        if (!BuildConfig.DEBUG || Build.VERSION.SDK_INT < Build.VERSION_CODES.O || snapshotView != null) { done.accept("unsupported"); return; }
+        android.util.DisplayMetrics metrics = realMetrics();
+        final android.graphics.Bitmap window = android.graphics.Bitmap.createBitmap(metrics.widthPixels, metrics.heightPixels, android.graphics.Bitmap.Config.ARGB_8888);
+        final android.graphics.Bitmap drawn = drawWebView();
+        if (drawn == null) { window.recycle(); done.accept("unsupported"); return; }
+        final java.io.File dir = getApplicationContext().getNoBackupFilesDir();
+        android.view.PixelCopy.request(getWindow(), window, result -> snapshotWorker.execute(() -> {
+            String outcome = result == android.view.PixelCopy.SUCCESS ? "dumped" : "copy_failed";
+            try (java.io.FileOutputStream a = new java.io.FileOutputStream(new java.io.File(dir, "fidelity-window.png"));
+                 java.io.FileOutputStream b = new java.io.FileOutputStream(new java.io.File(dir, "fidelity-webview.png"))) {
+                window.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, a);
+                drawn.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, b);
+            } catch (java.io.IOException failed) { outcome = "save_failed"; }
+            finally { window.recycle(); drawn.recycle(); }
+            final String finalOutcome = outcome;
+            shellHandler.post(() -> done.accept(finalOutcome));
+        }), shellHandler);
     }
 
     /** The stored signature (null when none), read off the main thread by the caller's worker. */

@@ -281,31 +281,42 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         final org.json.JSONObject data = call.getData();
         final String mode = data.optString("mode", "");
         final com.nokialauncher.home.StartupSnapshot.Spec spec;
-        if ("clear".equals(mode) || "reveal".equals(mode)) {
+        String captureSource = "window";
+        if ("clear".equals(mode) || "reveal".equals(mode) || "debugFidelity".equals(mode)) {
             if (data.length() != 1) { call.reject("invalid_snapshot_input"); return; }
             spec = null;
         } else if ("capture".equals(mode)) {
-            if (data.length() > 4 || data.toString().length() > 8192) { call.reject("invalid_snapshot_input"); return; }
+            if (data.length() > 5 || data.toString().length() > 8192) { call.reject("invalid_snapshot_input"); return; }
             android.util.DisplayMetrics metrics = getContext().getResources().getDisplayMetrics();
             try {
                 com.google.gson.JsonObject json = com.google.gson.JsonParser.parseString(data.toString()).getAsJsonObject();
                 json.remove("mode");
+                if (json.has("source")) {
+                    captureSource = json.get("source").getAsString();
+                    if (!"window".equals(captureSource) && !"webview".equals(captureSource)) throw new IllegalArgumentException("snapshot_source");
+                    json.remove("source");
+                }
                 for (String key : json.keySet()) if (!"skin".equals(key) && !"texts".equals(key) && !"battery".equals(key)) throw new IllegalArgumentException("snapshot_key");
                 spec = com.nokialauncher.home.StartupSnapshot.Spec.parse(json, Math.max(metrics.widthPixels, 1) * 2, Math.max(metrics.heightPixels, 1) * 2);
             } catch (RuntimeException invalid) { call.reject("invalid_snapshot_input"); return; }
         } else { call.reject("invalid_snapshot_input"); return; }
+        final String sourceMode = captureSource;
         getBridge().executeOnMainThread(() -> {
             if (!(getActivity() instanceof MainActivity) || source == null
                     || !((MainActivity) getActivity()).permitsPackagedShell(source)) { call.reject("snapshot_host_not_allowed"); return; }
             MainActivity activity = (MainActivity) getActivity();
             JSObject result = new JSObject();
+            if ("debugFidelity".equals(mode)) {
+                activity.debugFidelityDump(outcome -> { JSObject done = new JSObject(); done.put("outcome", outcome); call.resolve(done); });
+                return;
+            }
             if ("reveal".equals(mode)) { activity.revealStartupSnapshot(source); result.put("outcome", "revealed"); call.resolve(result); return; }
             if (spec == null) { activity.clearStartupSnapshot(); result.put("outcome", "cleared"); call.resolve(result); return; }
             String wanted = activity.startupSnapshotSignature(spec.skin);
             if (wanted.equals(com.nokialauncher.home.StartupSnapshot.storedSignature(activity.getApplicationContext()))) {
                 result.put("outcome", "current"); call.resolve(result); return;
             }
-            activity.captureStartupSnapshot(spec, outcome -> { JSObject done = new JSObject(); done.put("outcome", outcome); call.resolve(done); });
+            activity.captureStartupSnapshot(spec, sourceMode, outcome -> { JSObject done = new JSObject(); done.put("outcome", outcome); call.resolve(done); });
         });
     }
 

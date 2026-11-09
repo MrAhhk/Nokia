@@ -2,6 +2,9 @@ import { lazy, Suspense, useState, useEffect, useLayoutEffect, useCallback, useM
 import useWeekCheckIn from "@/features/checkIn/useWeekCheckIn";
 import Screen from "./Screen";
 import useDumbMode from "@/features/dumbMode/useDumbMode";
+import { olderDumbModeSnapshot } from '@/features/dumbMode/snapshot';
+import HomeDumbModeLock from '@/features/dumbMode/HomeDumbModeLock';
+import { sortAlphabetically } from '@/domain/alphabetIndex';
 import { isDumbModeBlocked, visibleDumbModeApps, dumbModeSettingLabel } from "@/features/dumbMode/dumbModeVisibility";
 import CustomizationFeature from "@/features/customization/CustomizationFeature";
 import PhoneNameFeature from "@/features/customization/PhoneNameFeature";
@@ -22,6 +25,7 @@ import SoundFeature from "@/features/sound/SoundFeature";
 import ToneSetupPrompt from "@/features/sound/ToneSetupPrompt";
 import OnboardingGuide from "@/features/onboarding/OnboardingGuide";
 import useOnboarding from "@/features/onboarding/useOnboarding";
+import DumbModeHandoffNotice from "@/features/onboarding/DumbModeHandoffNotice";
 import DefaultLauncherNotice from "@/features/onboarding/DefaultLauncherNotice";
 import AccessibilityHomeNotice from "@/features/onboarding/AccessibilityHomeNotice";
 import { pauseAudioEngine, playKeypadTone, preloadKeypadAudio } from "@/features/sound/nokiaAudioEngine";
@@ -35,9 +39,15 @@ import {
 import { BROWSER_START_URL } from "@/features/browser/browserAddress";
 import {
   cycleNotificationMode,
+  activateDumbMode,
+  getDumbModeApps,
+  getDumbModeState,
+  prepareDumbMode,
+  cancelDumbModeSetup,
   applySystemTone,
   getDeviceContacts,
   subscribeToNotificationCounts,
+  subscribeToDumbModeBlocked,
   getDeviceStatus,
   getSystemToneAccess,
   launchInstalledApp,
@@ -70,6 +80,7 @@ import {
 import {
   HOME_FOCUS_TARGETS,
   SETTINGS_ITEMS,
+  orderSettingsItems,
   createHomeShortcuts,
   filterAppsByCategory,
   getDefaultApp,
@@ -100,7 +111,7 @@ const loadDumbModeFeature = () => {
   });
   return dumbModeFeatureModule;
 };
-const HOME_APP_TARGETS = HOME_FOCUS_TARGETS.filter((target) => !["clock", "search"].includes(target));
+const HOME_APP_TARGETS = HOME_FOCUS_TARGETS.filter((target) => !["clock", "search", "dumb-mode"].includes(target));
 
 const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   const billing = useBilling();
@@ -133,11 +144,26 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     return persisted;
   }, []);
   const { snapshot: dumbMode, acceptSnapshot: acceptDumbMode } = useDumbMode();
+  const [lockTransition, setLockTransition] = useState(null);
+  const [quickDumbBusy, setQuickDumbBusy] = useState(false);
+  const [quickDumbError, setQuickDumbError] = useState('');
+  const blockedNoticeTimer = useRef(null);
+  const quickDumbWorking = useRef(false), previousDumbActive = useRef(null), launcherAlive = useRef(true);
+  useEffect(() => { launcherAlive.current = true; return () => { launcherAlive.current = false; }; }, []);
+  useEffect(() => {
+    if (dumbMode.state === 'LOADING' || dumbMode.revision < 0) return;
+    if (previousDumbActive.current !== null && previousDumbActive.current !== dumbMode.active) {
+      setLockTransition({ id: dumbMode.revision, direction: dumbMode.active ? 'closing' : 'opening' });
+    }
+    previousDumbActive.current = dumbMode.active;
+  }, [dumbMode.active, dumbMode.revision, dumbMode.state]);
+  const finishLockTransition = useCallback(() => setLockTransition(null), []);
   const apps = useMemo(() => visibleDumbModeApps(installedApps, dumbMode), [installedApps, dumbMode]);
   const dumbModeFeatureRef = useRef(null);
-  const settingsItems = useMemo(() => (billing ? [...SETTINGS_ITEMS, { id: 'billing', label: 'Access & payments', internalView: 'billing' }] : SETTINGS_ITEMS)
+  const settingsItems = useMemo(() => orderSettingsItems((billing ? [...SETTINGS_ITEMS, { id: 'billing', label: 'Access & payments', internalView: 'billing' }] : SETTINGS_ITEMS)
     .filter((item) => !isDumbModeBlocked(item, dumbMode))
-    .map((item) => item.id === "dumb-mode" ? { ...item, label: "Dumb Mode", switchOn: Boolean(dumbMode.active), switchLabel: dumbModeSettingLabel(dumbMode) } : item), [dumbMode, billing]);
+    .map((item) => item.id === "dumb-mode" ? { ...item, label: "Dumb Mode", switchOn: Boolean(dumbMode.active), switchLabel: dumbModeSettingLabel(dumbMode) } : item)
+    ), [dumbMode, billing]);
   const onboarding = useOnboarding();
   const onboardingGuideRef = useRef(null);
   const [handoffDismissed, setHandoffDismissed] = useState(false);
@@ -152,21 +178,75 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   } = onboarding;
   const [currentView, setCurrentView] = useState("home");
   const [DumbModeComponent, setDumbModeComponent] = useState(null);
+  const [dumbModeEntry, setDumbModeEntry] = useState(null);
+  const dumbSnapshotRef = useRef(dumbMode); dumbSnapshotRef.current = dumbMode;
+  const dumbCatalog = useRef(null), dumbEntryRequest = useRef(0);
+  useEffect(() => { dumbEntryRequest.current += 1; }, [currentView]);
+  useEffect(() => { dumbCatalog.current = null; }, [installedApps, dumbMode.revision, dumbMode.inventoryRevision]);
   useEffect(() => {
     if (currentView === "menu") onDrawerOpen?.();
   }, [currentView, onDrawerOpen]);
   const currentViewRef = useRef(currentView);
   currentViewRef.current = currentView;
-  const openDumbMode = useCallback(() => {
-    const origin = currentViewRef.current;
-    loadDumbModeFeature().then(({ default: Component }) => {
-      // Keep the current LCD screen visible until the chunk is ready. Avoid
-      // committing a Suspense fallback frame or reviving an abandoned route.
-      if (currentViewRef.current !== origin) return;
+  const openDumbMode = useCallback(async (options = {}) => {
+    const origin = currentViewRef.current, request = ++dumbEntryRequest.current;
+    const valid = () => launcherAlive.current && currentViewRef.current === origin && request === dumbEntryRequest.current;
+    let prepared;
+    try {
+      // Resolve both code and authoritative rows before committing the route.
+      // Cache catalog rows only; current policy and saved selection always win.
+      const modulePromise = loadDumbModeFeature();
+      modulePromise.catch(() => {});
+      let state = dumbSnapshotRef.current;
+      if (state.revision < 0) state = await getDumbModeState();
+      let inventory = { apps: [] };
+      if (!state.storageUnavailableBlock) {
+        let inventoryReady = false;
+        for (let refresh = 0; refresh < 3; refresh += 1) {
+          // Suggestions depend on the durable seen/selection revision as well
+          // as installed packages. Never reuse a suggestion after it was declined.
+          if (!dumbCatalog.current || dumbCatalog.current.revision !== state.revision || dumbCatalog.current.inventoryRevision !== (state.inventoryRevision || 0)) {
+            const entry = { revision: state.revision, inventoryRevision: state.inventoryRevision || 0, pending: getDumbModeApps() };
+            dumbCatalog.current = entry;
+            entry.pending.catch(() => { if (dumbCatalog.current === entry) dumbCatalog.current = null; });
+          }
+          const entry = dumbCatalog.current;
+          try { inventory = await entry.pending; }
+          catch (failure) { if (!state.active) throw failure; inventoryReady = true; break; }
+          if (!valid()) return;
+          const latestState = dumbSnapshotRef.current;
+          if (olderDumbModeSnapshot(state, latestState)) {
+            state = latestState;
+            if (state.storageUnavailableBlock) { inventory = { apps: [] }; inventoryReady = true; break; }
+            continue;
+          }
+          if (dumbCatalog.current !== entry) continue;
+          inventoryReady = true;
+          break;
+        }
+        if (!inventoryReady) throw new Error('dumb_mode_inventory_changed');
+      }
+      if (!valid()) return;
+      state = !olderDumbModeSnapshot(dumbSnapshotRef.current, state) ? dumbSnapshotRef.current : state;
+      if (inventory.snapshot && olderDumbModeSnapshot(state, inventory.snapshot)) { state = inventory.snapshot; acceptDumbMode(state); }
+      if (options.confirmSaved && !state.active && !state.storageUnavailableBlock) {
+        const selectedIds = (inventory.apps || []).filter(app => app.id !== 'snake' &&
+          (app.mandatory || (state.hasSavedSelection ? (state.savedIds?.includes(app.id) || app.newlySuggested === true) : app.selected))).map(app => app.id);
+        prepared = await prepareDumbMode({ selectedIds, expectedRevision: state.revision });
+        state = prepared.snapshot;
+      }
+      const { default: Component } = await modulePromise;
+      if (!valid()) { if (prepared) cancelDumbModeSetup({setupId:prepared.setupId}).catch(()=>{}); return; }
+      acceptDumbMode(state);
       setDumbModeComponent(() => Component);
+      setDumbModeEntry({inventory:{apps:inventory.apps || []}, setup:prepared});
       setCurrentView("dumb-mode");
-    }).catch((error) => console.error("Unable to open Dumb Mode:", error));
-  }, []);
+    } catch (error) {
+      if (prepared) cancelDumbModeSetup({setupId:prepared.setupId}).catch(()=>{});
+      if (valid()) setQuickDumbError('Could not open Dumb Mode. Try again.');
+      console.error("Unable to open Dumb Mode:", error);
+    }
+  }, [acceptDumbMode]);
   const [selectedIndex, setSelectedIndex] = useState(
     HOME_FOCUS_TARGETS.indexOf("phone")
   );
@@ -206,7 +286,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     const refreshContacts = () => getDeviceContacts(true).then((loaded) => {
       if (!active) return;
       if (Array.isArray(loaded)) {
-        setDeviceContacts(loaded);
+        setDeviceContacts(sortAlphabetically(loaded, contact => contact.name));
       }
     }).catch((err) => console.warn("Failed to load device contacts:", err));
     refreshContacts();
@@ -667,6 +747,23 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     return () => window.removeEventListener("nokia-home-request", restoreHome);
   }, [restoreHome]);
 
+  useEffect(() => {
+    const unsubscribe = subscribeToDumbModeBlocked(() => {
+      restoreHome();
+      setQuickDumbError('Blocked');
+      clearTimeout(blockedNoticeTimer.current);
+      blockedNoticeTimer.current = setTimeout(() => {
+        blockedNoticeTimer.current = null;
+        setQuickDumbError(value => value === 'Blocked' ? '' : value);
+      }, 1800);
+    });
+    return () => {
+      unsubscribe?.();
+      clearTimeout(blockedNoticeTimer.current);
+      blockedNoticeTimer.current = null;
+    };
+  }, [restoreHome]);
+
   useEffect(() => subscribeToAccessibilityDisclosureRequests(() => {
     dismissWeekCheckIn();
     restoreHome();
@@ -992,7 +1089,9 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     if (currentView === "home") {
       const target = HOME_FOCUS_TARGETS[selectedIndex];
       if (HOME_APP_TARGETS.includes(target) && !homeShortcuts.some((item) => item.id === target)) return;
-      if (target === "clock") {
+      if (target === "dumb-mode") {
+        openDumbMode();
+      } else if (target === "clock") {
         setCurrentView("clock");
       } else if (target === "search") {
         openBuiltInBrowser();
@@ -1043,7 +1142,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
         handleMakeCall(contact.number);
       }
     }
-  }, [currentView, selectedIndex, visibleMenuItems, handleOpenApp, homeShortcuts, openBuiltInBrowser, activateSetting, apps, clearPending, handleMakeCall, openPreferredPhone]);
+  }, [currentView, selectedIndex, visibleMenuItems, handleOpenApp, homeShortcuts, openBuiltInBrowser, activateSetting, apps, clearPending, handleMakeCall, openPreferredPhone, openDumbMode]);
 
   const handleBack = useCallback(() => {
 
@@ -1294,6 +1393,22 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   }, [searchActive, clearPending]);
 
   // ── Main keypad dispatcher ─────────────────────────────────────────────────
+  const dumbShortcutEnabled = currentView === 'home' && !dialActive && !dialNumber && !searchActive && !onboardingActive && !toneSetupVisible && !weekCheckInVisible;
+  const quickDumbMode = useCallback(async () => {
+    if (!dumbShortcutEnabled || quickDumbWorking.current || dumbMode.state === 'LOADING') return;
+    if (dumbMode.active || dumbMode.storageUnavailableBlock) { openDumbMode(); return; }
+    if (!dumbMode.hasSavedSelection || !dumbMode.enforcementAvailable) { openDumbMode({ confirmSaved: Boolean(dumbMode.hasSavedSelection) }); return; }
+    quickDumbWorking.current = true; setQuickDumbBusy(true); setQuickDumbError('');
+    try {
+      const next = await activateDumbMode({ reuseSaved: true, expectedRevision: dumbMode.revision });
+      if (launcherAlive.current) acceptDumbMode(next);
+    } catch (_) {
+      if (launcherAlive.current) setQuickDumbError('Could not turn on. Tap the lock to check settings.');
+    } finally {
+      quickDumbWorking.current = false; if (launcherAlive.current) setQuickDumbBusy(false);
+    }
+  }, [dumbShortcutEnabled, dumbMode, openDumbMode, acceptDumbMode]);
+
   const handleKeypadPress = useCallback(
     (key) => {
       // Tour practice keys use the same sound and haptic path as normal typing.
@@ -1336,6 +1451,14 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       }
       if (onboardingActive && onboardingChoosing && ![KEY_INTENTS.UP, KEY_INTENTS.DOWN, KEY_INTENTS.LEFT, KEY_INTENTS.RIGHT, KEY_INTENTS.SELECT].includes(key)) return;
 
+      const alphabetSlider = document.activeElement?.closest?.('[data-alphabet-rail]')?.querySelector('[role="slider"]');
+      const railKeys = { UP: 'ArrowUp', DOWN: 'ArrowDown', SELECT: 'Enter', LEFT: 'ArrowLeft', BACK: 'Escape', SOFT_RIGHT: 'Escape' };
+      if (alphabetSlider && railKeys[key]) {
+        alphabetSlider.dispatchEvent(new KeyboardEvent('keydown', { key: railKeys[key], bubbles: true, cancelable: true })); return;
+      }
+      if (key === KEY_INTENTS.RIGHT && ['menu','settings','contacts'].includes(currentView) && !searchActiveRef.current) {
+        const rail = document.querySelector('[data-alphabet-rail] [role="slider"]'); if (rail) { rail.focus(); return; }
+      }
       const isDialing = Boolean(dialActive || dialActiveRef.current || dialNumber);
       const keyContext = isDialing
         ? "dial"
@@ -1345,6 +1468,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       const semanticKey = resolveContextualIntent(key, keyContext);
 
       const universalHandlers = {
+        [KEY_INTENTS.DUMB_MODE]: quickDumbMode,
         [KEY_INTENTS.HOME]: returnHome,
         [KEY_INTENTS.END]: returnHome,
         [KEY_INTENTS.BACK]: handleUniversalBack,
@@ -1463,6 +1587,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       currentView,
       dialActive,
       dialNumber,
+      quickDumbMode,
       activateSearch,
       handleMultiTapInput,
       commitPending,
@@ -1496,7 +1621,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <NokiaFrame appearance={appearance} phoneName={phoneName} font={font} keyboardColor={keyboardColor} guideId={onboarding.active ? onboarding.step.id : undefined} onKeypadPress={stableKeypadPress}>
+    <NokiaFrame appearance={appearance} phoneName={phoneName} font={font} keyboardColor={keyboardColor} guideId={onboarding.active ? onboarding.step.id : undefined} onKeypadPress={stableKeypadPress} dumbModeShortcutEnabled={dumbShortcutEnabled}>
         <div className="h-full w-full min-h-0" inert={(onboarding.active && !onboarding.choosing) || weekCheckInVisible ? true : undefined}>
         {toneSetupVisible ? (
           <ToneSetupPrompt
@@ -1534,8 +1659,8 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
             onExit={closeBuiltInBrowser}
           />
         ) : currentView === "dumb-mode" && DumbModeComponent ? (
-          <DumbModeComponent ref={dumbModeFeatureRef} dumbModeSnapshot={dumbMode} onStateChange={acceptDumbMode}
-            onExit={() => setCurrentView("settings")} />
+          <DumbModeComponent ref={dumbModeFeatureRef} dumbModeSnapshot={dumbMode} onStateChange={acceptDumbMode} initialInventory={dumbModeEntry?.inventory} initialSetup={dumbModeEntry?.setup}
+            onExit={() => setCurrentView("home")} />
         ) : currentView === "clock" ? (
           <ClockFeature
             ref={clockFeatureRef}
@@ -1556,15 +1681,13 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
           />
         ) : <Screen
           currentView={currentView}
+          homeDumbLock={<HomeDumbModeLock snapshot={dumbMode} onOpen={openDumbMode} selected={HOME_FOCUS_TARGETS[selectedIndex] === 'dumb-mode'} transition={lockTransition} onTransitionDone={finishLockTransition} busy={quickDumbBusy} error={quickDumbError} />}
+          onListJump={setSelectedIndex}
           homeNotice={accessibilityNotice ?
             <AccessibilityHomeNotice onDismiss={() => setAccessibilityNotice(false)} /> : defaultLauncherNoticeVisible ?
             <DefaultLauncherNotice onDismiss={() => setHomeNoticeDismissed(true)} onSetup={() => setHomeSetupAttempted(true)} /> :
             onboarding.finishedThisSession && !handoffDismissed && !dumbMode.active && dumbMode.state !== "LOADING" && dumbMode.state !== "ERROR" && !searchActive && !dialActive && !dialNumber ?
-            <section className="onboarding-handoff" data-home-notice aria-label="Set up Dumb Mode" data-testid="onboarding-handoff">
-              <strong>Ready for fewer distractions?</strong>
-              <div><button autoFocus onClick={() => { setHandoffDismissed(true); openDumbMode(); }}>Set up Dumb Mode</button>
-                <button data-notice-dismiss onClick={() => setHandoffDismissed(true)}>Later</button></div>
-            </section> : null}
+            <DumbModeHandoffNotice onStart={() => { onboarding.acknowledgeHandoff(); setHandoffDismissed(true); openDumbMode(); }} onDismiss={() => { onboarding.acknowledgeHandoff(); setHandoffDismissed(true); }} /> : null}
           menuItems={visibleMenuItems}
           selectedIndex={selectedIndex}
           selectedHomeTarget={currentView === "home" ? HOME_FOCUS_TARGETS[selectedIndex] : null}

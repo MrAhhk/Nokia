@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import useStartupSnapshot, { resetStartupSnapshotSession, SNAPSHOT_SETTLE_MS, SNAPSHOT_SKIN_KEY } from './useStartupSnapshot';
+import useStartupSnapshot, { currentSkin, resetStartupSnapshotSession, SNAPSHOT_SETTLE_MS, SNAPSHOT_SKIN_KEY } from './useStartupSnapshot';
 import { buildCapturePayload } from './snapshotPayload';
 import { updateStartupSnapshot } from '@/lib/launcherApps';
 
@@ -96,4 +96,42 @@ test('a skin change clears the stored picture at once, then recaptures on Home',
   expect(localStorage.getItem(SNAPSHOT_SKIN_KEY)).toBeNull();
   await render(true, 'b'); await settle();
   expect(updateStartupSnapshot.mock.calls.at(-1)[0].mode).toBe('capture');
+});
+
+describe('currentSkin on a real Home fixture', () => {
+  const el = (tag, className, text) => { const n = document.createElement(tag); if (className) n.className = className; if (text !== undefined) n.textContent = text; return n; };
+  let fx;
+  const build = () => {
+    fx?.remove();
+    fx = el('div', 'nokia-launcher');
+    const lcd = el('div', 'lcd-screen lcd-home');
+    const time = el('button', 'lcd-time'); time.append(el('span', '', '16:06'));
+    const notifications = el('div', 'lcd-notifications'); notifications.append(el('b', '', '3'));
+    const shortcuts = el('div', 'lcd-shortcuts'); shortcuts.append(el('span', 'shortcut', 'Messages'), el('span', 'shortcut', 'Phone'));
+    lcd.append(time, el('div', 'lcd-date', 'Mon 9 Nov'), el('div', 'lcd-battery', '80%'), notifications, el('div', 'lcd-carrier', 'Carrier'), shortcuts);
+    fx.append(lcd); document.body.append(fx);
+    return lcd;
+  };
+  afterEach(() => { fx?.remove(); fx = null; });
+
+  test('live values never change the skin', () => {
+    const lcd = build(); const before = currentSkin(fx);
+    lcd.querySelector('.lcd-time span').textContent = '16:07';
+    lcd.querySelector('.lcd-date').textContent = 'Tue 10 Nov';
+    const battery = lcd.querySelector('.lcd-battery'); battery.textContent = ''; battery.append(el('i', 'level', '55%'));
+    lcd.querySelector('.lcd-notifications b').textContent = '12';
+    expect(currentSkin(fx)).toBe(before);
+  });
+
+  test('a shortcut label, the carrier or a notice changes the skin', () => {
+    const lcd = build(); const before = currentSkin(fx);
+    lcd.querySelector('.shortcut').textContent = 'Camera';
+    const afterShortcut = currentSkin(fx);
+    expect(afterShortcut).not.toBe(before);
+    lcd.querySelector('.lcd-carrier').textContent = 'Other carrier';
+    const afterCarrier = currentSkin(fx);
+    expect(afterCarrier).not.toBe(afterShortcut);
+    lcd.append(el('div', 'home-notice', 'Set up Home'));
+    expect(currentSkin(fx)).not.toBe(afterCarrier);
+  });
 });

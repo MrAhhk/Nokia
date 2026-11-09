@@ -343,7 +343,6 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   const [toneSetupBusy, setToneSetupBusy] = useState(false);
   const [toneSetupMessage, setToneSetupMessage] = useState("");
 
-  useStartupSnapshot(currentView === "home" && !onboarding.active, [appearance, phoneName, font, keyboardColor].join("|"));
   const defaultLauncherNoticeVisible = currentView === "home" && !onboarding.active && !homeNoticeDismissed
     && dumbMode.defaultLauncherAvailable === false && dumbMode.state !== "LOADING" && dumbMode.state !== "ERROR"
     && !searchActive && !dialActive && !dialNumber;
@@ -583,6 +582,14 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     },
     [apps, installedApps, dumbMode, defaultAppsVersion, deviceStatus?.packageNotificationCounts]
   );
+
+  // The cold-start picture is refreshed when anything that decides the resting Home LCD changes: skin, which Home notice shows
+  // (same conditions as the homeNotice prop), the carrier name and the shortcut ids. Never the clock, battery or focus.
+  const startupHomeNotice = accessibilityNotice ? "accessibility" : defaultLauncherNoticeVisible ? "default-launcher"
+    : onboarding.finishedThisSession && !handoffDismissed && !dumbMode.active && dumbMode.state !== "LOADING" && dumbMode.state !== "ERROR" && !searchActive && !dialActive && !dialNumber ? "dumb-handoff" : "";
+  useStartupSnapshot(currentView === "home" && !onboarding.active, [
+    appearance, phoneName, font, keyboardColor, startupHomeNotice, deviceStatus?.carrierName || "", homeShortcuts.map((item) => item.id).join(","),
+  ].join("|"));
 
   const drawerApps = useMemo(() => orderDrawerApps(apps), [apps]);
 

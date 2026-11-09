@@ -50,7 +50,7 @@ test('the request carries the time, date and battery track; anything unreproduci
   expect(buildCapturePayload({ skin: 'nokia.black|abc', texts: [time], battery: null, dpr: 3 }).battery).toBeNull();
 });
 
-test('the LCD content key ignores live values but changes with shortcuts, carrier, softkeys or a notice', () => {
+test('the LCD content key is stable and changes with any content change', () => {
   const a = lcdContentKey('T-Mobile|Go to|Menu|Settings|Phone,Messages,Maps');
   expect(a).toBe(lcdContentKey('T-Mobile|Go to|Menu|Settings|Phone,Messages,Maps'));
   expect(lcdContentKey('Viettel|Go to|Menu|Settings|Phone,Messages,Maps')).not.toBe(a);

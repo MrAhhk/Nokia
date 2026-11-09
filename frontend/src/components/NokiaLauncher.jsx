@@ -589,7 +589,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     : onboarding.finishedThisSession && !handoffDismissed && !dumbMode.active && dumbMode.state !== "LOADING" && dumbMode.state !== "ERROR" && !searchActive && !dialActive && !dialNumber ? "dumb-handoff" : "";
   useStartupSnapshot(currentView === "home" && !onboarding.active, [
     appearance, phoneName, font, keyboardColor, startupHomeNotice, deviceStatus?.carrierName || "", homeShortcuts.map((item) => item.id).join(","),
-  ].join("|"));
+  ].join("|"), deviceStatus !== null && dumbMode.state !== "LOADING" && dumbMode.state !== "ERROR");
 
   const drawerApps = useMemo(() => orderDrawerApps(apps), [apps]);
 

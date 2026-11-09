@@ -9,8 +9,8 @@ jest.mock('./snapshotPayload', () => ({ ...jest.requireActual('./snapshotPayload
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
 let root, container, frame, plateSeenDuringCall;
-function Probe({ onHome, skinKey }) { useStartupSnapshot(onHome, skinKey); return null; }
-const render = async (onHome, skinKey = 'a') => act(async () => root.render(<Probe onHome={onHome} skinKey={skinKey} />));
+function Probe({ onHome, skinKey, settled }) { useStartupSnapshot(onHome, skinKey, settled); return null; }
+const render = async (onHome, skinKey = 'a', settled = true) => act(async () => root.render(<Probe onHome={onHome} skinKey={skinKey} settled={settled} />));
 const makeFrame = (keyboardColor = 'black') => {
   frame?.remove();
   frame = document.createElement('div');
@@ -98,6 +98,44 @@ test('a skin change clears the stored picture at once, then recaptures on Home',
   expect(updateStartupSnapshot.mock.calls.at(-1)[0].mode).toBe('capture');
 });
 
+describe('settled Home content', () => {
+  test('while Home is not settled nothing clears or captures, even when the stored skin differs', async () => {
+    localStorage.setItem(SNAPSHOT_SKIN_KEY, 'other|skin');
+    await render(true, 'a', false); await settle();
+    await render(true, 'b', false); await settle();
+    expect(updateStartupSnapshot).not.toHaveBeenCalled();
+    expect(localStorage.getItem(SNAPSHOT_SKIN_KEY)).toBe('other|skin');
+  });
+
+  test('once Home settles the normal flow runs: stale picture cleared, then captured when idle', async () => {
+    localStorage.setItem(SNAPSHOT_SKIN_KEY, 'other|skin');
+    await render(true, 'a', false); await settle();
+    expect(updateStartupSnapshot).not.toHaveBeenCalled();
+    await render(true, 'a', true);
+    expect(updateStartupSnapshot).toHaveBeenCalledWith({ mode: 'clear' });
+    await settle();
+    expect(updateStartupSnapshot.mock.calls.at(-1)[0].mode).toBe('capture');
+  });
+
+  test('a cold start whose stored skin equals the settled skin captures nothing', async () => {
+    await render(true, 'a', false);
+    localStorage.setItem(SNAPSHOT_SKIN_KEY, currentSkin(frame));
+    await render(true, 'a', true);
+    updateStartupSnapshot.mockImplementation(async request => (request.mode === 'status' ? 'covered-current' : 'cleared'));
+    await act(async () => { captureCovered(); });
+    await settle();
+    expect(updateStartupSnapshot.mock.calls.map(call => call[0].mode)).toEqual(['status']);
+  });
+
+  test('the device corner radii are part of the skin', () => {
+    const before = currentSkin(frame);
+    window.__nokiaDisplayCorners = { radiiPx: [40, 40, 40, 40] };
+    const after = currentSkin(frame);
+    delete window.__nokiaDisplayCorners;
+    expect(after).not.toBe(before);
+  });
+});
+
 describe('currentSkin on a real Home fixture', () => {
   const el = (tag, className, text) => { const n = document.createElement(tag); if (className) n.className = className; if (text !== undefined) n.textContent = text; return n; };
   let fx;
@@ -137,7 +175,7 @@ describe('currentSkin on a real Home fixture', () => {
 });
 
 describe('captureCovered', () => {
-  beforeEach(() => { frame.querySelector('.lcd-screen').classList.add('lcd-home'); });
+  beforeEach(async () => { frame.querySelector('.lcd-screen').classList.add('lcd-home'); await render(false, 'a', true); });
   const answer = status => updateStartupSnapshot.mockImplementation(async request => {
     if (request.mode === 'status') return status;
     if (request.mode === 'capture') { plateSeenDuringCall = frame.hasAttribute('data-startup-plate'); return 'copied'; }
@@ -159,5 +197,27 @@ describe('captureCovered', () => {
     answer(status);
     expect(await run()).toBe(false);
     expect(updateStartupSnapshot).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('captureCovered before Home settles', () => {
+  test('returns false without asking native when Home is not settled within 800 ms, and proceeds once settled', async () => {
+    await render(false, 'a', false);
+    updateStartupSnapshot.mockImplementation(async request => (request.mode === 'status' ? 'covered-stale' : 'copied'));
+    let result; let done = false;
+    await act(async () => { captureCovered().then(value => { result = value; done = true; }); });
+    await act(async () => { jest.advanceTimersByTime(799); });
+    expect(done).toBe(false);
+    await act(async () => { jest.advanceTimersByTime(2); });
+    expect(done).toBe(true);
+    expect(result).toBe(false);
+    expect(updateStartupSnapshot).not.toHaveBeenCalled();
+
+    let pending;
+    await act(async () => { pending = captureCovered(); });
+    await render(false, 'a', true);
+    for (let i = 0; i < 6; i += 1) await act(async () => { jest.advanceTimersByTime(20); });
+    expect(await pending).toBe(true);
+    expect(updateStartupSnapshot.mock.calls[0][0].mode).toBe('status');
   });
 });

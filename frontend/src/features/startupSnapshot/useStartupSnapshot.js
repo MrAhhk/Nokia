@@ -21,6 +21,14 @@ const writeStored = value => {
 let inFlight = false;
 let sessionSkin = null;
 
+// The stored picture is only compared, cleared or captured against SETTLED Home content (device status and Home notice loaded).
+export const SETTLE_WAIT_MS = 800;
+let homeSettledNow = false;
+let resolveSettled = () => {};
+let settledPromise = null;
+const resetSettled = () => { homeSettledNow = false; settledPromise = new Promise(resolve => { resolveSettled = resolve; }); };
+resetSettled();
+
 const LIVE_SELECTOR = '.lcd-time, .lcd-date, .lcd-battery, .lcd-notifications b';
 function restingLcdText(root) {
   const lcd = root.querySelector('.lcd-screen.lcd-home');
@@ -29,6 +37,11 @@ function restingLcdText(root) {
   clone.querySelectorAll(LIVE_SELECTOR).forEach(node => node.remove());
   return clone.textContent.replace(/\s+/g, ' ').trim();
 }
+
+const cornerRadii = () => {
+  const radii = window.__nokiaDisplayCorners?.radiiPx;
+  return Array.isArray(radii) ? radii.join(',') : '';
+};
 
 export function currentSkin(root) {
   if (!root) return null;
@@ -39,6 +52,7 @@ export function currentSkin(root) {
     wordmark: root.querySelector('.nokia-wordmark')?.getAttribute('aria-label') || '',
     lcdContent: lcdContentKey(restingLcdText(root)),
     width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio,
+    corners: cornerRadii(),
   });
 }
 
@@ -130,10 +144,17 @@ export async function captureCovered() {
   const root = document.querySelector('.nokia-launcher');
   const lcd = root?.querySelector('.lcd-screen.lcd-home');
   if (!root || !lcd || root.dataset.guide) return false;
+  if (!homeSettledNow) {
+    let timer;
+    await Promise.race([settledPromise, new Promise(resolve => { timer = setTimeout(resolve, SETTLE_WAIT_MS); })]);
+    clearTimeout(timer);
+    if (!homeSettledNow || inFlight) return false;
+  }
   const skin = currentSkin(root);
   inFlight = true;
   try {
     const status = await updateStartupSnapshot({ mode: 'status', skin });
+    if (status === 'covered-current') { sessionSkin = skin; writeStored(skin); return false; }
     if (status !== 'covered-stale') return false;
     const { texts, battery } = measure(lcd);
     const payload = buildCapturePayload({ skin, texts, battery, dpr: window.devicePixelRatio });
@@ -148,14 +169,18 @@ export async function captureCovered() {
   } finally { inFlight = false; }
 }
 
-export default function useStartupSnapshot(onHome, skinKey) {
+export default function useStartupSnapshot(onHome, skinKey, homeSettled) {
   useEffect(() => {
-    if (!isNativeLauncher()) return;
-    clearIfStale(currentSkin(document.querySelector('.nokia-launcher')));
-  }, [skinKey]);
+    if (homeSettled === true && !homeSettledNow) { homeSettledNow = true; resolveSettled(); }
+  }, [homeSettled]);
 
   useEffect(() => {
-    if (!onHome || !isNativeLauncher()) return undefined;
+    if (!isNativeLauncher() || homeSettled !== true) return;
+    clearIfStale(currentSkin(document.querySelector('.nokia-launcher')));
+  }, [skinKey, homeSettled]);
+
+  useEffect(() => {
+    if (!onHome || !isNativeLauncher() || homeSettled !== true) return undefined;
     clearIfStale(currentSkin(document.querySelector('.nokia-launcher')));
     const timer = setTimeout(() => {
       if (inFlight || document.visibilityState !== 'visible') return;
@@ -167,8 +192,8 @@ export default function useStartupSnapshot(onHome, skinKey) {
       capture(root, lcd, skin).catch(() => {});
     }, SNAPSHOT_SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [onHome, skinKey]);
+  }, [onHome, skinKey, homeSettled]);
 }
 
 /** Test-only reset of the per-session memo. */
-export function resetStartupSnapshotSession() { inFlight = false; sessionSkin = null; }
+export function resetStartupSnapshotSession() { inFlight = false; sessionSkin = null; resetSettled(); }

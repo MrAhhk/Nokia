@@ -62,3 +62,9 @@ test('the signature includes the LCD content', () => {
   const sig = skinSignature({ ...base, lcdContent: 'k1' });
   expect(skinSignature({ ...base, lcdContent: 'k2' })).not.toBe(sig);
 });
+
+test('the signature includes the device corner radii', () => {
+  const sig = skinSignature({ ...base, corners: '40,40,40,40' });
+  expect(skinSignature({ ...base, corners: '40,40,40,20' })).not.toBe(sig);
+  expect(skinSignature({ ...base, corners: '' })).not.toBe(sig);
+});

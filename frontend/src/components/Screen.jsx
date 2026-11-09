@@ -1,5 +1,7 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import MiniscreenClock from './MiniscreenClock';
+import AlphabetRail, { consumeAlphabetJump } from './AlphabetRail';
+import { getAlphabetSection } from '../domain/alphabetIndex';
 import {
   BatteryCharging,
   Bell,
@@ -90,6 +92,7 @@ const Screen = ({
   selectedIndex,
   selectedHomeTarget,
   homeNotice,
+  homeDumbLock,
   currentTime,
   searchActive,
   searchQuery,
@@ -103,6 +106,7 @@ const Screen = ({
   onSettingClick,
   onContactClick,
   onListSearchFocus,
+  onListJump,
   onBack,
   dialActive,
   dialNumber,
@@ -119,50 +123,27 @@ const Screen = ({
   const [drawerApp, setDrawerApp] = useState(null);
   useLayoutEffect(() => { setDrawerApp(null); }, [currentView]);
 
-  // List scroll for other views
-  useEffect(() => {
-    if (
-      currentView !== "menu" &&
-      currentView !== "settings" &&
-      currentView !== "contacts" &&
-      currentView !== "ai" &&
-      currentView !== "maps" &&
-      currentView !== "phone" &&
-      currentView !== "cameras" &&
-      currentView !== "messages-picker"
-    ) {
-      return;
-    }
-
+  // Keep selection visible before paint. A rail jump owns its own alignment/glide.
+  useLayoutEffect(() => {
+    if (!['menu','settings','contacts','ai','maps','phone','cameras','messages-picker'].includes(currentView)) return;
     const container = menuScrollRef.current;
-    if (!container) return;
-
-    const selectedRow = container.querySelector('[data-selected-app-row="true"]');
-    if (!selectedRow) {
-      return;
-    }
-
-    const frame = requestAnimationFrame(() => {
-      const rowTop = selectedRow.offsetTop - container.offsetTop;
-      const targetTop =
-        rowTop -
-        container.clientHeight / 2 +
-        selectedRow.clientHeight / 2;
-      const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
-      const nextScrollTop = Math.min(Math.max(0, targetTop), maxScrollTop);
-
-      if (typeof container.scrollTo === "function") {
-        container.scrollTo({
-          top: nextScrollTop,
-          behavior: "auto",
-        });
-      } else {
-        container.scrollTop = nextScrollTop;
-      }
-    });
-
-    return () => cancelAnimationFrame(frame);
-  }, [currentView, selectedIndex, menuItems?.length]);
+    if (!container || consumeAlphabetJump(container, menuItems, selectedIndex)) return;
+    const row = container.querySelector('[data-selected-app-row="true"]');
+    if (!row) return;
+    const bounds = container.getBoundingClientRect();
+    const selected = row.getBoundingClientRect();
+    const top = bounds.top + container.clientTop;
+    const bottom = top + container.clientHeight;
+    let target = container.scrollTop;
+    if (selected.top < top) target += selected.top - top;
+    else if (selected.bottom > bottom) target += selected.bottom - bottom;
+    else return;
+    const max = Math.max(0, container.scrollHeight - container.clientHeight);
+    target = Math.min(Math.max(0, target), max);
+    if (Math.abs(target - container.scrollTop) < 1) return;
+    if (typeof container.scrollTo === 'function') container.scrollTo({ top: target, behavior: 'auto' });
+    else container.scrollTop = target;
+  }, [currentView, selectedIndex, menuItems]);
 
   const formattedTime = useMemo(() => {
     return currentTime.toLocaleTimeString("en-US", {
@@ -214,13 +195,14 @@ const Screen = ({
         <LcdStatus status={deviceStatus} onNotificationsClick={onNotificationModeCycle} onNotificationsLongPress={onNotificationStatusClick} onSirenToggle={onSirenToggle} onStatusClick={onStatusIconClick} />
 
         {homeNotice || <div className="lcd-identity">
-          <div className="lcd-carrier" aria-label={deviceStatus?.carrierName || "MobiFone"}>
-            {deviceStatus?.carrierName || "MobiFone"}
+          <div className="lcd-carrier">
+            {deviceStatus?.carrierName}
           </div>
           <div className="lcd-date" aria-label={formattedDate}>
             {formattedDate}
           </div>
         </div>}
+        {!homeNotice && homeDumbLock}
 
         <button
           type="button"
@@ -291,6 +273,7 @@ const Screen = ({
           </button>
         </div>
 
+        <div className="alphabet-list-region">
         <div
           ref={menuScrollRef}
           className={`lcd-list ${isContacts ? "lcd-list--contacts" : ""}`}
@@ -312,6 +295,7 @@ const Screen = ({
                   key={item.id || `${item.name}-${item.number}-${index}`}
                   className={`lcd-contact-row ${isSelected ? "is-selected" : ""}`}
                   data-selected-app-row={isSelected ? "true" : undefined}
+                  data-alphabet-row
                   role="button"
                   tabIndex={0}
                   onClick={() => onContactClick ? onContactClick(item) : onAppClick(item)}
@@ -322,17 +306,26 @@ const Screen = ({
               );
             }
 
+            const section = item.alphabetSection === 'top' ? 'Top' : getAlphabetSection(getAppDisplayName(item));
+            const previous = menuItems[index - 1];
+            const previousSection = previous?.alphabetSection === 'top' ? 'Top' : getAlphabetSection(getAppDisplayName(previous));
             return (
+              <Fragment key={item.id}>
+              {currentView === 'menu' && (index === 0 || section !== previousSection) &&
+                <div className="alphabet-section-heading" aria-hidden="true">{section}</div>}
               <ListRow
-                key={item.id}
                 item={item}
                 isSelected={isSelected}
                 testId={isSettings ? `settings-item-${item.id}` : `app-list-item-${item.id}`}
                 onClick={() => isSettings ? onSettingClick(item) : onAppClick(item)}
                 onLongPress={currentView === "menu" && item.packageName ? () => setDrawerApp(item) : undefined}
               />
+              </Fragment>
             );
           })}
+        </div>
+        {(currentView === 'menu' || isSettings || isContacts) &&
+          <AlphabetRail items={menuItems} getLabel={getAppDisplayName} scrollRef={menuScrollRef} onJump={onListJump} />}
         </div>
 
         {isContacts ? (
@@ -495,6 +488,7 @@ const ListRow = memo(({ item, isSelected, onClick, onLongPress, testId }) => {
     <button
       type="button"
       data-selected-app-row={isSelected ? "true" : undefined}
+      data-alphabet-row
       data-testid={testId}
       onClick={event => { if (held.current) { held.current = false; event.preventDefault(); } else onClick?.(); }}
       onPointerDown={event => {
@@ -518,6 +512,7 @@ const ListRow = memo(({ item, isSelected, onClick, onLongPress, testId }) => {
 ListRow.displayName = "ListRow";
 
 const areScreenPropsEqual = (previous, next) => {
+  if (previous.homeDumbLock !== next.homeDumbLock || previous.homeNotice !== next.homeNotice) return false;
   // Every LCD now exposes the current clock. Stable rows/callbacks must not
   // freeze it; seconds within the same displayed minute need no repaint.
   if (Math.floor(previous.currentTime?.getTime() / 60000) !== Math.floor(next.currentTime?.getTime() / 60000)) return false;

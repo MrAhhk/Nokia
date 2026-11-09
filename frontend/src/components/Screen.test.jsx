@@ -39,9 +39,9 @@ describe("home status icons", () => {
     expect(renderHome({})).not.toContain('class="lcd-search');
   });
 
-  test("renders the live carrier and date, with a fallback when no network is available", () => {
-    expect(renderHome({ carrierName: "MobiFone" })).toContain('aria-label="MobiFone"');
-    expect(renderHome({})).toContain('aria-label="MobiFone"');
+  test("renders the live carrier and leaves its space empty without carrier data", () => {
+    expect(renderHome({ carrierName: "MobiFone" })).toContain('class="lcd-carrier">MobiFone</div>');
+    expect(renderHome({})).toContain('class="lcd-carrier"></div>');
     expect(renderHome({})).toContain('aria-label="Fri, 21 Aug"');
   });
 });

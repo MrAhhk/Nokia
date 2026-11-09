@@ -5,8 +5,11 @@ import { playKeypadTone } from '@/features/sound/nokiaAudioEngine';
 import { loadSoundSettings } from '@/features/sound/soundStorage';
 import { validateBillingView } from './billingContract';
 import './billing.css';
+import { ArrowUpRight, Check, ShieldCheck, CircleHelp, KeyRound, Phone, Settings, Home, Keyboard, RotateCcw } from 'lucide-react';
+import { billingOffer, DUMBPHONE_COMPARISON } from './billingOffer';
+import { startTrial } from './trialFlow';
 
-const PLANS = ['monthly', 'yearly', 'lifetime'];
+const PLANS = ['lifetime', 'monthly', 'yearly'];
 const LABELS = { monthly: 'Monthly', yearly: 'Yearly', lifetime: 'Lifetime' };
 const ACTIVE = ['checking', 'checkout', 'restoring'];
 const SUPPORT_EMAIL = 'mr.ahhk142857@gmail.com';
@@ -18,11 +21,13 @@ const date = ms => ms === null ? null : new Date(ms).toLocaleDateString();
 
 // LCD-only feature. The outer native bootstrap owns ordered snapshots and the
 // launcher mount gate; acknowledgements here never become access decisions.
-const BillingPaywall = forwardRef(function BillingPaywall({ billingView, onBillingView, onRetryInitialization, onExistingFriendRecovery, onExit, initialPage, keypadFeedback = true }, ref) {
+const BillingPaywall = forwardRef(function BillingPaywall({ billingView, onBillingView, onRetryInitialization, onDumbModeRecovery, onExit, initialPage, keypadFeedback = true }, ref) {
   const checked = validateBillingView(billingView);
   const view = checked.ok ? checked.value : null;
   const gift = view?.access.sources.includes('legacyDevice');
   const lifetime = view?.access.sources.includes('storeLifetime');
+  const trialPhase = view?.trial?.phase;
+  const trialSource = Boolean(view?.access.sources.includes('trial'));
   const [page, setPage] = useState(() => initialPage === 'management' || gift || lifetime ? 'management' : 'plans');
   const [selection, setSelection] = useState(null);
   const [accepted, setAccepted] = useState(false);
@@ -152,6 +157,12 @@ const BillingPaywall = forwardRef(function BillingPaywall({ billingView, onBilli
     }
   };
   const refreshPrices = () => run(async () => { publish(await refreshBillingCatalog()); }, 'Prices could not be loaded. Check your connection, then retry.');
+  const startFreeTrial = () => run(async () => {
+    const result = await startTrial();
+    if (!alive.current) return;
+    publish(result.view);
+    if (result.outcome !== 'started') setMessage('Free trial is not available on this device. Choose a plan to continue.');
+  }, 'The free trial could not start. Please try again.');
   const choose = plan => {
     const current = latest.current?.catalog.find(item => item.key === plan);
     setSelection({ plan, revision: current?.catalogRevision || null }); setAccepted(false); setMessage(''); go('details');
@@ -239,31 +250,51 @@ const BillingPaywall = forwardRef(function BillingPaywall({ billingView, onBilli
     ? 'Restore finished. This purchase is still unconfirmed. Check purchase or contact Support before paying again.'
     : message.startsWith('Purchase checked')
       ? 'Check finished. This purchase is still unconfirmed. Contact Support before paying again.'
-      : 'The purchase result is not confirmed. Check this purchase or restore previous purchases before paying again.';
-  return <section ref={section} className="lcd-screen billing-lcd" data-page={effectivePage} role="region" aria-label="Launcher payment" aria-busy={busy && ['plans', 'details', 'status'].includes(effectivePage)}
+      : 'The purchase result is not confirmed. Check or restore before paying again.';
+  const offer = billingOffer(entry);
+  const lifetimeOffer = billingOffer(view?.catalog.find(item => item.key === 'lifetime'));
+  return <section ref={section} className="lcd-screen billing-lcd" data-page={effectivePage} data-plan={selection?.plan} role="region" aria-label="Launcher payment" aria-busy={busy && ['plans', 'details', 'status'].includes(effectivePage)}
     onClickCapture={event => { const control = event.target.closest('button, input'); if (control && !control.disabled && !keyActivating.current) playFeedback('SELECT'); }}
     onFocusCapture={event => { if (event.target.matches('button, input')) {
       focusTarget.current?.removeAttribute('data-billing-focused');
       focusTarget.current = event.target;
       event.target.setAttribute('data-billing-focused', 'true');
     } }}>
-    <header className="billing-lcd__header"><span>NOKIA LAUNCHER</span><span>{effectivePage === 'plans' ? 'PLANS' : 'ACCESS'}</span></header>
+    <header className="billing-lcd__header"><span>Nokia Launcher</span><span><ShieldCheck size={13} aria-hidden="true" />Google Play</span></header>
     <div className="billing-lcd__body">
-      <h2 ref={heading} tabIndex={-1}>{effectivePage === 'plans' ? 'Choose your plan.' : effectivePage === 'details' ? `${LABELS[selection?.plan]} plan` : effectivePage === 'status' ? statusTitle : effectivePage === 'support' ? 'Support' : effectivePage === 'recovery' ? 'Android recovery' : 'Your access'}</h2>
+      <h2 ref={heading} tabIndex={-1}>{effectivePage === 'plans' ? 'Keep the calm.' : effectivePage === 'details' ? `${LABELS[selection?.plan]} plan` : effectivePage === 'status' ? statusTitle : effectivePage === 'support' ? 'Support' : effectivePage === 'recovery' ? 'Android recovery' : effectivePage === 'help' ? 'A little help?' : effectivePage === 'gift' ? 'Your tester gift.' : view?.access.full ? 'You’re all set.' : 'Your access'}</h2>
       {view?.issue === 'product_unavailable' && <p role="alert" className="billing-lcd__notice">Google Play could not offer this plan. Check your Play account and availability.</p>}
       {effectivePage === 'plans' && <>
+        {trialPhase === 'eligible' && !view.access.full && <div className="billing-lcd__trial" role="group" aria-label="Free trial offer">
+          <strong>3-day free trial</strong>
+          <span>No card required. No auto-renewal.</span>
+          <button data-primary disabled={busy} onClick={startFreeTrial}>Start free trial</button>
+        </div>}
         <p className="billing-lcd__intro">Every plan includes all features.</p>
         <div className="billing-lcd__plans">{PLANS.map(plan => {
           const row = view?.catalog.find(item => item.key === plan);
-          return <button key={plan} onClick={() => choose(plan)}><strong>{LABELS[plan]}</strong><span>{row?.available && row.priceText ? row.priceText : 'Price unavailable'}</span><small>{plan === 'lifetime' ? 'No renewal' : 'Auto-renewing'}</small><small>{plan === 'lifetime' ? 'Pay once' : plan === 'monthly' ? 'Per month' : 'Per year'}</small></button>;
+          const deal = billingOffer(row);
+          return <button key={plan} data-plan={plan} onClick={() => choose(plan)}>
+            <strong>{plan === 'lifetime' && <KeyRound aria-hidden="true" size={15} />}{LABELS[plan]}</strong>
+            <span className="billing-lcd__amount" data-unavailable={!row?.available}>{price(row)}</span>
+            {deal && <div className="billing-lcd__discount"><del aria-label={`${deal.basis}: ${deal.referenceText}`}>{deal.referenceText}</del><b>{deal.percentText} off</b>{plan === 'yearly' && <em className="billing-lcd__discount-basis">vs 12 × $3.99/mo</em>}</div>}
+            <small>{plan === 'lifetime' ? 'Pay once. Keep every feature.' : plan === 'monthly' ? 'Per month · Auto-renews' : 'Per year · Auto-renews'}</small>{plan === 'yearly' && deal && <small className="billing-lcd__basis">vs 12 × $3.99 Monthly</small>}
+            {plan === 'lifetime' && <span className="billing-lcd__lifetime-cta">{deal ? 'Limited time offer' : 'Choose Lifetime'} <ArrowUpRight aria-hidden="true" size={17} /></span>}
+          </button>;
         })}</div>
+        {lifetimeOffer && <p className="billing-lcd__comparison">{DUMBPHONE_COMPARISON.text}</p>}
         <p className="billing-lcd__small">Subscriptions renew automatically. Cancel in Google Play.</p>
-        <div className="billing-lcd__utilities" aria-label="Purchase help"><button disabled={busy} onClick={refreshPrices}>Retry prices</button>{restoreButton}<button disabled={escapeBusy.includes('manage')} onClick={manage}>Manage subscription</button>{recoveryLinks}</div>
       </>}
+      {effectivePage === 'help' && <><p>Already purchased, changing plans, or need a way back?</p><div className="billing-lcd__status-actions"><button disabled={busy} onClick={refreshPrices}>Retry prices</button>{restoreButton}<button disabled={escapeBusy.includes('manage')} onClick={manage}>Manage subscription</button>{recoveryLinks}<button onClick={() => go('gift')}>Tester gift instructions</button></div></>}
       {effectivePage === 'details' && <>
-        <p className="billing-lcd__price">{price(entry)}</p>
+        <div className="billing-lcd__detail-price">
+          {offer && <div className="billing-lcd__discount"><del aria-label={offer.basis}>{offer.referenceText}</del><b>{offer.percentText} off</b></div>}
+          <p className="billing-lcd__price" data-unavailable={!entry?.available}>{price(entry)}</p>
+          <span>{selection?.plan === 'lifetime' ? 'One payment. Yours for life.' : selection?.plan === 'monthly' ? 'Billed monthly' : 'Billed yearly'}</span>
+          {offer && <small>Save {offer.savingsText}{selection?.plan === 'yearly' ? ' vs 12 × $3.99 Monthly' : ''} · Limited time offer</small>}
+        </div>
         {entry?.available && entry.periodText && <p className="billing-lcd__small billing-lcd__period">{entry.periodText}</p>}
-        <p>Includes all launcher features.</p>
+        <div className="billing-lcd__included"><Check size={14} aria-hidden="true" />Includes all launcher features.</div>
         <p>{selection?.plan === 'lifetime' ? 'Pay once. Lifetime access through the Google Play account used for this purchase.' : 'This subscription automatically renews until you cancel it in Google Play.'}</p>
         {selection?.plan === 'lifetime' && <>
           <p>A Lifetime purchase does not cancel a subscription. Turn off renewal in Google Play, then check after returning before you buy.</p>
@@ -271,37 +302,41 @@ const BillingPaywall = forwardRef(function BillingPaywall({ billingView, onBilli
           <label className="billing-lcd__ack"><input type="checkbox" checked={accepted} onChange={event => setAccepted(event.target.checked)} />I understand I will be charged {price(entry)} immediately for this one-time purchase.</label>
         </>}
         {!purchasable && <p className="billing-lcd__small">Checkout is unavailable until Google Play confirms the current price and purchase eligibility.</p>}
-        <button disabled={busy} onClick={refreshPrices}>Retry prices</button>{restoreButton}{recoveryLinks}
+        <div className="billing-lcd__secondary"><button disabled={busy} onClick={refreshPrices}>Retry prices</button>{restoreButton}{recoveryLinks}</div>
       </>}
       {effectivePage === 'status' && <>
-        <p role="status">{awaiting ? view?.unresolvedPurchase?.stage === 'pending' ? 'Complete any pending payment in Google Play. Wait for confirmation before another purchase.' : view?.unresolvedPurchase && !ACTIVE.includes(view?.operation.state) && !busy ? idleUnconfirmedCopy : 'Checking your purchase with Google Play. Your launcher will open once it is confirmed.' : view?.access.full ? 'Your access is confirmed.' : 'No access confirmed yet. Restore a previous purchase or review plans.'}</p>
+        <div className="billing-lcd__state-icon" aria-hidden="true">{awaiting ? <RotateCcw size={26} strokeWidth={1.5} /> : <ShieldCheck size={26} strokeWidth={1.5} />}</div>
+        <p role="status">{awaiting ? view?.unresolvedPurchase?.stage === 'pending' ? 'Complete any pending payment in Google Play. Wait for confirmation before another purchase.' : view?.unresolvedPurchase && !ACTIVE.includes(view?.operation.state) && !busy ? idleUnconfirmedCopy : 'Checking your purchase with Google Play.' : view?.access.full ? 'Your access is confirmed.' : 'No access confirmed yet. Restore a previous purchase or review plans.'}</p>
         <div className="billing-lcd__status-actions">
           {canReviewPlans && <button data-primary onClick={() => go('plans')}>Review plans</button>}
-          <button data-primary={canReviewPlans ? undefined : true} disabled={busy} onClick={checkPurchase}>Check purchase</button>{restoreButton}<button disabled={escapeBusy.includes('manage')} onClick={manage}>Manage subscription</button>{recoveryLinks}
+          <button data-primary={canReviewPlans ? undefined : true} disabled={busy} onClick={checkPurchase}>Check purchase</button>{restoreButton}
         </div>
+        <div className="billing-lcd__secondary"><button disabled={escapeBusy.includes('manage')} onClick={manage}>Manage subscription</button>{recoveryLinks}</div>
         {(view?.unresolvedPurchase || pending) && <p className="billing-lcd__small">Use the account used to buy: Google Play → Payments &amp; subscriptions → Budget &amp; history. If the result stays unclear, choose Support. Clearing app data can remove a local tester gift.</p>}
       </>}
       {effectivePage === 'management' && <>
+        {view?.access.full && <div className="billing-lcd__access-mark" aria-hidden="true"><Check size={32} strokeWidth={1.5} /></div>}
         {gift && <p>Gift on this device. Clearing app data or changing devices can remove this local gift.</p>}
         {lifetime && <p>Lifetime purchase. Restore with the same Google Play account if you reinstall or change devices.</p>}
+        {trialSource && Number.isFinite(view.trial?.remainingHours) && <p>Free trial: about {view.trial.remainingHours} {view.trial.remainingHours === 1 ? 'hour' : 'hours'} of use left. No card was needed and nothing renews.</p>}
         {view?.store.subscriptionActive && <p>{LABELS[view.store.plan] || 'Subscription'}{view.store.renewState === 'off' && date(view.store.expiresAtMs) ? ` — Use until ${date(view.store.expiresAtMs)}.` : view.store.renewState === 'on' ? ' still renews in Google Play.' : ' — Renewal status is being confirmed.'}</p>}
         {view?.store.subscriptionActive && view.store.renewState === 'on' && date(view.store.expiresAtMs) && <p>Current period ends {date(view.store.expiresAtMs)}. Check Google Play for the next charge.</p>}
         {view?.store.renewState === 'on' && (gift || lifetime) && <p>Lifetime or a local gift does not cancel subscription renewal. Manage it in Google Play.</p>}
         {(view?.store.billingProblem || ['unknown_subscription', 'verification'].includes(view?.issue)) && <p>Payment status needs checking. Check Google Play or contact support before paying again.</p>}
         {!view && <p>Access could not be confirmed. Google Play management and Android recovery remain available.</p>}
-        <button data-primary disabled={escapeBusy.includes('manage')} onClick={manage}>Manage subscription</button><button disabled={busy} onClick={checkManagement}>Check after returning</button>{restoreButton}
+        <div className="billing-lcd__status-actions"><button data-primary disabled={escapeBusy.includes('manage')} onClick={manage}>Manage subscription</button><button disabled={busy} onClick={checkManagement}>Check after returning</button>{restoreButton}</div>
         {!gift && !lifetime && <button onClick={() => go('plans')}>Review plans</button>}
-        <button onClick={() => go('gift')}>Tester gift instructions</button>{recoveryLinks}
+        <div className="billing-lcd__secondary"><button onClick={() => go('gift')}>Tester gift instructions</button>{recoveryLinks}</div>
         <p className="billing-lcd__small">If Google Play cannot open here, use this address on another device with the same Play account:</p>
         <input aria-label="Google Play subscriptions address" readOnly value="https://play.google.com/store/account/subscriptions" onFocus={event => event.target.select()} />
       </>}
-      {effectivePage === 'gift' && <><p>Redeem your private Lifetime gift code in Google Play with the account you want to keep. Then return and choose Restore purchases.</p><p>A local device gift cannot be restored after app data is lost. A redeemed Play Lifetime purchase can be restored.</p>{restoreButton}{recoveryLinks}</>}
-      {effectivePage === 'support' && <><p>Contact {SUPPORT_EMAIL}. Nothing is sent automatically.</p><p>Copy these details into your message. Do not include payment details, friend codes or purchase tokens.</p>{supportText && <pre>{supportText}</pre>}<button disabled={escapeBusy.includes('support')} onClick={support}>Retry support details</button></>}
-      {effectivePage === 'recovery' && <><p>Choose an Android tool or return to payment. These actions remain available while access is being checked.</p>{[['home-settings', 'Choose Home app'], ['system-settings', 'Android settings'], ['dialer', 'Phone'], ['ime-settings', 'Keyboard settings']].map(([action, label]) => <button key={action} disabled={escapeBusy.includes(action)} onClick={() => recover(action)}>{label}</button>)}{onExistingFriendRecovery && <button onClick={onExistingFriendRecovery}>Recover friend codes</button>}{onRetryInitialization && <button disabled={busy} onClick={onRetryInitialization}>Retry access check</button>}<button disabled={escapeBusy.includes('manage')} onClick={manage}>Manage subscription</button>{restoreButton}<button disabled={escapeBusy.includes('support')} onClick={support}>Support</button></>}
+      {effectivePage === 'gift' && <><div className="billing-lcd__state-icon" aria-hidden="true"><KeyRound size={28} strokeWidth={1.5} /></div><p>Redeem your private Lifetime gift code in Google Play with the account you want to keep. Then return and choose Restore purchases.</p><p>A local device gift cannot be restored after app data is lost. A redeemed Play Lifetime purchase can be restored.</p>{restoreButton}<div className="billing-lcd__secondary">{recoveryLinks}</div></>}
+      {effectivePage === 'support' && <><div className="billing-lcd__state-icon" aria-hidden="true"><CircleHelp size={28} strokeWidth={1.5} /></div><p>Contact {SUPPORT_EMAIL}. Nothing is sent automatically.</p><p>Copy these details into your message. Do not include payment details, unlock digits or purchase tokens.</p>{supportText && <pre>{supportText}</pre>}<button disabled={escapeBusy.includes('support')} onClick={support}>Retry support details</button></>}
+      {effectivePage === 'recovery' && <><p>Your phone is still yours. Choose a way back.</p><div className="billing-lcd__recovery-grid">{[['home-settings', 'Choose Home app', Home], ['system-settings', 'Android settings', Settings], ['dialer', 'Phone', Phone], ['ime-settings', 'Keyboard settings', Keyboard]].map(([action, label, Icon]) => <button key={action} disabled={escapeBusy.includes(action)} onClick={() => recover(action)}><Icon size={21} strokeWidth={1.5} aria-hidden="true" />{label}</button>)}</div><div className="billing-lcd__secondary">{onDumbModeRecovery && <button onClick={onDumbModeRecovery}>Turn off Dumb Mode</button>}{onRetryInitialization && <button disabled={busy} onClick={onRetryInitialization}>Retry access check</button>}<button disabled={escapeBusy.includes('manage')} onClick={manage}>Manage subscription</button>{restoreButton}<button disabled={escapeBusy.includes('support')} onClick={support}>Support</button></div></>}
       {message && <p role="status" className="billing-lcd__small">{message}</p>}{error && <p role="alert">{error}</p>}
       {view?.issue === 'offline' && <p role="status">Offline. Restore or price checks need a connection; your plans remain here.</p>}
     </div>
-    <footer className="billing-lcd__footer"><button onClick={back}>Back</button>{effectivePage === 'details' && <button data-primary disabled={!purchasable || (selection?.plan === 'lifetime' && !accepted)} onClick={buy}>Buy {price(entry)}</button>}</footer>
+    <footer className="billing-lcd__footer">{effectivePage === 'plans' ? <div className="billing-lcd__utilities" aria-label="Purchase help">{restoreButton}<button onClick={() => go('help')}><CircleHelp size={15} aria-hidden="true" />Help &amp; options</button></div> : <button onClick={back}>Back</button>}{effectivePage === 'details' && <button data-primary disabled={!purchasable || (selection?.plan === 'lifetime' && !accepted)} onClick={buy}>Buy {price(entry)}</button>}</footer>
   </section>;
 });
 export default BillingPaywall;

@@ -5,12 +5,12 @@ import java.util.function.Supplier;
 /** Audited launcher bridge classification. These exemptions are narrow operations, not
  * a second full-access grant. Billing recovery retains its existing host/input guards.
  * New bridge exports must be classified explicitly; the source coverage test enforces it.
- * Settings/Home/dialer/flashlight remain system escape/utility operations. Friend removal
- * keeps the established controller's active-owner restriction and never unlocks a session.
+ * Settings/Home/dialer/flashlight remain system escape/utility operations.
+ * Native Dumb Mode exit retains its owner/session-bound challenge even after paid access ends.
  */
 public final class BillingCommandPolicy {
     private BillingCommandPolicy() { }
-    public enum Category { BILLING_RECOVERY, EXISTING_FRIEND_OBLIGATION, CLEANUP,
+    public enum Category { BILLING_RECOVERY, DUMB_MODE_RECOVERY, CLEANUP,
         SYSTEM_SAFETY, PREPAYMENT_SETUP, IME_AND_FEEDBACK, PAID_FEATURE, RETIRED }
     public enum Command {
         getBillingBootstrapPolicy(Category.BILLING_RECOVERY),
@@ -23,29 +23,18 @@ public final class BillingCommandPolicy {
         purchaseBillingPlan(Category.BILLING_RECOVERY),
         reconcileBillingPurchase(Category.BILLING_RECOVERY),
         getBillingSupportSummary(Category.BILLING_RECOVERY),
+        trialStart(Category.BILLING_RECOVERY),
         openBillingManagement(Category.BILLING_RECOVERY),
         openBillingRecovery(Category.BILLING_RECOVERY),
-        getDumbModeState(Category.EXISTING_FRIEND_OBLIGATION),
+        getDumbModeState(Category.DUMB_MODE_RECOVERY),
         getDumbModeApps(Category.PAID_FEATURE),
         prepareDumbMode(Category.PAID_FEATURE),
-        shareDumbModeCode(Category.PAID_FEATURE),
         activateDumbMode(Category.PAID_FEATURE),
         cancelDumbModeSetup(Category.CLEANUP),
-        unlockDumbMode(Category.EXISTING_FRIEND_OBLIGATION),
-        getFriendAuthenticatorState(Category.EXISTING_FRIEND_OBLIGATION),
-        beginFriendPairing(Category.PAID_FEATURE),
-        acceptFriendPairing(Category.PAID_FEATURE),
-        inspectFriendPairing(Category.PAID_FEATURE),
-        completeFriendPairing(Category.PAID_FEATURE),
-        acknowledgeFriendPairing(Category.PAID_FEATURE),
-        cancelFriendPairing(Category.CLEANUP),
-        removeFriendPairing(Category.CLEANUP),
-        getHeldFriendCode(Category.EXISTING_FRIEND_OBLIGATION),
-        getFriendPairingQr(Category.PAID_FEATURE),
-        startFriendPairingScan(Category.PAID_FEATURE),
-        stopFriendPairingScan(Category.CLEANUP),
-        shareFriendPairingText(Category.PAID_FEATURE),
-        pasteFriendPairingText(Category.PAID_FEATURE),
+        unlockDumbMode(Category.DUMB_MODE_RECOVERY),
+        beginDumbModeUnlockChallenge(Category.DUMB_MODE_RECOVERY),
+        verifyDumbModeUnlockChallenge(Category.DUMB_MODE_RECOVERY),
+        cancelDumbModeUnlockChallenge(Category.CLEANUP),
         getInstalledApps(Category.PAID_FEATURE),
         launchApp(Category.PAID_FEATURE),
         openAppRemovalSettings(Category.PAID_FEATURE),
@@ -88,7 +77,6 @@ public final class BillingCommandPolicy {
         openWebUrl(Category.PAID_FEATURE),
         showKeyboardSettings(Category.PREPAYMENT_SETUP),
         showAccessibilitySettings(Category.SYSTEM_SAFETY),
-        pasteDumbModeCode(Category.EXISTING_FRIEND_OBLIGATION),
         showKeyboardPicker(Category.PREPAYMENT_SETUP),
         startBrowser(Category.PAID_FEATURE),
         navigateBrowser(Category.PAID_FEATURE),
@@ -118,10 +106,6 @@ public final class BillingCommandPolicy {
     public static Command command(String name) {
         if (name == null) return null;
         try { return Command.valueOf(name); } catch (IllegalArgumentException unknown) { return null; }
-    }
-    /** An unconfirmed holder's rotating code is a pairing step, not an established obligation. */
-    public static boolean permitsHeldFriendCode(boolean confirmed, boolean newPairingAllowed) {
-        return confirmed || newPairingAllowed;
     }
     public static final class Access {
         public final boolean packagedHome, localDecisionSealed, legacyPersistedOrEligible, full;

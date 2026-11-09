@@ -19,7 +19,7 @@ import javax.crypto.spec.GCMParameterSpec;
  * UNKNOWN preserves the original file and requires recovery; it never means no purchase.
  */
 public final class BillingStore {
-    public enum FileKind { LEGACY("legacy.json"), ACCESS("access.json"), ATTEMPT("attempt.json");
+    public enum FileKind { LEGACY("legacy.json"), ACCESS("access.json"), ATTEMPT("attempt.json"), IDENTITY("identity.json"), TRIAL("trial.json");
         public final String filename; FileKind(String name) { filename = name; } }
     public enum Status { PRESENT, MISSING, UNKNOWN }
     public static final class ReadResult {

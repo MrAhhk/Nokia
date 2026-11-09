@@ -17,6 +17,10 @@ def billingRollout = billingProperties.getProperty('rolloutEnabled', 'false')
 if (!(billingRollout in ['true', 'false'])) {
     throw new GradleException('Invalid public billing configuration: rolloutEnabled')
 }
+def billingTrial = billingProperties.getProperty('trialEnabled', 'true')
+if (!(billingTrial in ['true', 'false'])) {
+    throw new GradleException('Invalid public billing configuration: trialEnabled')
+}
 
 // A disabled rollout remains buildable without provider setup. An enabled release
 // must not ship a paywall whose native provider can never initialize.
@@ -42,7 +46,16 @@ def registerBillingVerification = { String taskName, boolean requiresBilling -> 
         }
     }
 } }
-def verifyBillingReleaseConfiguration = registerBillingVerification('verifyBillingReleaseConfiguration', billingRollout == 'true')
+// Production is monetized. Offline/free UI verification belongs to uiSmoke;
+// never silently publish a release that bypasses the native access gate.
+def verifyBillingReleaseConfiguration = registerBillingVerification('verifyBillingReleaseConfiguration', true)
+verifyBillingReleaseConfiguration.configure {
+    doFirst {
+        if (billingRollout != 'true') {
+            throw new GradleException('Production billing must be enabled: set rolloutEnabled=true in android/billing.properties. Use uiSmoke for offline UI verification.')
+        }
+    }
+}
 def verifyInternalBillingConfiguration = registerBillingVerification('verifyInternalBillingConfiguration', true)
 tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
     dependsOn verifyBillingReleaseConfiguration
@@ -73,8 +86,8 @@ android {
         applicationId "com.nokialauncher"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 19
-        versionName "1.2.8"
+        versionCode 24
+        versionName "1.2.12"
         testInstrumentationRunner project.hasProperty('nokiaOptimizedDeviceTest') ? 'com.nokialauncher.OptimizedSmokeRunner' : 'androidx.test.runner.AndroidJUnitRunner'
         buildConfigField 'String', 'BILLING_PUBLIC_KEY', billingString('publicSdkKey')
         buildConfigField 'String', 'BILLING_SUBSCRIPTION_PRODUCT', billingString('subscriptionProductId')
@@ -83,6 +96,7 @@ android {
         buildConfigField 'String', 'BILLING_LIFETIME_PRODUCT', billingString('lifetimeProductId')
         buildConfigField 'String', 'BILLING_OFFERING', billingString('offeringId')
         buildConfigField 'boolean', 'BILLING_ROLLOUT_ENABLED', billingRollout
+        buildConfigField 'boolean', 'TRIAL_ENABLED', billingTrial
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
@@ -114,6 +128,7 @@ android {
             buildConfigField 'String', 'BILLING_YEARLY_PLAN', '""'
             buildConfigField 'String', 'BILLING_LIFETIME_PRODUCT', '""'
             buildConfigField 'String', 'BILLING_OFFERING', '""'
+            buildConfigField 'boolean', 'TRIAL_ENABLED', 'false'
             // Opt-in verification of the same optimizer, in an isolated offline package.
             if (project.hasProperty('nokiaOptimizedDeviceTest')) {
                 minifyEnabled true
@@ -134,6 +149,7 @@ android {
             buildConfigField 'String', 'BILLING_YEARLY_PLAN', '""'
             buildConfigField 'String', 'BILLING_LIFETIME_PRODUCT', '""'
             buildConfigField 'String', 'BILLING_OFFERING', '""'
+            buildConfigField 'boolean', 'TRIAL_ENABLED', 'false'
         }
         debug {
             // Optional isolated device test; preserves an installed Play-signed app and its data.
@@ -159,6 +175,7 @@ android {
     }
 }
 
+
 repositories {
     flatDir{
         dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
@@ -171,11 +188,11 @@ dependencies {
     // Strict streaming cache parser; actual JVM tests exercise the same implementation.
     implementation 'com.google.code.gson:gson:2.11.0'
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
-    implementation 'com.google.zxing:core:3.5.4'
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation "androidx.webkit:webkit:$androidxWebkitVersion"
     implementation "androidx.camera:camera-core:1.4.2"
     implementation "androidx.camera:camera-camera2:1.4.2"
     implementation "androidx.camera:camera-lifecycle:1.4.2"

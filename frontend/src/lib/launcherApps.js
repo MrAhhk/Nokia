@@ -32,10 +32,15 @@ export const getBillingBootstrapPolicy = async () => {
   if (!isNativeLauncher()) return Object.freeze({ enabled: false });
   const value = await billingCall('getBillingBootstrapPolicy');
   if (!value || ![Object.prototype, null].includes(Object.getPrototypeOf(value)) ||
-      Reflect.ownKeys(value).length !== 1) throw new Error('billing_invalid_policy');
+      Reflect.ownKeys(value).some(key => !['enabled', 'snapshot'].includes(key))) throw new Error('billing_invalid_policy');
   const field = Object.getOwnPropertyDescriptor(value, 'enabled');
   if (!field || !Object.prototype.hasOwnProperty.call(field, 'value') || typeof field.value !== 'boolean') throw new Error('billing_invalid_policy');
-  return Object.freeze({ enabled: field.value });
+    if (Object.prototype.hasOwnProperty.call(value, 'snapshot')) {
+      const snapshot = Object.getOwnPropertyDescriptor(value, 'snapshot');
+      if (!field.value || !snapshot || !Object.prototype.hasOwnProperty.call(snapshot, 'value')) throw new Error('billing_invalid_policy');
+      return Object.freeze({ enabled: true, snapshot: billingView(snapshot.value) });
+    }
+    return Object.freeze({ enabled: field.value });
 };
 export const initializeBilling = async input => {
   const captureJson = billingField(input, 'captureJson');
@@ -88,6 +93,9 @@ export const refreshBilling = async input => {
   if (!validateBillingRefreshReason(reason).ok) throw new Error('billing_invalid_reason');
   return billingView(await billingCall('refreshBilling', { reason }));
 };
+
+// No-card trial: local only. Native owns eligibility, the 72 powered-on hours, persistence and access.
+export const startTrialNative = async () => billingView(await billingCall('trialStart'));
 export const openBillingRecovery = async input => {
   const result = validateBillingRecoveryInput(input);
   if (!result.ok) throw new Error('billing_invalid_recovery');
@@ -123,27 +131,12 @@ const dumbModeCall = (method, input) => {
 export const getDumbModeState = () => dumbModeCall("getDumbModeState");
 export const getDumbModeApps = () => dumbModeCall("getDumbModeApps");
 export const prepareDumbMode = (input) => dumbModeCall("prepareDumbMode", input);
-export const shareDumbModeCode = (input) => dumbModeCall("shareDumbModeCode", input);
 export const activateDumbMode = (input) => dumbModeCall("activateDumbMode", input);
 export const cancelDumbModeSetup = (input) => dumbModeCall("cancelDumbModeSetup", input);
 export const unlockDumbMode = (input) => dumbModeCall("unlockDumbMode", input);
-export const getFriendAuthenticatorState = () => dumbModeCall("getFriendAuthenticatorState");
-export const beginFriendPairing = input => dumbModeCall("beginFriendPairing", input);
-export const acceptFriendPairing = input => dumbModeCall("acceptFriendPairing", input);
-export const inspectFriendPairing = input => dumbModeCall("inspectFriendPairing", input);
-export const completeFriendPairing = input => dumbModeCall("completeFriendPairing", input);
-export const acknowledgeFriendPairing = input => dumbModeCall("acknowledgeFriendPairing", input);
-export const cancelFriendPairing = input => dumbModeCall("cancelFriendPairing", input);
-export const removeFriendPairing = input => dumbModeCall("removeFriendPairing", input);
-export const getHeldFriendCode = input => dumbModeCall("getHeldFriendCode", input);
-export const getFriendPairingQr = input => dumbModeCall("getFriendPairingQr", input);
-export const startFriendPairingScan = input => dumbModeCall("startFriendPairingScan", input);
-export const stopFriendPairingScan = input => dumbModeCall("stopFriendPairingScan", input);
-export const shareFriendPairingText = input => dumbModeCall("shareFriendPairingText", input);
-export const pasteFriendPairingText = async () => {
-  if (isNativeLauncher()) return (await dumbModeCall("pasteFriendPairingText")).text;
-  return navigator.clipboard.readText();
-};
+export const beginDumbModeUnlockChallenge = input => dumbModeCall("beginDumbModeUnlockChallenge", input);
+export const verifyDumbModeUnlockChallenge = input => dumbModeCall("verifyDumbModeUnlockChallenge", input);
+export const cancelDumbModeUnlockChallenge = input => dumbModeCall("cancelDumbModeUnlockChallenge", input);
 const accessibilityResult = result => {
   if (result?.needsDisclosure) window.dispatchEvent(new Event('nokia-accessibility-disclosure-request'));
   return result;
@@ -155,10 +148,6 @@ export const subscribeToAccessibilityDisclosureRequests = listener => {
 export const openDumbModeAccessibilitySettings = () => dumbModeCall("showAccessibilitySettings").then(accessibilityResult);
 // Call only from the affirmative disclosure button in onboarding or Home.
 export const acceptAccessibilityDisclosure = (version) => dumbModeCall("showAccessibilitySettings", { acceptedDisclosureVersion: version });
-export const pasteDumbModeCode = async () => {
-  if (isNativeLauncher()) return (await dumbModeCall("pasteDumbModeCode")).code;
-  return navigator.clipboard.readText();
-};
 export const APP_STORE_URL = "https://play.google.com/store/apps/details?id=com.nokialauncher";
 export const APP_SHARE_TEXT = "Try Nokia Launcher — a calmer way to use your phone. Make more room for life beyond the screen.";
 
@@ -738,8 +727,8 @@ const subscribeNativeEvent = (name, callback) => {
 export const subscribeToSmsUpdates = () => () => {};
 
 export const subscribeToDumbModeUpdates = (callback) => subscribeNativeEvent("dumbModeChanged", callback);
+export const subscribeToDumbModeBlocked = (callback) => subscribeNativeEvent("dumbModeBlocked", callback);
 export const subscribeToSystemSettingReturns = callback => subscribeNativeEvent("systemSettingReturned", callback);
-export const subscribeToFriendAuthenticatorUpdates = callback => subscribeNativeEvent("friendAuthenticatorChanged", callback);
 
 export const subscribeToInstalledAppsUpdates = (callback) => subscribeNativeEvent("installedAppsChanged", () => {
   installedAppsGeneration += 1;

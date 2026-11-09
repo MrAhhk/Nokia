@@ -9,3 +9,5 @@ monthlyBasePlanId=
 yearlyBasePlanId=
 lifetimeProductId=
 offeringId=
+# Local no-card trial (no server, no network). On by default; set false and rebuild to ship without it.
+trialEnabled=true

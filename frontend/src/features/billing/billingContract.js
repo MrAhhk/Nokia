@@ -27,18 +27,33 @@ const plan = enumOf(plans);
 const operationStates = ['idle', 'checking', 'checkout', 'restoring', 'completed', 'canceled'];
 const activeStates = ['checking', 'checkout', 'restoring'];
 const id = text(128);
-const catalogEntry = object({ key: plan, title: text(160), priceText: (v, p) => v === '' ? v : text(128)(v, p), periodText: (v, p) => v === '' ? v : text(128)(v, p), available: bool, catalogRevision: id });
-const viewRule = object({
+const catalogShape = { key: plan, title: text(160), priceText: (v, p) => v === '' ? v : text(128)(v, p), periodText: (v, p) => v === '' ? v : text(128)(v, p), available: bool, catalogRevision: id };
+const legacyCatalogEntry = object(catalogShape);
+const pricedCatalogEntry = object({ ...catalogShape,
+  currencyCode: (v, p) => typeof v === 'string' && /^[A-Z]{3}$/.test(v) ? v : fail(p), priceAmountMicros: integer });
+// Older snapshots remain valid, but formatted '$' alone never proves USD.
+const catalogEntry = (v, p) => v && (Object.prototype.hasOwnProperty.call(v, 'currencyCode') || Object.prototype.hasOwnProperty.call(v, 'priceAmountMicros'))
+  ? pricedCatalogEntry(v, p) : legacyCatalogEntry(v, p);
+const viewShape = {
   schema: literal(1), controllerEpoch: id, sequence: integer,
   legacy: object({ status: enumOf(['eligible', 'ineligible', 'needs_recovery']), persisted: bool }),
-  access: object({ full: bool, sources: array(enumOf(['legacyDevice', 'storeLifetime', 'subscription']), 3) }),
+  access: object({ full: bool, sources: array(enumOf(['legacyDevice', 'storeLifetime', 'subscription', 'trial']), 4) }),
   capabilities: object({ checkout: bool, restore: bool, manage: bool, existingFriendRecovery: literal(true), nativeRecovery: literal(true) }),
   operation: object({ id: nullable(id), state: enumOf(operationStates), plan: nullable(plan) }),
   unresolvedPurchase: nullable(object({ id, plan, stage: enumOf(['prepared', 'pending', 'uncertain']) })),
   store: object({ verification: enumOf(['remote', 'device', 'unverified']), fetchedAtMs: nullable(integer), lifetimeActive: bool, subscriptionActive: bool, expiresAtMs: nullable(integer), renewState: enumOf(['on', 'off', 'unknown']), plan: nullable(plan), billingProblem: bool, pausedUntilMs: nullable(integer) }),
   issue: enumOf(['none', 'offline', 'provider', 'storage', 'verification', 'pending', 'uncertain', 'unknown_subscription', 'product_unavailable']),
   catalog: array(catalogEntry, 3),
+};
+const trialRule = object({
+  phase: enumOf(['unknown', 'eligible', 'active', 'used', 'unavailable', 'expired']),
+  remainingHours: nullable((v, p) => Number.isSafeInteger(v) && v >= 0 && v <= 72 ? v : fail(p)),
 });
+const baseViewRule = object(viewShape);
+const trialViewRule = object({ ...viewShape, trial: trialRule });
+// The key is optional on the wire: the feature flag OFF keeps today's exact payload.
+const viewRule = (value, path) => value && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, 'trial')
+  ? trialViewRule(value, path) : baseViewRule(value, path);
 const validate = (rule, value, coherence = () => {}) => {
   try {
     const result = rule(value, 'billing');
@@ -59,6 +74,11 @@ export function validateBillingView(value) {
     if (v.operation.state === 'checkout' && v.operation.plan === null) fail('operation.plan');
     if (v.capabilities.checkout && (v.unresolvedPurchase !== null || activeStates.includes(v.operation.state))) fail('capabilities.checkout');
     if (v.capabilities.checkout && !v.catalog.some(c => c.available)) fail('catalog');
+    if (v.trial) {
+      if ((v.trial.phase === 'active') !== (v.trial.remainingHours !== null)) fail('trial.remainingHours');
+      if (v.trial.phase === 'eligible' && (v.access.full || v.unresolvedPurchase !== null)) fail('trial.phase');
+    }
+    if (v.access.sources.includes('trial') && v.trial?.phase !== 'active') fail('access.sources');
   });
 }
 

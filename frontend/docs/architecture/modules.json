@@ -8,9 +8,10 @@
         "purchase",
         "entitlement"
       ],
-      "trace": "App/bootstrap policy -> pre-writer legacy seal -> process BillingRuntime/cache/journal -> public SDK normalization/controller -> strict launcherApps facade and startup access gate; explicit catalog/Restore and provider-independent Manage recovery; checkout incomplete, rollout default false",
+      "trace": "App/bootstrap policy -> pre-writer legacy seal -> process BillingRuntime/cache/journal -> public SDK normalization/controller -> strict launcherApps facade and startup access gate; explicit catalog/Restore and provider-independent Manage recovery; checkout incomplete, rollout default false; local no-card trial (no server, no network: trialStart -> TrialController -> TrialOverlay in BillingRuntime.read; 72 powered-on hours; screen/timer checkpoints via TrialScreenCheckpoints while ACTIVE), flag default on",
       "files": [
         "src/features/billing/billingContract.js",
+        "src/features/billing/billingOffer.js",
         "src/features/billing/__fixtures__/billing-v1.json",
         "android/app/src/main/java/com/nokialauncher/billing/BillingSnapshot.java",
         "android/app/src/main/java/com/nokialauncher/billing/BillingPolicy.java",
@@ -19,6 +20,14 @@
         "android/app/src/main/java/com/nokialauncher/billing/BillingStore.java",
         "android/app/src/main/java/com/nokialauncher/billing/BillingAttempt.java",
         "src/features/billing/README.md",
+        "src/features/billing/trialFlow.js",
+        "android/app/src/main/java/com/nokialauncher/billing/TrialClock.java",
+        "android/app/src/main/java/com/nokialauncher/billing/TrialRecord.java",
+        "android/app/src/main/java/com/nokialauncher/billing/TrialStore.java",
+        "android/app/src/main/java/com/nokialauncher/billing/TrialController.java",
+        "android/app/src/main/java/com/nokialauncher/billing/TrialOverlay.java",
+        "android/app/src/main/java/com/nokialauncher/billing/TrialScreenCheckpoints.java",
+        "android/app/src/main/java/com/nokialauncher/billing/AndroidScreenRegistrar.java",
         "android/app/src/main/java/com/nokialauncher/billing/BillingCatalogRevision.java",
         "android/app/src/main/java/com/nokialauncher/billing/BillingController.java",
         "android/app/src/main/java/com/nokialauncher/billing/BillingPlatformTime.java",
@@ -38,7 +47,7 @@
         "src/features/billing/BillingPaywall.jsx",
         "src/features/billing/BillingOnboarding.jsx",
         "src/features/billing/BillingEntry.jsx",
-        "src/features/billing/BillingFriendRecovery.jsx",
+        "src/features/billing/BillingDumbModeRecovery.jsx",
         "src/features/billing/BillingRecoveryFrame.jsx",
         "src/features/billing/BillingContext.js",
         "src/features/billing/BillingUiBoundary.jsx",
@@ -59,10 +68,12 @@
         "android/app/src/main/java/com/nokialauncher/billing/RevenueCatReceiptMapper.java",
         "android/app/src/main/java/com/nokialauncher/billing/BillingPurchaseHost.java",
         "android/app/src/main/java/com/nokialauncher/billing/BillingActivity.java",
-        "android/app/src/main/java/com/nokialauncher/billing/BillingPurchaseInput.java"
+        "android/app/src/main/java/com/nokialauncher/billing/BillingPurchaseInput.java",
+        "android/app/src/main/java/com/nokialauncher/billing/BillingLocalBootstrap.java"
       ],
       "tests": [
         "src/features/billing/billingContract.test.js",
+        "src/features/billing/billingOffer.test.js",
         "src/features/billing/BillingPaywall.test.jsx",
         "src/features/billing/BillingRecoveryFrame.test.jsx",
         "scripts/test_billing_release_guard.py",
@@ -88,6 +99,7 @@
         "src/components/NokiaLauncher.billingFailure.test.jsx",
         "src/features/billing/billingFacade.test.js",
         "android/app/src/test/java/com/nokialauncher/billing/BillingRuntimeTest.java",
+        "android/app/src/androidTest/java/com/nokialauncher/BillingEnabledDeviceTest.java",
         "android/app/src/test/java/com/nokialauncher/billing/BillingPurchaseInputTest.java",
         "android/app/src/test/java/com/nokialauncher/billing/BillingBridgeAuthorityTest.java",
         "android/app/src/test/java/com/nokialauncher/billing/BillingCommandPolicyTest.java",
@@ -98,7 +110,18 @@
         "android/app/src/test/java/com/nokialauncher/billing/RevenueCatCatalogProviderTest.java",
         "android/app/src/test/java/com/nokialauncher/billing/RevenueCatCheckoutPreflightTest.java",
         "android/app/src/test/java/com/nokialauncher/billing/RevenueCatReceiptMapperTest.java",
-        "android/app/src/test/java/android/text/TextUtils.java"
+        "android/app/src/test/java/android/text/TextUtils.java",
+        "android/app/src/androidTest/java/com/nokialauncher/billing/StartupCacheFixtureTest.java",
+        "src/features/billing/billingTrialContract.test.js",
+        "src/features/billing/BillingPaywall.trial.test.jsx",
+        "android/app/src/test/java/com/nokialauncher/billing/BillingRuntimeTrialTest.java",
+        "android/app/src/test/java/com/nokialauncher/billing/TrialBridgeSourceShapeTest.java",
+        "android/app/src/test/java/com/nokialauncher/billing/TrialClockTest.java",
+        "android/app/src/test/java/com/nokialauncher/billing/TrialControllerTest.java",
+        "android/app/src/test/java/com/nokialauncher/billing/TrialStoreTest.java",
+        "android/app/src/test/java/com/nokialauncher/billing/TrialOverlayTest.java",
+        "android/app/src/test/java/com/nokialauncher/billing/TrialScreenCheckpointsTest.java",
+        "android/app/src/test/java/com/nokialauncher/billing/TrialTestSupport.java"
       ]
     },
     {
@@ -116,6 +139,7 @@
         "src/features/onboarding/accessibilityDisclosure.js",
         "src/features/onboarding/OnboardingPreview.jsx",
         "src/features/onboarding/DefaultLauncherNotice.jsx",
+        "src/features/onboarding/DumbModeHandoffNotice.jsx",
         "src/features/onboarding/AccessibilityHomeNotice.jsx",
         "src/lib/launcherApps.js",
         "android/app/src/main/java/com/nokialauncher/LauncherAppsPlugin.java",
@@ -139,18 +163,24 @@
         "recent-calls",
         "call-log"
       ],
-      "trace": "Home DOWN -> built-in Contacts; Green and Phone icon -> saved Phone choice (initially built-in Contacts) -> explicit contact CALL_PHONE. Number entry from Home still opens the existing dial keypad. No call-log provider.",
+      "trace": "Home DOWN -> built-in Contacts; Green inside Contacts -> call highlighted contact; Green elsewhere and Phone icon -> saved Phone choice (initially built-in Contacts). Number entry from Home still opens the existing dial keypad; Green there calls the entered number. No call-log provider.",
       "files": [
         "src/components/NokiaLauncher.jsx",
         "src/components/Screen.jsx",
         "src/lib/launcherApps.js",
-        "android/app/src/main/java/com/nokialauncher/LauncherAppsPlugin.java"
+        "android/app/src/main/java/com/nokialauncher/LauncherAppsPlugin.java",
+        "src/components/AlphabetRail.jsx",
+        "src/components/AlphabetRail.css",
+        "src/domain/alphabetIndex.js"
       ],
       "tests": [
         "src/components/NokiaLauncher.communication.test.jsx",
         "src/lib/launcherApps.recentCalls.test.js",
         "src/auditRegression.test.js",
-        "android/app/src/androidTest/java/com/nokialauncher/LauncherUiPerformanceTest.java"
+        "android/app/src/androidTest/java/com/nokialauncher/LauncherUiPerformanceTest.java",
+        "src/components/AlphabetRail.test.jsx",
+        "src/domain/alphabetIndex.test.js",
+        "src/components/Screen.alphabet.test.jsx"
       ]
     },
     {
@@ -182,7 +212,16 @@
         "src/components/Screen.drawer.test.jsx",
         "src/lib/launcherApps.drawer.test.js",
         "src/domain/launcherMenus.test.js",
-        "src/nativePerformance.test.js"
+        "src/nativePerformance.test.js",
+        "src/webViewStartupRegression.test.js",
+        "android/app/src/androidTest/java/com/nokialauncher/DeferredBridgeLifecycleTest.java",
+        "android/app/src/androidTest/java/com/nokialauncher/FeatureAuditTest.java",
+        "android/app/src/androidTest/java/com/nokialauncher/HomeChromiumTraceTest.java",
+        "android/app/src/androidTest/java/com/nokialauncher/DeviceTestScope.java",
+        "android/app/src/androidTest/java/com/nokialauncher/ImeAuditTest.java",
+        "android/app/src/androidTest/java/com/nokialauncher/AuditEditorActivity.java",
+        "android/app/src/androidTest/java/com/nokialauncher/DeviceWebView.java",
+        "android/app/src/androidTest/java/com/nokialauncher/DevicePermissions.java"
       ]
     },
     {
@@ -205,15 +244,18 @@
         "src/domain/multiTapComposer.js",
         "android/app/src/main/java/com/nokialauncher/NokiaIME.java",
         "android/app/src/main/java/com/nokialauncher/InputSessionPolicy.java",
-        "android/app/src/main/java/com/nokialauncher/KeyboardResourcePolicy.java"
+        "android/app/src/main/java/com/nokialauncher/KeyboardResourcePolicy.java",
+        "src/components/useKeyFeedback.js"
       ],
       "tests": [
         "src/components/Keypad.performance.test.jsx",
+        "src/hardwareDecodeBudget.test.js",
         "src/components/NokiaSystemKeyboard.test.jsx",
         "src/domain/keyGrammar.test.js",
         "src/domain/multiTapComposer.test.js",
         "android/app/src/test/java/com/nokialauncher/KeyboardResourcePolicyTest.java",
-        "android/app/src/test/java/com/nokialauncher/InputSessionPolicyTest.java"
+        "android/app/src/test/java/com/nokialauncher/InputSessionPolicyTest.java",
+        "android/app/src/androidTest/java/com/nokialauncher/PhysicalKeyFeedbackTest.java"
       ]
     },
     {
@@ -239,6 +281,7 @@
         "src/features/browser/browserAddress.test.js",
         "src/features/browser/browserCommands.test.js",
         "src/lib/launcherApps.browser.test.js",
+        "android/app/src/androidTest/java/com/nokialauncher/NativeHomeSurfaceTest.java",
         "src/auditRegression.test.js"
       ]
     },
@@ -266,6 +309,7 @@
         "src/features/camera/cameraState.test.js",
         "src/features/camera/CameraFeature.test.jsx",
         "android/app/src/androidTest/java/com/nokialauncher/CameraGalleryUiTest.java",
+        "android/app/src/androidTest/java/com/nokialauncher/CameraCaptureAuditTest.java",
         "src/lib/launcherApps.camera.test.js",
         "src/auditRegression.test.js",
         "android/app/src/test/java/com/nokialauncher/camera/BitmapDecodePolicyTest.java",
@@ -298,7 +342,8 @@
         "src/domain/launcherMenus.test.js",
         "src/components/Screen.test.jsx",
         "src/components/NokiaLauncher.communication.test.jsx",
-        "src/auditRegression.test.js"
+        "src/auditRegression.test.js",
+        "android/app/src/androidTest/java/com/nokialauncher/NotificationRefreshTest.java"
       ]
     },
     {
@@ -318,14 +363,17 @@
         "src/features/sound/soundStorage.js",
         "src/features/sound/nokiaAudioEngine.js",
         "src/features/sound/ToneSetupPrompt.jsx",
-        "src/features/sound/toneSetupState.js"
+        "src/features/sound/toneSetupState.js",
+        "android/app/src/main/java/com/nokialauncher/KeypadAudio.java"
       ],
       "tests": [
         "src/features/sound/nokiaAudioEngine.test.js",
         "src/features/sound/soundPerformance.test.js",
         "src/features/sound/SoundFeature.safety.test.jsx",
         "src/lib/launcherApps.haptics.test.js",
-        "src/lib/launcherApps.sound.test.js"
+        "src/lib/launcherApps.sound.test.js",
+        "src/audioAnrRegression.test.js",
+        "android/app/src/test/java/com/nokialauncher/KeypadAudioTest.java"
       ]
     },
     {
@@ -425,7 +473,8 @@
         "android/app/build.gradle",
         "android/app/src/main/AndroidManifest.xml",
         "scripts/patch-capacitor-lifecycle.cjs",
-        "android/app/src/main/java/com/nokialauncher/LauncherEntryActivity.java"
+        "android/app/src/main/java/com/nokialauncher/LauncherEntryActivity.java",
+        "scripts/inline-startup-capture.cjs"
       ],
       "tests": [
         "scripts/tests/test_verify_android_components.py",
@@ -433,7 +482,8 @@
         "src/startupSafety.test.js",
         "android/app/src/androidTest/java/com/nokialauncher/WebViewRecoveryTest.java",
         "android/app/src/androidTest/java/com/nokialauncher/DisplayInsetsTest.java",
-        "android/app/src/optimizedSmoke/java/com/nokialauncher/OptimizedSmokeRunner.java"
+        "android/app/src/optimizedSmoke/java/com/nokialauncher/OptimizedSmokeRunner.java",
+        "scripts/tests/inline-startup-capture.test.cjs"
       ]
     },
     {
@@ -466,12 +516,11 @@
         "dumb",
         "blocking",
         "unlock",
-        "authenticator",
-        "friend",
-        "pairing",
-        "totp"
+        "challenge",
+        "home lock",
+        "star"
       ],
-      "trace": "Settings -> DumbModeFeature/FriendAuthenticatorScreens -> launcherApps -> LauncherAppsPlugin -> serial DumbModeController/FriendAuthenticatorController -> encrypted atomic session+pairing store; CameraX/QR public transport; Accessibility immutable blocked set -> Home",
+      "trace": "Home lock/hold-star or Settings -> picker/confirmation -> launcherApps -> serial native DumbModeController -> durable v3 mode; native 8-of-16 challenge -> verified exit; package-aware new-install defaults preserve explicit opt-outs; Accessibility dismisses supported blocked windows and returns Home; selected-app website rules reject navigation -> Home + transient Blocked notice; NotificationListener cancels blocked notifications/bubbles; Snake exempt; no masking windows",
       "files": [
         "src/features/dumbMode/DumbModeFeature.jsx",
         "src/features/dumbMode/dumbMode.css",
@@ -488,14 +537,13 @@
         "android/app/src/main/java/com/nokialauncher/AccessibilityConsent.java",
         "android/app/src/main/res/xml/backup_rules.xml",
         "android/app/src/main/res/xml/data_extraction_rules.xml",
-        "src/features/dumbMode/FriendAuthenticatorScreens.jsx",
-        "src/features/dumbMode/pairingFlow.js",
         "src/features/dumbMode/snapshot.js",
-        "android/app/src/main/java/com/nokialauncher/dumbmode/FriendAuthenticatorController.java",
-        "android/app/src/main/java/com/nokialauncher/dumbmode/FriendAuthenticatorStore.java",
-        "android/app/src/main/java/com/nokialauncher/dumbmode/TotpPolicy.java",
-        "android/app/src/main/java/com/nokialauncher/dumbmode/PairingProtocol.java",
-        "android/app/src/main/java/com/nokialauncher/dumbmode/PairingQrController.java"
+        "src/features/dumbMode/HomeDumbModeLock.jsx",
+        "android/app/src/main/java/com/nokialauncher/dumbmode/DumbModeUnlockChallenge.java",
+        "android/app/src/main/java/com/nokialauncher/dumbmode/DumbModeEnforcer.java",
+        "android/app/src/main/java/com/nokialauncher/dumbmode/DumbModeRejectionPolicy.java",
+        "android/app/src/main/java/com/nokialauncher/dumbmode/DumbModeWebPolicy.java",
+        "android/app/src/main/java/com/nokialauncher/dumbmode/DumbModeDismissPolicy.java"
       ],
       "tests": [
         "src/features/dumbMode/DumbModeFeature.test.jsx",
@@ -503,11 +551,16 @@
         "src/lib/launcherApps.dumbMode.test.js",
         "android/app/src/test/java/com/nokialauncher/dumbmode/DumbModePolicyTest.java",
         "src/components/NokiaLauncher.dumbMode.test.jsx",
-        "src/features/dumbMode/FriendAuthenticatorScreens.test.jsx",
-        "android/app/src/test/java/com/nokialauncher/dumbmode/TotpPolicyTest.java",
         "android/app/src/test/java/com/nokialauncher/dumbmode/DumbModeLaunchGateTest.java",
-        "android/app/src/test/java/com/nokialauncher/dumbmode/PairingQrControllerTest.java",
-        "android/app/src/androidTest/java/com/nokialauncher/dumbmode/FriendAuthenticatorTest.java"
+        "android/app/src/androidTest/java/com/nokialauncher/dumbmode/DumbModeMigrationTest.java",
+        "android/app/src/test/java/com/nokialauncher/dumbmode/DumbModeUnlockChallengeTest.java",
+        "src/features/dumbMode/HomeDumbModeLock.test.jsx",
+        "src/components/Keypad.dumbMode.test.jsx",
+        "android/app/src/androidTest/java/com/nokialauncher/DumbModeV2UiTest.java",
+        "android/app/src/androidTest/java/com/nokialauncher/UiStabilityTest.java",
+        "android/app/src/test/java/com/nokialauncher/dumbmode/DumbModeRejectionPolicyTest.java",
+        "android/app/src/test/java/com/nokialauncher/dumbmode/DumbModeWebPolicyTest.java",
+        "android/app/src/test/java/com/nokialauncher/dumbmode/DumbModeDismissPolicyTest.java"
       ]
     },
     {
@@ -540,6 +593,28 @@
         "src/features/customization/PhoneNameFeature.test.jsx",
         "src/features/customization/FontFeature.test.jsx"
       ]
+    },
+    {
+      "id": "display-corners",
+      "aliases": [
+        "displayCorners",
+        "rounded-corners"
+      ],
+      "trace": "Android per-corner WindowInsets -> bounded uniform OEM panel geometry fallback -> automatic metal rim in shared launcher/IME, no calibration",
+      "files": [
+        "src/components/NokiaFrame.jsx",
+        "src/components/ReferenceHardware.css",
+        "android/app/src/main/java/com/nokialauncher/MainActivity.java",
+        "android/app/src/main/java/com/nokialauncher/home/DisplayCornerAdapter.java",
+        "android/app/src/main/java/com/nokialauncher/home/DisplayCornerReader.java",
+        "android/app/src/main/java/com/nokialauncher/home/DisplayCornerProfile.java",
+        "src/components/useScreenEdgeFit.js"
+      ],
+      "tests": [
+        "src/windowEdgeFit.test.js",
+        "android/app/src/test/java/com/nokialauncher/home/DisplayCornerReaderTest.java",
+        "src/components/useScreenEdgeFit.test.jsx"
+      ]
     }
   ],
   "pureRules": [
@@ -552,7 +627,7 @@
     "src/features/clock/clockState.js",
     "src/features/snake/snakeEngine.js",
     "src/features/sound/soundState.js",
-    "src/features/dumbMode/pairingFlow.js"
+    "src/domain/alphabetIndex.js"
   ],
   "nativeAccessOwners": {
     "src/lib/launcherApps.js": "Public launcher facade and existing haptic IME fallback",

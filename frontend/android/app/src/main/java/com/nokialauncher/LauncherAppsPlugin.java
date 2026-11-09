@@ -3,7 +3,6 @@ package com.nokialauncher;
 import android.app.role.RoleManager;
 
 import android.Manifest;
-import android.app.admin.DevicePolicyManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -25,7 +24,6 @@ import android.media.AudioManager;
 import android.media.ToneGenerator;
 import android.os.BatteryManager;
 import android.os.Build;
-import android.os.Bundle;
 import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -35,7 +33,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.ContactsContract;
 import android.provider.Settings;
-import android.telecom.TelecomManager;
 import android.view.inputmethod.InputMethodManager;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -196,7 +193,13 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
     @PluginMethod
     public void getBillingBootstrapPolicy(PluginCall call) {
         withBillingHome(call, () -> {
-            JSObject policy = new JSObject(); policy.put("enabled", BuildConfig.BILLING_ROLLOUT_ENABLED); call.resolve(policy);
+            JSObject policy = new JSObject(); policy.put("enabled", BuildConfig.BILLING_ROLLOUT_ENABLED);
+            if (BuildConfig.BILLING_ROLLOUT_ENABLED) {
+                com.nokialauncher.billing.BillingRuntime runtime = requireBillingRuntime();
+                com.nokialauncher.billing.BillingSnapshot cached = runtime.snapshot();
+                if (cached != null) policy.put("snapshot", billingJson(cached));
+            }
+            call.resolve(policy);
         });
     }
 
@@ -311,6 +314,54 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         });
     }
 
+    /** Trial callbacks run on the billing-trial worker. Settle the call on the main thread (the publication
+     * barrier in retireRevokedResources requires it) through the same handler withBillingHome uses; every
+     * path settles the call exactly once. */
+    private final Set<PluginCall> trialPendingCalls = Collections.newSetFromMap(new ConcurrentHashMap<PluginCall, Boolean>());
+
+    /** Tracks the call from before it is queued until it settles; handleOnDestroy rejects what remains. */
+    private void startTrialCall(PluginCall call, Runnable queue) {
+        trialPendingCalls.add(call);
+        try { queue.run(); }
+        catch (RuntimeException unavailable) { if (trialPendingCalls.remove(call)) call.reject("billing_unavailable"); }
+    }
+
+    private void settleTrialCallOnMain(PluginCall call, Runnable settle) {
+        boolean posted = packageHandler.post(() -> {
+            if (!trialPendingCalls.remove(call)) return;
+            try { settle.run(); }
+            catch (RuntimeException unavailable) { call.reject("billing_unavailable"); }
+        });
+        if (!posted && trialPendingCalls.remove(call)) call.reject("billing_unavailable");
+    }
+
+    private void finishTrialCall(PluginCall call, java.util.function.Supplier<com.nokialauncher.billing.BillingSnapshot> read) {
+        settleTrialCallOnMain(call, () -> {
+            com.nokialauncher.billing.BillingSnapshot snapshot = read.get();
+            if (snapshot == null) { call.reject("billing_not_ready"); return; }
+            retireRevokedResources(snapshot);
+            try { call.resolve(billingJson(snapshot)); }
+            catch (RuntimeException invalid) { call.reject("billing_contract_error"); }
+        });
+    }
+
+    /** The only trial command. It carries no input and never grants access by itself: TrialController decides,
+     * persists, and the resulting snapshot is the single source of truth.
+     */
+    @PluginMethod
+    public void trialStart(PluginCall call) {
+        withBillingHome(call, () -> {
+            if (call.getData().length() != 0) { call.reject("invalid_billing_input"); return; }
+            com.nokialauncher.billing.BillingRuntime runtime = requireBillingRuntime();
+            com.nokialauncher.billing.TrialController trial = runtime.trial();
+            if (trial == null) { call.reject("trial_unavailable"); return; }
+            startTrialCall(call, () -> trial.start(started -> {
+                if (!started) { settleTrialCallOnMain(call, () -> call.reject("trial_rejected")); return; }
+                finishTrialCall(call, runtime::snapshot);
+            }));
+        });
+    }
+
     /** Explicit bounded diagnostics, available without configuring billing. */
     @PluginMethod
     public void getBillingSupportSummary(PluginCall call) {
@@ -363,7 +414,7 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
     private BuiltInCameraController cameraController;
     private BuiltInBrowserController browserController;
     private boolean flashlightOn = false;
-    private ToneGenerator toneGenerator;
+    private final KeypadAudio keypadAudio = new KeypadAudio();
     private final Set<PluginCall> providerCalls = Collections.newSetFromMap(new ConcurrentHashMap<PluginCall, Boolean>());
     private final ThreadPoolExecutor providerExecutor = new ThreadPoolExecutor(
         2, 2, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(16),
@@ -372,14 +423,33 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
     private NokiaNotificationListener.NotificationCountListener notificationCountListener;
 
     private com.nokialauncher.dumbmode.DumbModeController dumbMode;
-    private com.nokialauncher.dumbmode.PairingQrController pairingQr;
-    private long pairingScanGeneration;
-    private String pendingPairingScanId;
+    private boolean retainedBlockNotice;
     private final com.nokialauncher.dumbmode.DumbModeController.Listener dumbModeListener =
         new com.nokialauncher.dumbmode.DumbModeController.Listener() {
             @Override public void changed(JSObject snapshot) { if (!destroyed) notifyListeners("dumbModeChanged", snapshot); }
-            @Override public void friendsChanged(JSObject snapshot) { if (!destroyed) notifyListeners("friendAuthenticatorChanged", snapshot); }
+            @Override public void blocked() {
+                synchronized (LauncherAppsPlugin.this) {
+                    if (destroyed) return;
+                    boolean live = hasListeners("dumbModeBlocked");
+                    if (live || !retainedBlockNotice) {
+                        JSObject notice = new JSObject(); notice.put("message", "Blocked");
+                        notifyListeners("dumbModeBlocked", notice, !live);
+                    }
+                    retainedBlockNotice = !live;
+                }
+            }
         };
+
+    /** Capacitor consumes its retained argument during addListener. Reset our bounded
+     * pending marker in the same critical section as blocked(), so a later
+     * subscribe/unsubscribe cycle can retain one fresh notice again.
+     */
+    @Override
+    @PluginMethod(returnType = PluginMethod.RETURN_NONE)
+    public synchronized void addListener(PluginCall call) {
+        super.addListener(call);
+        if ("dumbModeBlocked".equals(call.getString("eventName"))) retainedBlockNotice = false;
+    }
 
     private volatile boolean destroyed;
     private volatile boolean pendingHomeSettingsReturn;
@@ -420,26 +490,6 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
             packageService = null;
         }
     }
-    private synchronized ToneGenerator getToneGenerator() {
-        if (toneGenerator == null) {
-            try {
-                toneGenerator = new ToneGenerator(AudioManager.STREAM_MUSIC, 100);
-            } catch (Exception e) {
-                toneGenerator = null;
-            }
-        }
-        return toneGenerator;
-    }
-
-    private synchronized void releaseToneGenerator() {
-        if (toneGenerator != null) {
-            try {
-                toneGenerator.release();
-            } catch (Exception ignored) {}
-            toneGenerator = null;
-        }
-    }
-
     @Override
     public void load() {
         super.load();
@@ -467,16 +517,15 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
 
     @Override
     protected void handleOnPause() {
+        keypadAudio.pause();
         paidHomeAuthority = false;
         billingUiForeground = false;
+        if (billingRuntime != null) billingRuntime.trialCheckpoint();
         unbindBillingHome();
         billingManagementReturn.pause();
         if (billingManagementRefresh != null) { billingManagementRefresh.close(); billingManagementRefresh = null; }
         if (billingUiHandle != null) { billingUiHandle.close(); billingUiHandle = null; }
         if (pendingHomeSettingsReturn) leftForHomeSettings = true;
-        pairingScanGeneration++;
-        pendingPairingScanId = null;
-        if (pairingQr != null) pairingQr.pauseForBackground();
         if (cameraController != null) cameraController.pauseForBackground();
         if (browserController != null) browserController.pauseForBackground();
     }
@@ -485,6 +534,7 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
     protected void handleOnResume() {
         if (destroyed) return;
         billingUiForeground = true;
+        if (billingRuntime != null) billingRuntime.trialCheckpoint();
         if (BuildConfig.BILLING_ROLLOUT_ENABLED) paidHomeAuthority = billingHomeEligible();
         bindBillingHome();
         // Consume even without an SDK. Lifecycle never creates/configures a provider.
@@ -519,11 +569,10 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         billingActiveCalls.clear();
         pendingHomeSettingsReturn = false;
         leftForHomeSettings = false;
-        pairingScanGeneration++;
-        pendingPairingScanId = null;
-        if (pairingQr != null) { pairingQr.destroy(); pairingQr = null; }
         if (dumbMode != null) dumbMode.detach(dumbModeListener, this);
         packageHandler.removeCallbacksAndMessages(null);
+        for (PluginCall pendingTrial : trialPendingCalls) if (trialPendingCalls.remove(pendingTrial)) pendingTrial.reject("plugin_destroyed");
+        trialPendingCalls.clear();
         for (PluginCall pending : paidDispatchCalls) pending.reject("plugin_destroyed");
         paidDispatchCalls.clear();
         if (packageService != null && packageCallback != null) {
@@ -533,7 +582,7 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         packageService = null;
         NokiaNotificationListener.clearCountListener(notificationCountListener);
         notificationCountListener = null;
-        releaseToneGenerator();
+        keypadAudio.close();
         providerExecutor.shutdownNow();
         for (PluginCall call : providerCalls) call.reject("plugin_destroyed");
         providerCalls.clear();
@@ -560,9 +609,6 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         if (snapshot.access.full && state != null && state.snapshot != null
                 && state.snapshot.access.full && state.writersMayStart()) return;
         paidResourcesDirty = false;
-        pairingScanGeneration++;
-        pendingPairingScanId = null;
-        try { if (pairingQr != null) pairingQr.pauseForBackground(); } catch (RuntimeException ignored) { }
         try { if (cameraController != null) cameraController.pauseForBackground(); } catch (RuntimeException ignored) { }
         try { if (browserController != null) browserController.stop(); } catch (RuntimeException ignored) { }
     }
@@ -580,11 +626,15 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         try { unbindBillingHome(); } catch (RuntimeException ignored) { }
         try { if (billingUiHandle != null) { billingUiHandle.close(); billingUiHandle = null; } }
         catch (RuntimeException ignored) { }
-        pairingScanGeneration++;
-        pendingPairingScanId = null;
-        try { if (pairingQr != null) pairingQr.pauseForBackground(); } catch (RuntimeException ignored) { }
         try { if (cameraController != null) cameraController.pauseForBackground(); } catch (RuntimeException ignored) { }
         try { if (browserController != null) browserController.stop(); } catch (RuntimeException ignored) { }
+    }
+
+    /** Existing owner only. HOME must expose the host before queued JS cleanup,
+     * without changing access authority or initializing any provider/controller. */
+    public void dismissBrowserForHome() {
+        if (Looper.myLooper() != Looper.getMainLooper() || destroyed) return;
+        if (browserController != null) browserController.dismissForHome();
     }
 
     private void withPaidCommand(PluginCall call, String command, Runnable action) {
@@ -696,133 +746,16 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
     }
 
     private void paidPrepareDumbMode(PluginCall call) { dumbMode.prepare(call, this); }
-    @PluginMethod public void shareDumbModeCode(PluginCall call) {
-        withPaidCommand(call, "shareDumbModeCode", () -> paidShareDumbModeCode(call));
-    }
-
-    private void paidShareDumbModeCode(PluginCall call) { dumbMode.share(call, this, getActivity()); }
     @PluginMethod public void activateDumbMode(PluginCall call) {
         withPaidCommand(call, "activateDumbMode", () -> paidActivateDumbMode(call));
     }
 
     private void paidActivateDumbMode(PluginCall call) { dumbMode.activate(call, this); }
     @PluginMethod public void cancelDumbModeSetup(PluginCall call) { dumbMode.cancel(call, this); }
-    @PluginMethod public void unlockDumbMode(PluginCall call) { dumbMode.unlock(call); }
-    @PluginMethod public void getFriendAuthenticatorState(PluginCall call) { dumbMode.friendOperation("getFriendAuthenticatorState", call, this); }
-    @PluginMethod public void beginFriendPairing(PluginCall call) {
-        withPaidCommand(call, "beginFriendPairing", () -> paidBeginFriendPairing(call));
-    }
-
-    private void paidBeginFriendPairing(PluginCall call) { dumbMode.friendOperation("beginFriendPairing", call, this); }
-    @PluginMethod public void acceptFriendPairing(PluginCall call) {
-        withPaidCommand(call, "acceptFriendPairing", () -> paidAcceptFriendPairing(call));
-    }
-
-    private void paidAcceptFriendPairing(PluginCall call) { dumbMode.friendOperation("acceptFriendPairing", call, this); }
-    @PluginMethod public void inspectFriendPairing(PluginCall call) {
-        withPaidCommand(call, "inspectFriendPairing", () -> paidInspectFriendPairing(call));
-    }
-
-    private void paidInspectFriendPairing(PluginCall call) { dumbMode.friendOperation("inspectFriendPairing", call, this); }
-    @PluginMethod public void completeFriendPairing(PluginCall call) {
-        withPaidCommand(call, "completeFriendPairing", () -> paidCompleteFriendPairing(call));
-    }
-
-    private void paidCompleteFriendPairing(PluginCall call) { dumbMode.friendOperation("completeFriendPairing", call, this); }
-    @PluginMethod public void acknowledgeFriendPairing(PluginCall call) {
-        withPaidCommand(call, "acknowledgeFriendPairing", () -> paidAcknowledgeFriendPairing(call));
-    }
-
-    private void paidAcknowledgeFriendPairing(PluginCall call) { dumbMode.friendOperation("acknowledgeFriendPairing", call, this); }
-    @PluginMethod public void cancelFriendPairing(PluginCall call) { dumbMode.friendOperation("cancelFriendPairing", call, this); }
-    @PluginMethod public void removeFriendPairing(PluginCall call) { dumbMode.friendOperation("removeFriendPairing", call, this); }
-    @PluginMethod public void getHeldFriendCode(PluginCall call) { dumbMode.friendOperation("getHeldFriendCode", call, this); }
-
-    @PluginMethod public void getFriendPairingQr(PluginCall call) {
-        withPaidCommand(call, "getFriendPairingQr", () -> paidGetFriendPairingQr(call));
-    }
-
-    private void paidGetFriendPairingQr(PluginCall call) {
-        try {
-            com.nokialauncher.dumbmode.PairingProtocol.validatePublicPayload(call.getString("payload"));
-            if (destroyed || getActivity() == null) { call.reject("plugin_destroyed"); return; }
-            pairingQrController().renderQr(call);
-        } catch (Exception invalid) { call.reject("invalid_pairing_payload"); }
-    }
-    private com.nokialauncher.dumbmode.PairingQrController pairingQrController() {
-        if (pairingQr == null) pairingQr = new com.nokialauncher.dumbmode.PairingQrController(getActivity(), () -> permits("startFriendPairingScan"));
-        return pairingQr;
-    }
-    @PluginMethod public void startFriendPairingScan(PluginCall call) {
-        withPaidCommand(call, "startFriendPairingScan", () -> paidStartFriendPairingScan(call));
-    }
-
-    private void paidStartFriendPairingScan(PluginCall call) {
-        if (destroyed || getActivity() == null) { call.reject("plugin_destroyed"); return; }
-        pendingPairingScanId = call.getString("scanId");
-        if (pendingPairingScanId == null || pendingPairingScanId.length() > 100) { call.reject("invalid_scan_id"); return; }
-        call.getData().put("scanGeneration", ++pairingScanGeneration);
-        if (cameraController != null) cameraController.pauseForBackground();
-        if (getPermissionState("camera") != PermissionState.GRANTED) {
-            requestPermissionForAlias("camera", call, "friendPairingCameraPermissionCallback");
-            return;
-        }
-        pairingQrController().start(call);
-    }
-    @PermissionCallback private void friendPairingCameraPermissionCallback(PluginCall call) {
-        if (!requirePaidCommand(call, "startFriendPairingScan")) return;
-        if (destroyed || getActivity() == null || call.getData().optLong("scanGeneration", -1) != pairingScanGeneration
-                || !java.util.Objects.equals(pendingPairingScanId, call.getString("scanId"))) {
-            call.reject("pairing_scan_cancelled"); return;
-        }
-        if (getPermissionState("camera") != PermissionState.GRANTED) { call.reject("camera_permission_denied"); return; }
-        pairingQrController().start(call);
-    }
-    @PluginMethod public void stopFriendPairingScan(PluginCall call) {
-        if (!java.util.Objects.equals(pendingPairingScanId, call.getString("scanId"))) { call.resolve(); return; }
-        pairingScanGeneration++;
-        pendingPairingScanId = null;
-        if (pairingQr != null) pairingQr.stop(call); else call.resolve();
-    }
-    @PluginMethod public void shareFriendPairingText(PluginCall call) {
-        withPaidCommand(call, "shareFriendPairingText", () -> paidShareFriendPairingText(call));
-    }
-
-    private void paidShareFriendPairingText(PluginCall call) {
-        final String payload = call.getString("payload");
-        try { com.nokialauncher.dumbmode.PairingProtocol.validatePublicPayload(payload); }
-        catch (Exception invalid) { call.reject("invalid_pairing_payload"); return; }
-        android.app.Activity activity = getActivity();
-        if (activity == null || destroyed) { call.reject("activity_unavailable"); return; }
-        activity.runOnUiThread(() -> {
-            if (!requirePaidCommand(call, "shareFriendPairingText")) return;
-            if (destroyed || activity.isFinishing()) { call.reject("activity_unavailable"); return; }
-            try {
-                Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, payload);
-                activity.startActivity(Intent.createChooser(send, "Share friend pairing")); call.resolve();
-            } catch (Exception unavailable) { call.reject("share_unavailable"); }
-        });
-    }
-    @PluginMethod public void pasteFriendPairingText(PluginCall call) {
-        withPaidCommand(call, "pasteFriendPairingText", () -> paidPasteFriendPairingText(call));
-    }
-
-    private void paidPasteFriendPairingText(PluginCall call) {
-        android.app.Activity activity = getActivity();
-        if (activity == null || destroyed) { call.reject("clipboard_unavailable"); return; }
-        activity.runOnUiThread(() -> {
-            if (!requirePaidCommand(call, "pasteFriendPairingText")) return;
-            try {
-                android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
-                android.content.ClipData clip = clipboard != null ? clipboard.getPrimaryClip() : null;
-                CharSequence value = clip != null && clip.getItemCount() > 0 ? clip.getItemAt(0).getText() : null;
-                if (value == null || value.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 2048) {
-                    call.reject("clipboard_pairing_invalid"); return;
-                }
-                JSObject result = new JSObject(); result.put("text", value.toString().trim()); call.resolve(result);
-            } catch (Exception failure) { call.reject("clipboard_unavailable"); }
-        });
-    }
+    @PluginMethod public void beginDumbModeUnlockChallenge(PluginCall call) { dumbMode.beginUnlockChallenge(call, this); }
+    @PluginMethod public void verifyDumbModeUnlockChallenge(PluginCall call) { dumbMode.verifyUnlockChallenge(call, this); }
+    @PluginMethod public void cancelDumbModeUnlockChallenge(PluginCall call) { dumbMode.cancelUnlockChallenge(call, this); }
+    @PluginMethod public void unlockDumbMode(PluginCall call) { dumbMode.unlock(call, this); }
 
     @PluginMethod
     public void getInstalledApps(PluginCall call) {
@@ -1032,23 +965,8 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
     private void placeDirectCall(PluginCall call, String number) {
         try {
             Uri uri = Uri.fromParts("tel", number.trim(), null);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                try {
-                    TelecomManager telecomManager = (TelecomManager) getContext().getSystemService(Context.TELECOM_SERVICE);
-                    if (telecomManager != null) {
-                        Bundle extras = new Bundle();
-                        // Let Telecom choose the user's default account. Avoid
-                        // READ_PHONE_STATE: selecting a SIM is optional and the
-                        // privileged query crashes on some OEMs when revoked.
-                        if (getContext().checkSelfPermission(Manifest.permission.CALL_PHONE)
-                            == PackageManager.PERMISSION_GRANTED) {
-                            telecomManager.placeCall(uri, extras);
-                            call.resolve();
-                            return;
-                        }
-                    }
-                } catch (Exception ignored) {}
-            }
+            // Use the foreground Phone flow, including its SIM chooser. A void
+            // TelecomManager.placeCall result does not confirm that call UI opened.
             Intent intent = new Intent(Intent.ACTION_CALL, uri);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
             if (getActivity() != null) {
@@ -1447,25 +1365,18 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
     public void lockScreen(PluginCall call) {
         JSObject result = new JSObject();
 
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            result.put("locked", false);
+            result.put("supported", false);
+            call.resolve(result);
+            return;
+        }
+
         if (NokiaAccessibilityService.lockScreen()) {
             result.put("locked", true);
             result.put("method", "accessibility");
             call.resolve(result);
             return;
-        }
-
-        DevicePolicyManager policy = (DevicePolicyManager)
-            getContext().getSystemService(Context.DEVICE_POLICY_SERVICE);
-        ComponentName admin = new ComponentName(getContext(), NokiaDeviceAdminReceiver.class);
-        if (policy != null && policy.isAdminActive(admin)) {
-            try {
-                policy.lockNow();
-                result.put("locked", true);
-                result.put("method", "device-admin");
-                call.resolve(result);
-                return;
-            } catch (SecurityException ignored) {
-            }
         }
 
         accessibilityConsent.request(getActivity(), call);
@@ -1896,6 +1807,10 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
     public void openSystemSetting(PluginCall call) {
         String rawSetting = call.getString("setting");
         String setting = rawSetting != null ? rawSetting : "settings";
+        if ("digital-wellbeing".equals(setting)) {
+            openGoogleWellbeing(call);
+            return;
+        }
         boolean homeSetting = "default-launcher".equals(setting) || "home".equals(setting);
         Intent intent;
 
@@ -1916,12 +1831,6 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
                 break;
             case "privacy":
                 intent = new Intent("android.settings.PRIVACY_SETTINGS");
-                break;
-            case "digital-wellbeing":
-                intent = new Intent("android.settings.WELLBEING_SETTINGS");
-                if (intent.resolveActivity(getContext().getPackageManager()) == null) {
-                    intent = getContext().getPackageManager().getLaunchIntentForPackage("com.google.android.apps.wellbeing");
-                }
                 break;
             case "keyboard":
                 intent = new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS);
@@ -1995,6 +1904,42 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         }
     }
 
+    /** Google's dashboard remains exported even when its app-list icon is hidden. */
+    private void openGoogleWellbeing(PluginCall call) {
+        final String pkg = "com.google.android.apps.wellbeing";
+        Intent[] candidates = {
+            new Intent("com.google.android.apps.wellbeing.action.HOME").setPackage(pkg),
+            new Intent(Intent.ACTION_MAIN).setClassName(pkg, pkg + ".settings.TopLevelSettingsActivity"),
+            new Intent("android.settings.WELLBEING_SETTINGS").setPackage(pkg),
+            getContext().getPackageManager().getLaunchIntentForPackage(pkg)
+        };
+        for (Intent candidate : candidates) {
+            if (candidate == null) continue;
+            try {
+                getContext().startActivity(candidate.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                JSObject result = new JSObject(); result.put("destination", "google-wellbeing");
+                call.resolve(result);
+                return;
+            } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+                // Try Google's other public entry points; never open unrelated settings.
+            }
+        }
+        // Devices without Google's app get its exact listing, rather than a dead button.
+        Intent[] stores = {
+            new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg)).setPackage("com.android.vending"),
+            new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + pkg))
+        };
+        for (Intent store : stores) {
+            try {
+                getContext().startActivity(store.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                JSObject result = new JSObject(); result.put("destination", "google-play");
+                call.resolve(result);
+                return;
+            } catch (android.content.ActivityNotFoundException | SecurityException unavailable) { }
+        }
+        call.reject("Google Digital Wellbeing and its Google Play listing are unavailable on this device");
+    }
+
     @PluginMethod
     public void openWebUrl(PluginCall call) {
         withPaidCommand(call, "openWebUrl", () -> paidOpenWebUrl(call));
@@ -2002,6 +1947,7 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
 
     private void paidOpenWebUrl(PluginCall call) {
         String url = call.getString("url");
+        if (dumbMode.isWebUrlBlocked(url)) { dumbMode.returnHomeAfterBlock(); call.reject("dumb_mode_blocked"); return; }
         if (url == null || url.trim().isEmpty()) {
             call.reject("url is required");
             return;
@@ -2077,24 +2023,6 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         } catch (Exception e) {
             call.reject("Failed to open accessibility settings: " + e.getMessage(), e);
         }
-    }
-
-    @PluginMethod
-    public void pasteDumbModeCode(PluginCall call) {
-        android.app.Activity activity = getActivity();
-        if (activity == null) { call.reject("clipboard_code_unavailable"); return; }
-        activity.runOnUiThread(() -> {
-            try {
-                android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
-                    getContext().getSystemService(Context.CLIPBOARD_SERVICE);
-                android.content.ClipData clip = clipboard != null ? clipboard.getPrimaryClip() : null;
-                CharSequence text = clip != null && clip.getItemCount() > 0 ? clip.getItemAt(0).getText() : null;
-                if (text == null || text.length() > 64) { call.reject("clipboard_code_unavailable"); return; }
-                String code = text.toString().trim();
-                if (!code.matches("[A-Za-z0-9]{12}") && !code.replaceAll("\\s", "").matches("[0-9]{8}")) { call.reject("clipboard_code_invalid"); return; }
-                JSObject result = new JSObject(); result.put("code", code); call.resolve(result);
-            } catch (Exception failure) { call.reject("clipboard_code_unavailable"); }
-        });
     }
 
     @PluginMethod
@@ -2240,6 +2168,7 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
 
     private void paidStartVideo(PluginCall call) {
         if (getPermissionState("microphone") != PermissionState.GRANTED) {
+            cameraController().prepareVideoPermission(call);
             requestPermissionForAlias("microphone", call, "microphonePermissionCallback");
             return;
         }
@@ -2250,7 +2179,7 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
     private void microphonePermissionCallback(PluginCall call) {
         if (!requirePaidCommand(call, "startVideo")) return;
         boolean granted = getPermissionState("microphone") == PermissionState.GRANTED;
-        cameraController().startVideo(call, granted);
+        cameraController().startVideoAfterPermission(call, granted);
     }
 
     @PluginMethod
@@ -2376,22 +2305,7 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
                 break;
         }
 
-        if (tone >= 0) {
-            ToneGenerator tg = getToneGenerator();
-            if (tg != null) {
-                try {
-                    tg.startTone(tone, duration);
-                } catch (Exception e) {
-                    releaseToneGenerator();
-                    ToneGenerator retryTg = getToneGenerator();
-                    if (retryTg != null) {
-                        try {
-                            retryTg.startTone(tone, duration);
-                        } catch (Exception ignored) {}
-                    }
-                }
-            }
-        }
+        keypadAudio.play(tone, duration);
 
         JSObject res = new JSObject();
         res.put("success", true);

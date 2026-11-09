@@ -38,12 +38,20 @@ public final class BillingRuntime {
         /** Native build policy only. Never controlled by a bridge argument or UI state. */
         default boolean checkoutEnabled() { return false; }
         Session configure() throws Exception;
+        /** Existing authenticated evidence only; never SDK construction or a new legacy seal. */
+        default BillingLocalBootstrap cachedStartup() { return null; }
+        default BillingController.Scheduler startupScheduler() { return BillingController.DEFAULT_SCHEDULER; }
         /** Cached identifier only. Must not initialize the SDK or perform network/storage work. */
         default String supportId() { return null; }
         default void bindHome(Activity home) { }
         default void unbindHome(Activity home) { }
         /** Explicit Retry only. Lifecycle binding never constructs SDK/provider/resources. */
         default void retryResources() { }
+        /** Native trial owner, or null when the feature is off. Must not block or do I/O; creating the worker thread lazily on first use is acceptable. */
+        default TrialController trial() { return null; }
+        /** Syncs screen-event checkpoints to whether a trial is ACTIVE. The supplier reads the controller's CURRENT
+         * view and must be evaluated at the moment of the decision (inside the registration monitor). Must not block. */
+        default void trialActive(java.util.function.BooleanSupplier activeNow) { }
     }
     interface HomeResource<T> extends BillingController.PurchaseTransport {
         void bindHome(T home);
@@ -213,6 +221,50 @@ public final class BillingRuntime {
     private boolean started, bootstrapRunning, initialRefreshStarted;
     private long localSequence;
     private final BillingProviderConfig nativeConfig;
+    private boolean localPreparationQueued;
+    private volatile BillingLocalBootstrap localStartup;
+    private BillingController.Cancellation localExpiry;
+
+    /** Kick from native Activity creation, in parallel with Chromium. No I/O on caller. */
+    public void prepareLocal() {
+        synchronized (lock) {
+            if (localPreparationQueued || started) return;
+            localPreparationQueued = true;
+            try { bootstrap.execute(() -> {
+                try {
+                    prepareTrial();
+                    BillingLocalBootstrap cached = dependencies.cachedStartup();
+                    synchronized (lock) {
+                        if (state.snapshot != null || cached == null) return;
+                        localStartup = cached;
+                        state = new State(Phase.LOCAL_SEALED, true, false, false, BootstrapIssue.NONE,
+                            unavailableCommands(cached.snapshot(localEpoch, localSequence++), false));
+                        emitAll();
+                        armLocalExpiry(cached);
+                    }
+                } catch (RuntimeException unavailable) { /* Normal capture/bootstrap remains available. */ }
+            }); } catch (RejectedExecutionException unavailable) { localPreparationQueued = false; }
+        }
+    }
+    private void armLocalExpiry(BillingLocalBootstrap cached) {
+        if (cached.record == null || !cached.record.store.subscriptionActive
+                || cached.record.store.expiresAtMs == null) return;
+        Long now = BillingPolicy.trustedNow(cached.record.clock, cached.time.bootToken(), cached.time.elapsedRealtimeMs());
+        if (now == null || cached.record.store.expiresAtMs <= now) return;
+        localExpiry = dependencies.startupScheduler().schedule(() -> {
+            synchronized (lock) {
+                localExpiry = null;
+                if (controller != null && controller.runtimeView().cacheLoaded) return;
+                // One notification, no polling. This also advances the stream cursor
+                // so JS receives expiry even if SDK construction never finishes.
+                State current = state;
+                state = new State(current.phase, current.localDecisionSealed, current.sdkAvailable,
+                    current.journalUnknown, current.bootstrapIssue,
+                    unavailableCommands(cached.snapshot(localEpoch, localSequence++), false));
+                emitAll();
+            }
+        }, cached.record.store.expiresAtMs - now);
+    }
 
     /** Lazy singleton retains exclusively ApplicationContext through native dependencies. */
     public static synchronized BillingRuntime existing() { return shared; }
@@ -262,7 +314,8 @@ public final class BillingRuntime {
             bootstrapRunning = true;
             // Oversized hostile bridge input is retained as an invalid capture without allocating more.
             originalCapture = captureJson != null && captureJson.length() <= 1024 ? captureJson : null;
-            state = new State(Phase.SEALING, false, false, false, BootstrapIssue.NONE, null);
+            if (state.snapshot == null)
+                state = new State(Phase.SEALING, false, false, false, BootstrapIssue.NONE, null);
             emitAll();
             try { bootstrap.execute(this::initialize); }
             catch (RejectedExecutionException unavailable) {
@@ -272,11 +325,27 @@ public final class BillingRuntime {
         }
     }
     /** Lock-free local read; no disk/network work and no wait behind SDK initialization. */
-    public State read() {
+    public State read() { return withTrial(readCore()); }
+    /** The single choke point for snapshot(), subscriber emission and bridge replies. Fails closed. */
+    private State withTrial(State base) {
+        try {
+            TrialController trial = dependencies.trial();
+            if (trial == null || base.snapshot == null) return base;
+            BillingSnapshot overlaid = TrialOverlay.apply(base.snapshot, trial.view());
+            return overlaid == base.snapshot ? base : new State(base.phase, base.localDecisionSealed, base.sdkAvailable,
+                    base.journalUnknown, base.bootstrapIssue, overlaid);
+        } catch (RuntimeException unavailable) {
+            return base; // no trial access, never a crash in read()
+        }
+    }
+    private State readCore() {
         State captured = state;
         BillingController current = controller;
-        if (!captured.sdkAvailable || current == null) return captured;
+        if (!captured.sdkAvailable || current == null) return localRead(captured);
         BillingController.RuntimeView view = current.runtimeView();
+        // Constructing the SDK/controller is not a denial. Keep validated local
+        // access until its canonical disk load publishes a real decision.
+        if (!view.cacheLoaded && localStartup != null) return localRead(captured);
         boolean unknown = view.journalKnown == null ? captured.journalUnknown : !view.journalKnown;
         BootstrapIssue issue = captured.bootstrapIssue;
         if (issue == BootstrapIssue.STORAGE && view.journalKnown != null && !unknown
@@ -287,7 +356,49 @@ public final class BillingRuntime {
                         captured.phase == Phase.SDK_READY && issue == BootstrapIssue.NONE
                                 && captured.localDecisionSealed && dependencies.checkoutEnabled()));
     }
+    private State localRead(State captured) {
+        BillingLocalBootstrap cached = localStartup;
+        if (cached == null || captured.snapshot == null) return captured;
+        return new State(captured.phase, captured.localDecisionSealed, captured.sdkAvailable,
+            captured.journalUnknown, captured.bootstrapIssue,
+            unavailableCommands(cached.snapshot(localEpoch, captured.snapshot.sequence), false));
+    }
     public BillingSnapshot snapshot() { return read().snapshot; }
+    /** Native trial owner for the bridge; null when the feature is off. */
+    public TrialController trial() {
+        try { return dependencies.trial(); } catch (RuntimeException ignored) { return null; }
+    }
+    /** Home pause/stop: persist the powered-on time. Asynchronous; never blocks the caller. */
+    public void trialCheckpoint() {
+        try {
+            TrialController trial = dependencies.trial();
+            if (trial != null) trial.checkpointNow();
+        } catch (RuntimeException ignored) { /* a trial failure must never reach Home pause */ }
+    }
+    private void trialChanged() {
+        synchronized (lock) { emitAll(); }
+        reportTrialActive();
+    }
+    private void reportTrialActive() {
+        try {
+            TrialController trial = dependencies.trial();
+            if (trial == null) return;
+            dependencies.trialActive(() -> {
+                TrialController.View view = trial.view(); // current state at decision time, never a captured one
+                return view != null && view.phase() == BillingSnapshot.TrialPhase.ACTIVE;
+            });
+        } catch (RuntimeException ignored) { /* screen checkpoints are best effort */ }
+    }
+    /** Load before the first local snapshot so a cold start never flashes a paywall. */
+    private void prepareTrial() {
+        try {
+            TrialController trial = dependencies.trial();
+            if (trial == null) return;
+            trial.setListener(this::trialChanged);
+            trial.loadBlocking();
+            reportTrialActive();
+        } catch (RuntimeException ignored) { /* the trial must never affect non-trial rights; withTrial fails closed */ }
+    }
     /** Native packaged Home owner only. Binding never starts/seals/configures the runtime. */
     public void bindHome(Activity home) { requireMainHome(); dependencies.bindHome(Objects.requireNonNull(home)); }
     public void unbindHome(Activity home) { requireMainHome(); dependencies.unbindHome(Objects.requireNonNull(home)); }
@@ -401,7 +512,8 @@ public final class BillingRuntime {
         }
     }
     private void initialize() {
-        State previous = read();
+        prepareTrial();
+        State previous = readCore(); // stored state must never carry the trial overlay
         Legacy legacy;
         BootstrapIssue sealIssue = BootstrapIssue.NONE;
         if (previous.snapshot != null && previous.snapshot.legacy.persisted) legacy = previous.snapshot.legacy;
@@ -414,7 +526,8 @@ public final class BillingRuntime {
                     && legacy.status != LegacyStatus.ELIGIBLE) legacy = previous.snapshot.legacy;
         }
         if (!legacy.persisted) sealIssue = BootstrapIssue.STORAGE;
-        BillingSnapshot local = BillingPolicy.snapshot(localEpoch, localSequence++, "local-seal", legacy, null, null, 0,
+        BillingLocalBootstrap cached = localStartup;
+        BillingSnapshot local = cached != null ? cached.snapshot(localEpoch, localSequence++) : BillingPolicy.snapshot(localEpoch, localSequence++, "local-seal", legacy, null, null, 0,
                 Operation.idle(), null, false, false, false,
                 sealIssue == BootstrapIssue.STORAGE ? Issue.STORAGE : Issue.NONE, RevenueCatCatalog.unavailable().items);
         local = unavailableCommands(local, false);
@@ -443,7 +556,7 @@ public final class BillingRuntime {
                         core.refresh(value -> {}).close();
                     } catch (RejectedExecutionException busy) {
                         synchronized (lock) {
-                            State current = read();
+                            State current = readCore();
                             state = new State(current.phase, true, true, current.journalUnknown,
                                     BootstrapIssue.WORKER, current.snapshot); emitAll();
                         }
@@ -483,7 +596,7 @@ public final class BillingRuntime {
     }
     private void fail(BootstrapIssue issue) {
         synchronized (lock) {
-            State previous = read();
+            State previous = readCore();
             state = new State(Phase.RECOVERY, previous.localDecisionSealed, false, previous.journalUnknown,
                     previous.bootstrapIssue == BootstrapIssue.STORAGE ? BootstrapIssue.STORAGE : issue,
                     previous.snapshot == null ? null : unavailableCommands(previous.snapshot, previous.journalUnknown, false));
@@ -498,7 +611,12 @@ public final class BillingRuntime {
         if (subscribers.isEmpty()) {
             if (coreObserver != null) { coreObserver.close(); coreObserver = null; }
         } else if (coreObserver == null) {
-            coreObserver = controller.attach(value -> { synchronized (lock) { emitAll(); } });
+            coreObserver = controller.attach(value -> { synchronized (lock) {
+                if (localExpiry != null && controller.runtimeView().cacheLoaded) {
+                    localExpiry.cancel(); localExpiry = null;
+                }
+                emitAll();
+            } });
             // A direct injected delivery can close its last subscriber during attach's initial emit.
             if (subscribers.isEmpty()) { coreObserver.close(); coreObserver = null; }
         }
@@ -548,6 +666,7 @@ public final class BillingRuntime {
         private final Context application;
         private final BillingProviderConfig config;
         private BillingStore store;
+        private TrialController trial;
         private volatile String supportId;
         private final CheckoutResources<Activity> resources;
         private Session session;
@@ -555,9 +674,52 @@ public final class BillingRuntime {
             this.application = application; this.config = config;
             resources = new CheckoutResources<>(main, () -> Looper.myLooper() == Looper.getMainLooper());
         }
-        @Override public Legacy seal(String capture) {
+        /** Serialized lazy creation; the BillingStore constructor only wraps file handles. */
+        private synchronized BillingStore store() {
             if (store == null) store = new BillingStore(application);
-            return new LegacyGrantStore(store).sealCapturedBeforeWriters(capture,
+            return store;
+        }
+        /** BillingPlatformTime must be created off the main thread; loadBlocking() runs on a worker first. */
+        private final class TrialTime implements BillingController.Time {
+            private volatile BillingPlatformTime platform;
+            private BillingPlatformTime platform() {
+                BillingPlatformTime value = platform;
+                if (value == null) synchronized (this) { if (platform == null) platform = new BillingPlatformTime(application); value = platform; }
+                return value;
+            }
+            @Override public String bootToken() { return platform().bootToken(); }
+            @Override public long elapsedRealtimeMs() { return android.os.SystemClock.elapsedRealtime(); }
+        }
+        private boolean trialDisabled; // guarded by this
+        private TrialScreenCheckpoints screenCheckpoints; // guarded by this
+        @Override public void trialActive(java.util.function.BooleanSupplier activeNow) {
+            TrialScreenCheckpoints target;
+            synchronized (this) {
+                if (screenCheckpoints == null) {
+                    if (!activeNow.getAsBoolean()) return; // nothing was ever registered: no work for non-trial users; a later ACTIVE change syncs itself
+                    screenCheckpoints = new TrialScreenCheckpoints(new AndroidScreenRegistrar(application), () -> {
+                        TrialController t = trial();
+                        if (t != null) t.checkpointNow();
+                    });
+                }
+                target = screenCheckpoints;
+            }
+            target.sync(activeNow);
+        }
+        @Override public synchronized TrialController trial() {
+            if (trial != null) return trial;
+            if (trialDisabled) return null; // flag off: decided once, no further work
+            TrialController.Config config = TrialController.Config.fromBuild();
+            if (!config.enabled) { trialDisabled = true; return null; }
+            TrialStore trialStore = new TrialStore(this::store);
+            trial = new TrialController(config, trialStore, new TrialTime(), BillingController.newWorker("billing-trial"), BillingController.DEFAULT_SCHEDULER);
+            return trial;
+        }
+        @Override public BillingLocalBootstrap cachedStartup() {
+            return BillingLocalBootstrap.read(store(), config, new BillingPlatformTime(application));
+        }
+        @Override public Legacy seal(String capture) {
+            return new LegacyGrantStore(store()).sealCapturedBeforeWriters(capture,
                     new LegacyGrantStore.ReleasedRules("code8-install-evidence-v2", true, true, false),
                     nativeFreshInstall()).trustedSealedState();
         }
@@ -584,9 +746,10 @@ public final class BillingRuntime {
             RevenueCatAdapter sdk = RevenueCatAdapter.initialize(application, config);
             String anonymousId = sdk.getSupportId();
             String owner = ownerIdentity(config, anonymousId);
+            BillingLocalBootstrap.bindIdentity(store(), anonymousId);
             supportId = anonymousId;
             BillingPlatformTime time = new BillingPlatformTime(application);
-            BillingAttemptStorage attempts = new BillingAttemptStorage(store, owner);
+            BillingAttemptStorage attempts = new BillingAttemptStorage(store(), owner);
             BillingController.AttemptJournal journal = new BillingController.AttemptJournal() {
                 @Override public BillingAttempt load() throws Exception { return attempts.load(); }
                 @Override public boolean save(BillingAttempt next, BillingAttempt prior) { return attempts.save(next, prior); }
@@ -595,7 +758,7 @@ public final class BillingRuntime {
             RevenueCatReceiptMapper receipts = new RevenueCatReceiptMapper(sdk, config, owner, time);
             RevenueCatCheckoutPreflight preflight = new RevenueCatCheckoutPreflight(sdk, config);
             session = new Session(owner, new RevenueCatProvider(sdk, config, owner, time),
-                    new BillingCacheStorage(store, owner), time, attempts::load,
+                    new BillingCacheStorage(store(), owner), time, attempts::load,
                     BillingController.newWorker("billing-state"), disk,
                     new RevenueCatCatalogProvider(sdk, config), new BillingController.CheckoutDependencies(
                             receipts::fetchCurrent, preflight::prepare, journal, resources, resources::nativeGate));

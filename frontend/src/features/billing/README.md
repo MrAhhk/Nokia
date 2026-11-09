@@ -1,5 +1,26 @@
 # Billing integration boundary
 
+Production correction (2026-11-01): release1.2.10/code21 enables native billing.
+`verifyBillingReleaseConfiguration` now rejects absent/false rollout, including
+Android Studio release builds. Use `uiSmoke` for intentionally offline UI work.
+Enabled configuration and green packaging do not establish a paid transaction.
+`BillingEnabledDeviceTest` exercises real native bootstrap on a fresh physical
+test install, all plan details, unchecked Lifetime consent and recreation without
+launching a payment. Existing grandfathered rights remain intact.
+
+### USD presentation campaign (2026-10-29)
+
+Owner-confirmed actual USD prices remain Monthly $1.99, Yearly $4.99, Lifetime $5.55.
+`billingOffer.js` displays owner-supplied comparisons only when optional native
+`currencyCode` and `priceAmountMicros` exactly match the campaign. Native formatted
+prices remain the visible and purchased amount; no currency is inferred from `$`.
+Legacy catalog entries stay valid and omit the promotion. Yearly's $47.88 reference
+is explicitly twelve regular $3.99 monthly payments, not a prior Yearly price.
+The requested Limited time offer has no fabricated countdown; no closing date was
+supplied. Source, browser and packaging evidence is in
+`docs/reports/2026-10-29-billing-offer/` at workspace root. Device and store gates
+remain separate.
+
 Current implementation: strict immutable JS DTO/input contract, native rights policy and DTO, pinned native RevenueCat adapter/configuration and public SDK normalizer/provider transport, authenticated bounded storage and strict cache codec/controller storage adapter, typed purchase journal with authenticated codec and compare-and-swap persistence, catalog revision fingerprint, and async controller with foreground expiry and immutable deadline reads. Startup and explicit Restore now connect through the process-owned BillingRuntime, existing native bridge and strict launcherApps facade. Checkout implementation is present; remaining release acceptance is tracked separately from source completeness.
 
 Foreground subscription expiry (2026-10-09): the native actor revokes access at the
@@ -181,13 +202,13 @@ It starts denied during bootstrap; only a successful durable-state load and app 
 can establish global OFF. Activation reserves the gate before persistence, then performs
 disk/Keystore work outside the mutex. Successful activation commits ACTIVE; an ambiguous
 write failure commits actual ERROR and conservatively protects selected apps, requiring
-authoritative restart recovery. Successful durable friend/legacy unlock alone commits
+authoritative restart recovery. Successful durable verified local unlock alone commits
 OFF. Setup, cancellation and per-app essential exceptions do not change this authority.
 The actor predicate is a dry check. Final main-thread authorization encloses the host's
 entry claim and immediate synchronous SDK invocation under the same mutex as activation
 reservation/state commit. No disk, scans or network wait runs under that mutex; lock order
 is mode gate then request mutex. This orders SDK entry against activation without pausing
-the friend lock or creating a payment-lifetime exemption. Restore is independently owned
+the mode restriction or creating a payment-lifetime exemption. Restore is independently owned
 and does not require this purchase-only gate. No lock exception engine, polling, SDK/config
 initialization from Activity or automatic checkout retry is added. Provider obligations
 and physical-device/sandbox acceptance remain open gates; rollout is false.
@@ -222,3 +243,21 @@ callback/recovery tests. No device installation or payment is performed in this 
 `DumbModeLaunchGateTest` verifies loading/error fail-closed behavior, activation reservation
 while worker I/O is stalled, and serialization against synchronous SDK entry. The host
 fixture also verifies that an optimistic actor dry read cannot bypass final authorization.
+
+
+### Cache-first native startup (2026-11-02)
+
+The whole launcher remains paid. MainActivity prepares authenticated persisted access concurrently with Chromium on the existing billing worker. No new legacy decision is sealed before packaged pre-writer capture. An encrypted identity binding contains only the previously configured anonymous ID, not an unlock flag; BillingCacheStorage revalidates the ACCESS record against the current config/owner and BillingPolicy enforces subscription time/expiry.
+
+The existing bootstrap policy response may include a validated snapshot. React can commit real Home from it before listener registration or SDK construction. The SDK/controller handoff does not publish an unloaded controller as access denial. A failed bridge/bootstrap transport does not override established rights; definitive native updates still revoke. A one-shot local expiry notification advances the stream and revokes expired cached subscription UI even if SDK initialization hangs; canonical load cancels that temporary timer.
+
+Initial loading and lazy paywall loading have no Access/Checking splash. Native branded cover and visual reveal callback are removed; first-focus async startup and terminal failure recovery remain. There is one Home host, no startup screenshot, second SDK or polling. Cold Chromium startup still costs real time: the bounded emulator sample was1323ms to Home DOM commit, not zero latency. Fixture measurements do not prove a paid transaction or physical-device tail latency.
+
+### No-card trial (local, 2026-11-09, ON by default)
+
+A fourth native access source with no server, no Google and no network. A device with no stored record is `eligible`; `trialStart` (the only bridge command) makes `TrialController` persist an ACTIVE record in the authenticated `trial.json` (`TrialStore`, `BillingStore.FileKind.TRIAL`) and count **72 hours of powered-on time** with `TrialClock` (`elapsedRealtime`; a fixed 5-minute penalty per reboot; time slept while the process was killed before a reboot is not charged; the wall clock never drives expiry). Clearing app data or reinstalling gives a new trial (accepted owner decision).
+
+Checkpoints are written on the trial worker: every 5 minutes while ACTIVE (timer), on Home pause/resume, on screen on/off, retried every 30 s if a save fails. The screen receiver (`TrialScreenCheckpoints` through `AndroidScreenRegistrar`) exists only while ACTIVE.
+
+`TrialOverlay` is applied once, inside `BillingRuntime.read()`, and adds `Source.TRIAL` only when no other source grants access; an `ELIGIBLE`/`UNKNOWN` phase is demoted to `UNAVAILABLE` when other access exists or, for `ELIGIBLE`, an unresolved purchase exists. The wire `trial` key (`{phase, remainingHours}`) exists only when `BuildConfig.TRIAL_ENABLED` is true (`trialEnabled` in `billing.properties`, default true). JS (`trialFlow.js`, `launcherApps.js startTrialNative`) only asks native to start; it cannot grant access. The earlier server design (Worker, Play Integrity, Device Recall) lives in git tag `no-card-trial-v1`. Runbook: `docs/runbooks/enable-no-card-trial.md`.
+

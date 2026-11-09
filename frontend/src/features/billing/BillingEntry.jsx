@@ -4,10 +4,11 @@ import { loadAppearance } from '@/features/customization/appearanceStorage';
 import BillingOnboarding from './BillingOnboarding';
 import BillingPaywall from './BillingPaywall';
 import { refreshBillingCatalog } from '@/lib/launcherApps';
+import { checkTrialEligibility } from './trialFlow';
 
 // Lazy UI boundary: do not load frame/audio/onboarding assets on disabled or IME paths.
 export default function BillingEntry({ billingView, onboardingFinished, onCompleteOnboarding,
-  onBillingView, onRetryInitialization, onExistingFriendRecovery }) {
+  onBillingView, onRetryInitialization, onDumbModeRecovery }) {
   const [appearance] = useState(loadAppearance);
   const [guideId, setGuideId] = useState();
   const onboardingRef = useRef(null), paywallRef = useRef(null);
@@ -29,6 +30,6 @@ export default function BillingEntry({ billingView, onboardingFinished, onComple
   return <NokiaFrame appearance={appearance} guideId={onboarding ? guideId : undefined} onKeypadPress={handleKey}>
     {onboarding ? <BillingOnboarding ref={onboardingRef} onComplete={onCompleteOnboarding} onStepChange={setGuideId} />
       : <BillingPaywall ref={paywallRef} billingView={billingView} onBillingView={onBillingView}
-        onRetryInitialization={onRetryInitialization} onExistingFriendRecovery={onExistingFriendRecovery} />}
+        onRetryInitialization={onRetryInitialization} onDumbModeRecovery={onDumbModeRecovery} />}
   </NokiaFrame>;
 }

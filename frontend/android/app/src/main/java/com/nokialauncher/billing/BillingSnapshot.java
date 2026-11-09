@@ -25,8 +25,20 @@ public final class BillingSnapshot {
         public final String wire; PurchaseStage(String wire) { this.wire = wire; } }
     public enum RenewState { ON("on"), OFF("off"), UNKNOWN("unknown");
         public final String wire; RenewState(String wire) { this.wire = wire; } }
-    public enum Source { LEGACY_DEVICE("legacyDevice"), STORE_LIFETIME("storeLifetime"), SUBSCRIPTION("subscription");
+    public enum Source { LEGACY_DEVICE("legacyDevice"), STORE_LIFETIME("storeLifetime"), SUBSCRIPTION("subscription"), TRIAL("trial");
         public final String wire; Source(String wire) { this.wire = wire; } }
+    public enum TrialPhase { UNKNOWN("unknown"), ELIGIBLE("eligible"), ACTIVE("active"), USED("used"),
+        UNAVAILABLE("unavailable"), EXPIRED("expired");
+        public final String wire; TrialPhase(String wire) { this.wire = wire; } }
+    /** Presentation DTO. Native owns every field; a null snapshot trial means the feature is off. */
+    public static final class Trial {
+        public final TrialPhase phase; public final Long remainingHours;
+        Trial(TrialPhase phase, Long remainingHours) {
+            this.phase = Objects.requireNonNull(phase); this.remainingHours = remainingHours;
+            if ((phase == TrialPhase.ACTIVE) != (remainingHours != null)) throw new IllegalArgumentException("Trial hours only while active");
+            if (remainingHours != null && (remainingHours < 0 || remainingHours > 72)) throw new IllegalArgumentException("Invalid trial hours");
+        }
+    }
 
     public static final class Legacy {
         public final LegacyStatus status; public final boolean persisted;
@@ -66,10 +78,18 @@ public final class BillingSnapshot {
     }
     public static final class CatalogItem {
         public final Plan key; public final String title, priceText, periodText, catalogRevision; public final boolean available;
+        public final String currencyCode; public final long priceAmountMicros;
         public CatalogItem(Plan key, String title, String priceText, String periodText, boolean available, String catalogRevision) {
+            this(key, title, priceText, periodText, available, catalogRevision, null, -1L);
+        }
+        public CatalogItem(Plan key, String title, String priceText, String periodText, boolean available, String catalogRevision,
+                String currencyCode, long priceAmountMicros) {
             this.key = Objects.requireNonNull(key); this.title = boundedText(title, 160, false);
             this.priceText = boundedText(priceText, 128, !available); this.periodText = boundedText(periodText, 128, true);
             this.catalogRevision = requiredText(catalogRevision); this.available = available;
+            if (currencyCode == null ? priceAmountMicros != -1L : !currencyCode.matches("[A-Z]{3}") || priceAmountMicros < 0)
+                throw new IllegalArgumentException("Invalid catalog currency metadata");
+            this.currencyCode = currencyCode; this.priceAmountMicros = priceAmountMicros;
         }
     }
     public static final class Access {
@@ -87,8 +107,15 @@ public final class BillingSnapshot {
     public final Legacy legacy; public final Access access; public final Capabilities capabilities;
     public final Operation operation; public final UnresolvedPurchase unresolvedPurchase;
     public final Store store; public final Issue issue; public final List<CatalogItem> catalog;
+    /** Null unless the native trial feature is enabled; then toMap() adds the "trial" key. */
+    public final Trial trial;
     BillingSnapshot(String epoch, long sequence, Legacy legacy, Access access, Capabilities capabilities,
             Operation operation, UnresolvedPurchase unresolved, Store store, Issue issue, List<CatalogItem> catalog) {
+        this(epoch, sequence, legacy, access, capabilities, operation, unresolved, store, issue, catalog, null);
+    }
+    BillingSnapshot(String epoch, long sequence, Legacy legacy, Access access, Capabilities capabilities,
+            Operation operation, UnresolvedPurchase unresolved, Store store, Issue issue, List<CatalogItem> catalog, Trial trial) {
+        this.trial = trial;
         this.controllerEpoch = requiredText(epoch);
         if (sequence < 0 || sequence > 9007199254740991L) throw new IllegalArgumentException("Invalid bridge sequence");
         this.sequence = sequence; this.legacy = legacy; this.access = access; this.capabilities = capabilities;
@@ -99,9 +126,13 @@ public final class BillingSnapshot {
     public Map<String, Object> toMap() {
         List<String> sources = new ArrayList<>(); for (Source source : access.sources) sources.add(source.wire);
         List<Map<String, Object>> items = new ArrayList<>();
-        for (CatalogItem item : catalog) items.add(map("key", item.key.wire, "title", item.title, "priceText", item.priceText,
-                "periodText", item.periodText, "available", item.available, "catalogRevision", item.catalogRevision));
-        return map("schema", schema, "controllerEpoch", controllerEpoch, "sequence", sequence,
+        for (CatalogItem item : catalog) {
+            Map<String, Object> row = map("key", item.key.wire, "title", item.title, "priceText", item.priceText,
+                "periodText", item.periodText, "available", item.available, "catalogRevision", item.catalogRevision);
+            if (item.currencyCode != null) { row.put("currencyCode", item.currencyCode); row.put("priceAmountMicros", item.priceAmountMicros); }
+            items.add(row);
+        }
+        Map<String, Object> result = map("schema", schema, "controllerEpoch", controllerEpoch, "sequence", sequence,
             "legacy", map("status", legacy.status.wire, "persisted", legacy.persisted),
             "access", map("full", access.full, "sources", sources),
             "capabilities", map("checkout", capabilities.checkout, "restore", capabilities.restore, "manage", capabilities.manage,
@@ -112,6 +143,8 @@ public final class BillingSnapshot {
                 "subscriptionActive", store.subscriptionActive, "expiresAtMs", store.expiresAtMs, "renewState", store.renewState.wire,
                 "plan", store.plan == null ? null : store.plan.wire, "billingProblem", store.billingProblem, "pausedUntilMs", store.pausedUntilMs),
             "issue", issue.wire, "catalog", items);
+        if (trial != null) result.put("trial", map("phase", trial.phase.wire, "remainingHours", trial.remainingHours));
+        return result;
     }
     private static Map<String, Object> map(Object... pairs) {
         Map<String, Object> result = new LinkedHashMap<>();

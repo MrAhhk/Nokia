@@ -285,6 +285,9 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         if ("clear".equals(mode) || "reveal".equals(mode) || "debugFidelity".equals(mode)) {
             if (data.length() != 1) { call.reject("invalid_snapshot_input"); return; }
             spec = null;
+        } else if ("status".equals(mode)) {
+            if (data.length() != 2 || !data.optString("skin", "").matches("[A-Za-z0-9:._|-]{1,120}")) { call.reject("invalid_snapshot_input"); return; }
+            spec = null;
         } else if ("capture".equals(mode)) {
             if (data.length() > 5 || data.toString().length() > 8192) { call.reject("invalid_snapshot_input"); return; }
             android.util.DisplayMetrics metrics = getContext().getResources().getDisplayMetrics();
@@ -309,6 +312,13 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
             if ("debugFidelity".equals(mode)) {
                 activity.debugFidelityDump(outcome -> { JSObject done = new JSObject(); done.put("outcome", outcome); call.resolve(done); });
                 return;
+            }
+            if ("status".equals(mode)) {
+                // Runs at most once per cold start, so the small meta-file read on the main thread is acceptable.
+                String stored = com.nokialauncher.home.StartupSnapshot.storedSignature(activity.getApplicationContext());
+                boolean current = activity.startupSnapshotSignature(data.optString("skin", "")).equals(stored);
+                result.put("outcome", !activity.startupSnapshotShowing() ? "uncovered" : current ? "covered-current" : "covered-stale");
+                call.resolve(result); return;
             }
             if ("reveal".equals(mode)) { activity.revealStartupSnapshot(source); result.put("outcome", "revealed"); call.resolve(result); return; }
             if (spec == null) { activity.clearStartupSnapshot(); result.put("outcome", "cleared"); call.resolve(result); return; }

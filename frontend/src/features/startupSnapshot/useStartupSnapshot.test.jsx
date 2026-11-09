@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import useStartupSnapshot, { currentSkin, resetStartupSnapshotSession, SNAPSHOT_SETTLE_MS, SNAPSHOT_SKIN_KEY } from './useStartupSnapshot';
+import useStartupSnapshot, { captureCovered, currentSkin, resetStartupSnapshotSession, SNAPSHOT_SETTLE_MS, SNAPSHOT_SKIN_KEY } from './useStartupSnapshot';
 import { buildCapturePayload } from './snapshotPayload';
 import { updateStartupSnapshot } from '@/lib/launcherApps';
 
@@ -133,5 +133,31 @@ describe('currentSkin on a real Home fixture', () => {
     expect(afterCarrier).not.toBe(afterShortcut);
     lcd.append(el('div', 'home-notice', 'Set up Home'));
     expect(currentSkin(fx)).not.toBe(afterCarrier);
+  });
+});
+
+describe('captureCovered', () => {
+  beforeEach(() => { frame.querySelector('.lcd-screen').classList.add('lcd-home'); });
+  const answer = status => updateStartupSnapshot.mockImplementation(async request => {
+    if (request.mode === 'status') return status;
+    if (request.mode === 'capture') { plateSeenDuringCall = frame.hasAttribute('data-startup-plate'); return 'copied'; }
+    return 'cleared';
+  });
+  const run = async () => { let p; await act(async () => { p = captureCovered(); }); for (let i = 0; i < 6; i += 1) await act(async () => { jest.advanceTimersByTime(20); }); return p; };
+
+  test('recaptures from the webview only when the covered picture is stale', async () => {
+    answer('covered-stale');
+    expect(await run()).toBe(true);
+    const sent = updateStartupSnapshot.mock.calls.map(call => call[0]);
+    expect(sent[0].mode).toBe('status');
+    expect(sent[1]).toMatchObject({ mode: 'capture', source: 'webview' });
+    expect(plateSeenDuringCall).toBe(true);
+    expect(frame.hasAttribute('data-startup-plate')).toBe(false);
+  });
+
+  test.each(['covered-current', 'uncovered', null])('%s captures nothing', async status => {
+    answer(status);
+    expect(await run()).toBe(false);
+    expect(updateStartupSnapshot).toHaveBeenCalledTimes(1);
   });
 });

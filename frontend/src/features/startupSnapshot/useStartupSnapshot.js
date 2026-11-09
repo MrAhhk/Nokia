@@ -124,6 +124,30 @@ async function capture(root, lcd, skin) {
   }
 }
 
+/** Under the startup picture the user cannot see the page, so the plate can be taken without any visible change. */
+export async function captureCovered() {
+  if (inFlight) return false;
+  const root = document.querySelector('.nokia-launcher');
+  const lcd = root?.querySelector('.lcd-screen.lcd-home');
+  if (!root || !lcd || root.dataset.guide) return false;
+  const skin = currentSkin(root);
+  inFlight = true;
+  try {
+    const status = await updateStartupSnapshot({ mode: 'status', skin });
+    if (status !== 'covered-stale') return false;
+    const { texts, battery } = measure(lcd);
+    const payload = buildCapturePayload({ skin, texts, battery, dpr: window.devicePixelRatio });
+    if (!payload) return false;
+    root.setAttribute(PLATE_ATTRIBUTE, '');
+    try {
+      await frames(3);
+      const outcome = await updateStartupSnapshot({ ...payload, source: 'webview' });
+      if (outcome === 'copied') { sessionSkin = skin; writeStored(skin); return true; }
+      return false;
+    } finally { root.removeAttribute(PLATE_ATTRIBUTE); }
+  } finally { inFlight = false; }
+}
+
 export default function useStartupSnapshot(onHome, skinKey) {
   useEffect(() => {
     if (!isNativeLauncher()) return;

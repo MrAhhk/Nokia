@@ -1,4 +1,5 @@
 import { isNativeLauncher, updateStartupSnapshot } from '@/lib/launcherApps';
+import { captureCovered } from './useStartupSnapshot';
 
 // Tells native it may remove the cold-start skin picture: only after the page's first contentful paint, web fonts and
 // the skin's texture images are ready, plus two frames. Without this the picture could vanish while the real skin still
@@ -38,6 +39,7 @@ export default function revealWhenPainted() {
       Promise.all([document.fonts?.ready ?? Promise.resolve(), skinImages()]),
       new Promise(resolve => setTimeout(resolve, MAX_IMAGE_WAIT_MS)),
     ]);
+    try { await captureCovered(); } catch { /* reveal regardless */ }
     await frames(2);
     await updateStartupSnapshot({ mode: 'reveal' });
   })().catch(() => {});

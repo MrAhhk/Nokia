@@ -307,6 +307,8 @@ public class MainActivity extends BridgeActivity {
                 metrics.widthPixels, metrics.heightPixels, metrics.densityDpi, skin);
     }
 
+    public boolean startupSnapshotShowing() { return snapshotView != null; }
+
     public void clearStartupSnapshot() {
         final android.content.Context app = getApplicationContext();
         try { snapshotWorker.execute(() -> com.nokialauncher.home.StartupSnapshot.clear(app)); }

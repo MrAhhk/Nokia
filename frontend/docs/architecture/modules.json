@@ -640,6 +640,7 @@
         "src/features/startupSnapshot/snapshotPayload.test.js",
         "src/features/startupSnapshot/useStartupSnapshot.test.jsx",
         "src/features/startupSnapshot/revealWhenPainted.test.js",
+        "src/features/startupSnapshot/revealWhenPainted.covered.test.js",
         "android/app/src/test/java/com/nokialauncher/home/StartupSnapshotTest.java",
         "src/startupSafety.test.js"
       ]

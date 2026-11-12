@@ -1,0 +1,11 @@
+{
+  "publicKeyDerBase64Url": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE_RgFUNAKauue0Gjt3bqgyRIDpJSM6cJwaLjYAJmGQfEjN-FkvbaYKQn9gdVsgg5dSu5jO8W49f55wHgwMk3wvQ",
+  "nonce": "AAAAAAAAAAAAAAAAAAAAAA",
+  "v": 1,
+  "packageName": "com.nokialauncher",
+  "nonceHash": "ilvbTMFRZBJsbvJmjendJA0pnOY5ekLJWpQRuT0IDtg",
+  "issuedAtMs": 1787310000000,
+  "durationMs": 259200000,
+  "keyId": "test-key-1",
+  "signature": "MEUCIAaIfV9i08sVYL-XxhpgFkI-ZRcJ0pS_7CnAJ0uGb9iFAiEAyGyCN-F4zEntP_fd3B4vXPdNb_RYWuwgsQaGeQwpnMU"
+}

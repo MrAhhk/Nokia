@@ -1,0 +1,11 @@
+{
+  "publicKeyDerBase64Url": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE99sMkdbjoJWHAiNaFRVDIDS-TeKqJ2teWpzcClxpQcrkyJWkqtYaSH-WzjIbS7DxUy_JSyNgNojg0OYCuwhCaQ",
+  "nonce": "WorkerVectorNonce_012345678",
+  "v": 1,
+  "packageName": "com.nokialauncher",
+  "nonceHash": "QVvyJR2XQMIJ3srpuGGCA8ZVxRil-9pSrJV40OMp_iE",
+  "issuedAtMs": 1787310000000,
+  "durationMs": 259200000,
+  "keyId": "worker-key-1",
+  "signature": "MEYCIQCGGSuQoXK4GEudF3AJZptNqWCaa0vrrSqAw7xIz_eyLAIhAO6JUhsGSuoZe80rQQo31Mi63zbgnsiAzpdC_OdC-KIy"
+}

@@ -11,10 +11,10 @@ test("interrupted enforcement retains visibility policy, unlock restores apps", 
   expect(visibleDumbModeApps(apps, { ...active, active: false })).toEqual(apps);
   expect(dumbModeSettingLabel({ ...active, state: "DEGRADED" })).toContain("Interrupted");
 });
-test("pending native load cannot flash installed apps or Snake; builtins remain usable", () => {
+test("pending native load cannot flash installed apps; Snake and builtins remain usable", () => {
   const loading = { state: "LOADING" };
   expect(visibleDumbModeApps(apps, loading)).toEqual([]);
-  expect(isDumbModeBlocked({ id: "snake" }, loading)).toBe(true);
+  expect(isDumbModeBlocked({ id: "snake" }, loading)).toBe(false);
   expect(isDumbModeBlocked({ id: "contacts" }, loading)).toBe(false);
 });
 test("wrapped Home defaults use package identity", () => {

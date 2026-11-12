@@ -47,6 +47,7 @@ describe("unified Nokia key grammar", () => {
     const expected = {
       home: { SOFT_LEFT: "GOTO", GREEN: "PHONE", SOFT_RIGHT: "SETTINGS" },
       dial: { SOFT_LEFT: "SEND", GREEN: "SEND", SOFT_RIGHT: "DELETE" },
+      contacts: { SOFT_LEFT: "DELETE", GREEN: "SEND", SOFT_RIGHT: "BACK" },
       browser: { SOFT_LEFT: "DELETE", GREEN: "PHONE", SOFT_RIGHT: "BACK" },
       menu: { SOFT_LEFT: "DELETE", GREEN: "PHONE", SOFT_RIGHT: "BACK" },
       settings: { SOFT_LEFT: "DELETE", GREEN: "PHONE", SOFT_RIGHT: "BACK" },

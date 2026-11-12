@@ -58,6 +58,14 @@ public final class LegacyGrantStore {
         this.store = store;
     }
 
+    /** Read-only cold preparation. Missing evidence must await packaged pre-writer capture. */
+    public BillingSnapshot.Legacy readPersisted() {
+        BillingStore.ReadResult existing = store.read(BillingStore.FileKind.LEGACY);
+        if (existing.status != BillingStore.Status.PRESENT) return null;
+        try { return new BillingSnapshot.Legacy(marker(existing.json), true); }
+        catch (IOException invalid) { return null; }
+    }
+
     /** Existing authenticated marker always wins, even over malformed new capture/rules.
      * Synchronizing the shared BillingStore serializes read/decide/write across owner instances.
      * Retry uses original capture only. UNKNOWN preserves bytes and never overwrites evidence.

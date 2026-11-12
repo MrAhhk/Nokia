@@ -58,7 +58,7 @@ public class AccessibilityConsentTest {
         assumeTrue("com.nokialauncher.uismoke".equals(context.getPackageName()));
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             java.util.concurrent.atomic.AtomicReference<android.webkit.WebView> host = new java.util.concurrent.atomic.AtomicReference<>();
-            scenario.onActivity(activity -> host.set(activity.getBridge().getWebView()));
+            host.set(DeviceWebView.await(scenario));
             android.webkit.WebView web = host.get();
             long deadline = android.os.SystemClock.uptimeMillis() + 15000;
             while (android.os.SystemClock.uptimeMillis() < deadline) {

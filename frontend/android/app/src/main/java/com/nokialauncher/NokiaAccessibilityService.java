@@ -19,8 +19,7 @@ public class NokiaAccessibilityService extends AccessibilityService {
     private static volatile NokiaAccessibilityService activeInstance;
     private static volatile NokiaAccessibilityService connectedInstance;
     private com.nokialauncher.dumbmode.DumbModeController dumbMode;
-    private String lastBlockedPackage;
-    private long lastRedirectAt;
+    private com.nokialauncher.dumbmode.DumbModeEnforcer enforcer;
 
     @Override
     protected void onServiceConnected() {
@@ -28,23 +27,14 @@ public class NokiaAccessibilityService extends AccessibilityService {
         connectedInstance = this;
         dumbMode = com.nokialauncher.dumbmode.DumbModeController.get(this);
         activeInstance = AccessibilityConsent.hasConsent(this) ? this : null;
+        if (enforcer != null) enforcer.close();
+        enforcer = new com.nokialauncher.dumbmode.DumbModeEnforcer(this, dumbMode, () -> activeInstance == this);
         dumbMode.availabilityChanged();
     }
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
-        if (activeInstance != this || event == null || event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-                || dumbMode == null || event.getPackageName() == null) return;
-        String packageName = event.getPackageName().toString();
-        if (!dumbMode.isBlocked(packageName)) {
-            if (getPackageName().equals(packageName)) lastBlockedPackage = null;
-            return;
-        }
-        long now = android.os.SystemClock.elapsedRealtime();
-        if (packageName.equals(lastBlockedPackage) && now - lastRedirectAt < 1000) return;
-        lastBlockedPackage = packageName;
-        lastRedirectAt = now;
-        performGlobalAction(GLOBAL_ACTION_HOME);
+        if (event != null && enforcer != null) enforcer.event(event);
     }
 
     @Override
@@ -54,6 +44,7 @@ public class NokiaAccessibilityService extends AccessibilityService {
 
     @Override
     public boolean onUnbind(android.content.Intent intent) {
+        if (enforcer != null) { enforcer.close(); enforcer = null; }
         if (activeInstance == this) activeInstance = null;
         if (connectedInstance == this) connectedInstance = null;
         if (dumbMode != null) dumbMode.availabilityChanged();
@@ -62,6 +53,7 @@ public class NokiaAccessibilityService extends AccessibilityService {
 
     @Override
     public void onDestroy() {
+        if (enforcer != null) { enforcer.close(); enforcer = null; }
         if (connectedInstance == this) connectedInstance = null;
         if (activeInstance == this) {
             activeInstance = null;
@@ -78,7 +70,13 @@ public class NokiaAccessibilityService extends AccessibilityService {
         NokiaAccessibilityService service = connectedInstance;
         if (service == null) return;
         activeInstance = AccessibilityConsent.hasConsent(service) ? service : null;
+        if (service.enforcer != null) service.enforcer.refresh();
         if (service.dumbMode != null) service.dumbMode.availabilityChanged();
+    }
+
+    public static boolean returnHome() {
+        NokiaAccessibilityService service = activeInstance;
+        return service != null && service.performGlobalAction(GLOBAL_ACTION_HOME);
     }
 
     public static boolean openRecentApps() {

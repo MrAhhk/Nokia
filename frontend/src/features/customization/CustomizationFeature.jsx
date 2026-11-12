@@ -27,9 +27,10 @@ const CustomizationFeature = forwardRef(({ appearance, onChange, onExit, current
   }));
   if (colorsOpen) return <KeyboardColorFeature ref={colorRef} color={keyboardColor} onChange={onKeyboardColorChange} currentTime={currentTime} onExit={() => setColorsOpen(false)} />;
   return <div className="lcd-screen lcd-list-screen customization-screen" data-testid="screen-customization">
-    <MiniscreenClock currentTime={currentTime} />
-    <div className="customization-heading">Customization</div>
-    <p className="customization-description">Choose your phone</p>
+    <header className="customization-header">
+      <h2 className="customization-heading">Customization</h2>
+      <MiniscreenClock currentTime={currentTime} />
+    </header>
     <div className="customization-choices" role="radiogroup" aria-label="Phone appearance">
       {APPEARANCES.map((value, index) => <button key={value} type="button" role="radio"
         aria-checked={appearance === value} data-testid={`appearance-${value}`}
@@ -41,7 +42,7 @@ const CustomizationFeature = forwardRef(({ appearance, onChange, onExit, current
       </button>)}
       <button type="button" className={`customization-choice ${selected === 2 ? 'is-focused' : ''}`} onClick={() => { setSelected(2); setColorsOpen(true); }} data-testid="open-keyboard-color">Keyboard color <span className="customization-check">›</span></button>
     </div>
-    <p className="customization-message" role="status">{message || 'Switch back any time.'}</p>
+    {message && <p className="customization-message" role="status">{message}</p>}
     <div className="lcd-list-softkeys"><span>↑ ↓</span><button type="button" onClick={() => selected === 2 ? setColorsOpen(true) : choose(APPEARANCES[selected])}>{selected === 2 ? 'Open' : 'Apply'}</button><button type="button" onClick={onExit}>Back</button></div>
   </div>;
 });

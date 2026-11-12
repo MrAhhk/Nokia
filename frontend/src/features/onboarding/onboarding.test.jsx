@@ -16,6 +16,7 @@ beforeEach(() => {
   jest.spyOn(native, "makePhoneCall").mockResolvedValue({});
   jest.spyOn(native, "lockScreen").mockResolvedValue({});
   jest.spyOn(native, "getDumbModeState").mockResolvedValue({ state: "OFF", active: false, revision: 1, blockedIds: [], defaultLauncherAvailable: true });
+  jest.spyOn(native, "getDumbModeApps").mockResolvedValue({ apps: [] });
   jest.spyOn(native, "activateDumbMode").mockResolvedValue({});
   jest.spyOn(native, "openSystemSetting").mockResolvedValue({});
   jest.spyOn(native, "acceptAccessibilityDisclosure").mockResolvedValue({});
@@ -45,23 +46,34 @@ test("skipping persists completion and does not reappear after remount", async (
   act(() => root.unmount()); root = createRoot(container); await mount();
   expect(container.querySelector('[data-testid="onboarding-guide"]')).toBeNull();
 });
-test("guide explains accountability, real keys progress and practice stays inert", async () => {
+test("four-step guide shows a local comparison, key practice, and the Dumb Mode example", async () => {
   await mount();
-  expect(container.querySelector('.onboarding-coach h2').textContent).toBe("A calmer phone.");
-  await click('[data-testid="keypad-btn-select"]');
-  expect(container.querySelector('.onboarding-coach').textContent).toContain("No in-app reset");
-  expect(container.querySelector('.onboarding-coach').textContent).toContain("eight-digit code");
-  await click('.onboarding-coach__next');
-  const practice = [...container.querySelectorAll('button')].find(b => b.textContent === 'Try the keys');
-  await act(async () => practice.click());
+  expect(container.querySelector('.onboarding-coach h2').textContent).toBe("Same phone.\nDifferent pace.");
+  const scenes = [...container.querySelectorAll('.onboarding-preview__scene')].map(el => el.getAttribute('aria-label'));
+  expect(scenes).toEqual(['Illustrative busy Home', 'Illustrative calm Home']);
+  expect(container.textContent).toContain('A familiar kind of busy');
+  expect(container.textContent).toContain('Your apps are still here');
+  expect(container.querySelector('.onboarding-coach__next').textContent).toBe('Get started');
+  await act(async () => [...container.querySelectorAll('button')].find(b => b.textContent === 'Try the keys').click());
   for (const key of ['2', 'select', '2']) await click(`[data-testid="keypad-btn-${key}"]`);
-  expect(container.querySelector('.onboarding-coach h2').textContent).toContain("Your keys.");
   expect(container.querySelector('.lcd-dial-number')).toBeNull();
   expect(native.makePhoneCall).not.toHaveBeenCalled();
   expect(native.launchInstalledApp).not.toHaveBeenCalled();
   expect(native.lockScreen).not.toHaveBeenCalled();
   expect(native.activateDumbMode).not.toHaveBeenCalled();
   expect(native.openSystemSetting).not.toHaveBeenCalled();
+  await act(async () => [...container.querySelectorAll('button')].find(b => b.textContent === 'Done practising').click());
+  await click('.onboarding-coach__next');
+  expect(container.querySelector('.onboarding-coach h2').textContent).toBe('Dumb Mode');
+  const example = container.querySelector('[aria-label="Example with Dumb Mode on"]');
+  expect([...example.children].map(row => row.textContent.trim())).toEqual([
+    'GamesBlocked', 'Social appsBlocked', 'CallsAvailable',
+  ]);
+  expect(example.nextElementSibling.getAttribute('aria-label')).toBe('How to start');
+  expect(container.textContent).toContain('Tap the lock on Home, pick apps, then tap Turn on.');
+  expect(container.textContent).toContain('Hold * on Home to turn it on.');
+  await click('.onboarding-coach__next');
+  expect(container.querySelector('.onboarding-coach h2').textContent).toBe('Accessibility access');
 });
 
 test("finish goes Home with a dismissible setup card and persists completion", async () => {
@@ -111,13 +123,16 @@ test("failed Home verification leaves a usable finish and ignores stale reads", 
 
 test("handoff opens the existing Dumb Mode route only on explicit keypad selection", async () => {
   await mount();
-  expect(container.querySelector('[aria-label="Dumb Mode guide"]')).toBeNull();
+  expect(container.querySelector('[aria-label="Dumb Mode"]')).toBeNull();
   await click('.onboarding-coach__skip');
-  const action = [...container.querySelectorAll('button')].find(b => b.textContent === 'Set up Dumb Mode');
+  const notice = container.querySelector('[data-testid="onboarding-handoff"]');
+  expect(notice.textContent).toContain('Block the apps that steal your time.');
+  expect(notice.textContent).toContain('Calls stay available.');
+  const action = [...notice.querySelectorAll('button')].find(b => b.textContent === 'Block apps now');
   expect(action).toBeDefined();
   act(() => action.focus());
   await click('[data-testid="keypad-btn-select"]');
-  expect(container.querySelector('[aria-label="Dumb Mode guide"]')).not.toBeNull();
+  expect(container.querySelector('[aria-label="Dumb Mode"]')).not.toBeNull();
   expect(container.querySelector('[data-testid="onboarding-handoff"]')).toBeNull();
   expect(native.activateDumbMode).not.toHaveBeenCalled();
   expect(native.openSystemSetting).not.toHaveBeenCalled();

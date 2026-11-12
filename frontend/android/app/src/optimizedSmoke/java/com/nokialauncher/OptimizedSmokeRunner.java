@@ -49,7 +49,13 @@ public class OptimizedSmokeRunner extends Instrumentation {
         try {
             check("com.nokialauncher.uismoke".equals(getTargetContext().getPackageName()),"Isolated package required");
             activity=startActivitySync(new Intent().setClassName(getTargetContext(),"com.nokialauncher.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            Activity host=activity; runOnMainSync(()->web=findWeb(host.findViewById(android.R.id.content)));
+            Activity host=activity;
+            long bridgeDeadline=SystemClock.uptimeMillis()+15000;
+            do {
+                runOnMainSync(()->web=findWeb(host.findViewById(android.R.id.content)));
+                if(web!=null)break;
+                SystemClock.sleep(50);
+            } while(SystemClock.uptimeMillis()<bridgeDeadline);
             check(web!=null,"Packaged WebView missing");
             waitFor("!!document.querySelector('.onboarding-coach,.lcd-home')");
             js("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Skip guide'))?.click()");

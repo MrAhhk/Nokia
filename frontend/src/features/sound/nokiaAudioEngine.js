@@ -75,8 +75,14 @@ const scheduleContextSuspend = () => {
     clearTimeout(suspendTimer);
     suspendTimer = null;
   }
-  // AudioContext is kept active to avoid 20-50ms waking latency on Android.
-  // When app pauses, pauseAudioEngine() cleanly suspends AudioContext.
+  if (!audioCtx || activeSoundStoppers.size || pendingSoundStoppers.size) return;
+  // Keep rapid input warm, then release the idle audio renderer even on visible Home.
+  suspendTimer = setTimeout(() => {
+    suspendTimer = null;
+    if (!activeSoundStoppers.size && !pendingSoundStoppers.size && audioCtx?.state === "running") {
+      audioCtx.suspend?.().catch(() => {});
+    }
+  }, 3000);
 };
 
 /**
@@ -122,7 +128,7 @@ export const preloadKeypadAudio = () => {
   // The system IME plays the same keypad grammar through its native bridge.
   // Fetching local samples from a file:// WebView is both redundant and
   // rejected by Chromium, creating a burst of failed work on every cold show.
-  if (window.NokiaIMEBridge?.playKeypadTone) return;
+  if (window.NokiaIMEBridge?.playKeypadTone || window.Capacitor?.Plugins?.LauncherApps?.playKeypadTone) return;
   const keypadKeys = [
     "nokia_button_click",
     "key_beep",
@@ -196,9 +202,7 @@ export const playBuffer = (buffer, volume = 4, loop = false, isTransient = false
       sourceNode?.disconnect?.();
       gainNode?.disconnect?.();
     } catch (_err) {}
-    if (!isTransient) {
-      activeSoundStoppers.delete(stop);
-    }
+    activeSoundStoppers.delete(stop);
     scheduleContextSuspend();
   };
 
@@ -224,9 +228,7 @@ export const playBuffer = (buffer, volume = 4, loop = false, isTransient = false
       cleanup();
     };
 
-    if (!isTransient) {
-      activeSoundStoppers.add(stop);
-    }
+    activeSoundStoppers.add(stop);
     sourceNode.start(0);
   } catch (_e) {
     return null;
@@ -266,8 +268,12 @@ export const playTone = (frequencies, durationMs = 50, gainValue = 0.25, type = 
   gainNode.connect?.(ctx.destination);
 
   const oscillators = [];
-
+  let stopped = false;
+  let stopTimer = null;
   const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    clearTimeout(stopTimer);
     try {
       oscillators.forEach((osc) => {
         osc.stop?.();
@@ -275,9 +281,7 @@ export const playTone = (frequencies, durationMs = 50, gainValue = 0.25, type = 
       });
       gainNode.disconnect?.();
     } catch (_err) {}
-    if (!isTransient) {
-      activeSoundStoppers.delete(stop);
-    }
+    activeSoundStoppers.delete(stop);
     scheduleContextSuspend();
   };
 
@@ -292,10 +296,8 @@ export const playTone = (frequencies, durationMs = 50, gainValue = 0.25, type = 
     oscillators.push(osc);
   });
 
-  if (!isTransient) {
-    activeSoundStoppers.add(stop);
-  }
-  setTimeout(() => {
+  activeSoundStoppers.add(stop);
+  stopTimer = setTimeout(() => {
     stop();
   }, durationMs + 25);
 
@@ -438,16 +440,23 @@ export const playSequence = (sequence, volume = 4, loop = false, oscType = "squa
   if (!gainNode) return { stop: () => {} };
   gainNode.connect?.(ctx.destination);
 
-  const oscillators = [];
+  const notes = new Map();
+  const releaseNote = (osc) => {
+    if (!notes.has(osc)) return;
+    const noteGain = notes.get(osc);
+    notes.delete(osc);
+    try { osc.disconnect?.(); noteGain?.disconnect?.(); } catch (_e) {}
+  };
 
   const cleanup = () => {
+    if (isStopped) return;
     isStopped = true;
     if (loopTimeout) clearTimeout(loopTimeout);
-    oscillators.forEach((osc) => {
+    notes.forEach((_gain, osc) => {
       try {
         osc.stop?.();
-        osc.disconnect?.();
       } catch (_e) {}
+      releaseNote(osc);
     });
     try {
       gainNode.disconnect?.();
@@ -487,7 +496,8 @@ export const playSequence = (sequence, volume = 4, loop = false, oscType = "squa
 
         osc.start?.(accumulatedTime);
         osc.stop?.(accumulatedTime + durSec + 0.01);
-        oscillators.push(osc);
+        notes.set(osc, noteGain);
+        osc.onended = () => releaseNote(osc);
       }
 
       accumulatedTime += durSec + pauseSec;
@@ -500,7 +510,7 @@ export const playSequence = (sequence, volume = 4, loop = false, oscType = "squa
         if (!isStopped) startPlayback();
       }, totalDurationMs + 400);
     } else {
-      setTimeout(() => {
+      loopTimeout = setTimeout(() => {
         if (!loop && !isStopped) cleanup();
       }, totalDurationMs + 100);
     }

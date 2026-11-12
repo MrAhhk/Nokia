@@ -124,7 +124,7 @@
 .nokia-launcher[data-appearance="sidephone"] .physical-dpad__hit--left::before,
 .nokia-launcher[data-appearance="sidephone"] .physical-dpad__hit--right::before { height: 62%; width: 3px; top: 19%; left: 43%; }
 .nokia-launcher[data-appearance="sidephone"] .physical-dpad__hit--select::before { content: none; }
-.nokia-launcher[data-appearance="sidephone"] .physical-dpad:has(.physical-dpad__hit--select:active) .physical-dpad__cap { transform: translate(-50%,calc(-50% + 1px)); }
+.nokia-launcher[data-appearance="sidephone"] .physical-dpad:has(.physical-dpad__hit--select[data-pressed="true"]) .physical-dpad__cap { transform: translate(-50%,calc(-50% + 1px)); }
 .nokia-launcher[data-appearance="sidephone"] .physical-key:focus-visible .physical-key__face,
 .nokia-launcher[data-appearance="sidephone"] .physical-dpad__hit:focus-visible { outline: 2px solid #dedede; outline-offset: -3px; }
 /* LCD typography/layout is shared with Nokia Original; only casing and colors differ. */

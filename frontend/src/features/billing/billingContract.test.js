@@ -13,6 +13,19 @@ test('synthetic catalog can offer checkout before rights are remotely verified',
   expect(validateBillingView(fixture).ok).toBe(true);
   expect(selectBillingUi(fixture)).toMatchObject({ surface: 'billing', checkout: true });
 });
+
+test('optional native currency metadata must be complete, typed and does not grant rights', () => {
+  const v = fresh();
+  v.catalog[0] = {...v.catalog[0],currencyCode:'USD',priceAmountMicros:1990000};
+  expect(validateBillingView(v).ok).toBe(true);
+  expect(selectBillingUi(v).surface).toBe('billing');
+  delete v.catalog[0].priceAmountMicros;
+  expect(validateBillingView(v).ok).toBe(false);
+  v.catalog[0].priceAmountMicros = '1990000';
+  expect(validateBillingView(v).ok).toBe(false);
+  v.catalog[0].priceAmountMicros = 1990000; v.catalog[0].currencyCode = '$';
+  expect(validateBillingView(v).ok).toBe(false);
+});
 test('unavailable catalog entry can omit its price; available entry cannot', () => {
   const v = fresh(); v.catalog[0] = { ...v.catalog[0], available: false, priceText: '' };
   expect(validateBillingView(v).ok).toBe(true);

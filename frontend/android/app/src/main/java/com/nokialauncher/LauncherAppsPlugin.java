@@ -871,6 +871,10 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
             app.put("androidCategory", androidCategory);
             app.put("categoryGroup", com.nokialauncher.dumbmode.DumbModePolicy.group(androidCategory));
             app.put("is_system", isSystemApp(launcherApp.resolveInfo));
+            android.content.pm.ApplicationInfo info = launcherApp.resolveInfo.activityInfo.applicationInfo;
+            boolean system = (info.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0;
+            boolean updated = (info.flags & android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0;
+            app.put("removable", !system || updated);
             apps.put(app);
         }
 
@@ -893,13 +897,19 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
             }
             try {
                 getContext().getPackageManager().getApplicationInfo(packageName, 0);
-                // Android owns uninstall confirmation and system-app restrictions.
-                // Opening details needs no REQUEST_DELETE_PACKAGES privilege.
-                Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.fromParts("package", packageName, null));
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                getContext().startActivity(intent);
-                call.resolve();
+                Uri target = Uri.fromParts("package", packageName, null);
+                // Android shows its own one-step uninstall confirmation; a launcher cannot remove apps silently.
+                Intent uninstall = new Intent(Intent.ACTION_DELETE, target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                try {
+                    getContext().startActivity(uninstall);
+                    JSObject result = new JSObject(); result.put("opened", true); result.put("mode", "uninstall"); call.resolve(result);
+                    return;
+                } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+                    // No uninstaller on this device or it refused the request: fall through to the app-details page.
+                }
+                Intent details = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(details);
+                JSObject result = new JSObject(); result.put("opened", true); result.put("mode", "settings"); call.resolve(result);
             } catch (PackageManager.NameNotFoundException | RuntimeException failure) {
                 call.reject("app_removal_unavailable", failure);
             }

@@ -289,13 +289,45 @@ def verify(artifact: Path, manifest: Path | None = None) -> dict[str, object]:
     }
 
 
+def aab_device_admin_receivers(artifact: Path) -> list[str]:
+    """Inspect install-time declarations, including metadata-only admin receivers."""
+    with zipfile.ZipFile(artifact) as archive:
+        root = _proto_node(archive.read("base/manifest/AndroidManifest.xml"))
+    if root is None:
+        raise ValueError("unable to decode embedded protobuf manifest")
+    android = "http://schemas.android.com/apk/res/android"
+    found = []
+    for application in root["children"]:
+        if application["name"] != "application":
+            continue
+        for receiver in application["children"]:
+            if receiver["name"] != "receiver":
+                continue
+            attrs = receiver["attributes"]
+            admin = attrs.get((android, "permission")) == "android.permission.BIND_DEVICE_ADMIN"
+            admin |= any(child["name"] == "meta-data" and
+                         child["attributes"].get((android, "name")) == "android.app.device_admin"
+                         for child in receiver["children"])
+            if admin:
+                found.append(attrs.get((android, "name"), "<unnamed>"))
+    return found
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--artifact", required=True, type=Path)
     parser.add_argument("--json", action="store_true", help="emit deterministic JSON")
+    parser.add_argument("--forbid-device-admin", action="store_true",
+                        help="reject AAB device-admin declarations blocked by Samsung install policies")
     args = parser.parse_args()
     try:
+        if args.forbid_device_admin:
+            if args.artifact.suffix.lower() != ".aab":
+                raise ValueError("--forbid-device-admin requires the embedded AAB manifest")
+            admins = aab_device_admin_receivers(args.artifact)
+            if admins:
+                raise ValueError("Device-admin install declaration is forbidden: " + ", ".join(admins))
         result = verify(args.artifact, args.manifest)
     except (OSError, ValueError, ET.ParseError, zipfile.BadZipFile) as error:
         print(f"ERROR: {error}", file=sys.stderr)

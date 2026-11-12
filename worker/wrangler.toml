@@ -1,0 +1,33 @@
+name = "nokia-trial-worker"
+main = "src/index.ts"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+# Daily cleanup of idempotency rows older than 7 days.
+[triggers]
+crons = ["0 3 * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "nokia-trial"
+# Owner: replace with the id printed by `wrangler d1 create nokia-trial`.
+database_id = "4389c37b-7bee-4343-819c-e99d4dbcd260"
+migrations_dir = "migrations"
+
+# Non-secret variables. Secrets (TRIAL_SIGNING_KEY_PEM, PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON,
+# PLAY_INTEGRITY_CHALLENGE_SECRET) are set with `wrangler secret put` and never live in this file.
+[vars]
+TRIAL_ENABLED = "false"
+TRIAL_KEY_ID = "nokia-trial-1"
+PLAY_INTEGRITY_PACKAGE_NAME = "com.nokialauncher"
+PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER = "934214979524"
+CORS_ORIGINS = "https://localhost"
+
+# Per-IP rate limit (workers.dev has no zone, so a WAF rule is not possible). 30 requests / 60 s per IP;
+# a trial attempt uses about 3 requests.
+[[ratelimits]]
+name = "RATE_LIMITER"
+namespace_id = "1001"
+  [ratelimits.simple]
+  limit = 30
+  period = 60

@@ -46,31 +46,12 @@ public class NokiaIME extends InputMethodService {
     }
 
     private WebView mWebView;
+    private com.nokialauncher.home.DisplayCornerAdapter displayCorners;
     private FixedHeightInputView mInputArea;
     private final Handler mMainHandler = new Handler(Looper.getMainLooper());
     private boolean mWindowChromeConfigured;
     private IMEState mIMEState = IMEState.ACTIVE;
-    private ToneGenerator mToneGenerator;
-
-    private synchronized ToneGenerator getToneGenerator() {
-        if (mToneGenerator == null) {
-            try {
-                mToneGenerator = new ToneGenerator(AudioManager.STREAM_MUSIC, 100);
-            } catch (Exception ignored) {
-                mToneGenerator = null;
-            }
-        }
-        return mToneGenerator;
-    }
-
-    private synchronized void releaseToneGenerator() {
-        if (mToneGenerator != null) {
-            try {
-                mToneGenerator.release();
-            } catch (Exception ignored) {}
-            mToneGenerator = null;
-        }
-    }
+    private final KeypadAudio keypadAudio = new KeypadAudio();
 
     private static int resolveKeypadTone(String key) {
         if (key == null) return -1;
@@ -130,6 +111,7 @@ public class NokiaIME extends InputMethodService {
         ));
 
         if (mWebView != null) {
+            if (displayCorners != null) { displayCorners.close(); displayCorners = null; }
             if (mWebView.getParent() instanceof ViewGroup) {
                 ((ViewGroup) mWebView.getParent()).removeView(mWebView);
             }
@@ -141,7 +123,9 @@ public class NokiaIME extends InputMethodService {
     }
 
     private WebView createKeyboardWebView(Context context) {
+        if (displayCorners != null) displayCorners.close();
         WebView webView = new WebView(context);
+        displayCorners = new com.nokialauncher.home.DisplayCornerAdapter(webView, webView);
         webView.setBackgroundColor(Color.BLACK);
         webView.setLayoutParams(new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -172,6 +156,10 @@ public class NokiaIME extends InputMethodService {
     }
 
     private final class RecoveringKeyboardWebViewClient extends WebViewClient {
+        @Override public void onPageFinished(WebView view, String url) {
+            super.onPageFinished(view, url);
+            if (displayCorners != null) displayCorners.onPageReady();
+        }
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             return true; // The keyboard has no navigable destinations, including subframes.
@@ -209,6 +197,7 @@ public class NokiaIME extends InputMethodService {
 
     private void replaceWebViewAfterRendererExit(WebView failedView) {
         if (failedView == null) return;
+        if (failedView == mWebView && displayCorners != null) { displayCorners.close(); displayCorners = null; }
         if (mInputArea != null) mInputArea.removeView(failedView);
         failedView.destroy();
         if (failedView != mWebView || mInputArea == null) return;
@@ -425,8 +414,15 @@ public class NokiaIME extends InputMethodService {
     }
 
     @Override
+    public void onWindowHidden() {
+        keypadAudio.pause();
+        super.onWindowHidden();
+    }
+
+    @Override
     public void onDestroy() {
-        releaseToneGenerator();
+        if (displayCorners != null) displayCorners.close();
+        keypadAudio.close();
         if (mWebView != null) {
             mWebView.destroy();
             mWebView = null;
@@ -462,10 +458,7 @@ public class NokiaIME extends InputMethodService {
                     if (haptic) triggerKeyHaptic(60);
                     if ("off".equals(getSharedPreferences("nokia_keyboard_sound", MODE_PRIVATE).getString("keypadTone", "dtmf"))) return;
                     int tone = resolveKeypadTone(key);
-                    ToneGenerator generator = getToneGenerator();
-                    if (tone >= 0 && generator != null) {
-                        generator.startTone(tone, Math.min(1000, Math.max(1, durationMs)));
-                    }
+                    keypadAudio.play(tone, durationMs);
                 }
             });
         }

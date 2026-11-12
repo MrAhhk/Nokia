@@ -80,6 +80,8 @@ public class RevenueCatCatalogTest {
         assertSame(monthly, selection.sdkPackage); assertSame(monthly.getProduct(), selection.product);
         assertSame(monthly.getProduct().getDefaultOption(), selection.option);
         assertTrue(item(catalog, Plan.MONTHLY).periodText.contains("auto-renews"));
+        assertEquals("VND", item(catalog, Plan.MONTHLY).currencyCode);
+        assertEquals(49000000000L, item(catalog, Plan.MONTHLY).priceAmountMicros);
         assertEquals("One-time payment", item(catalog, Plan.LIFETIME).periodText);
         assertNull(catalog.resolve(Plan.MONTHLY, "stale"));
     }

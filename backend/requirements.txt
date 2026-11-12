@@ -5,6 +5,7 @@ motor==3.7.1
 pydantic>=2.11.0,<3.0.0
 requests>=2.34.2,<3.0.0
 google-auth>=2.35.0,<3.0.0
+cryptography>=42.0.0,<51.0.0
 
 # Local test dependencies
 httpx>=0.27.0,<1.0.0

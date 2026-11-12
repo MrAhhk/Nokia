@@ -40,7 +40,7 @@ public class BillingUiPerformanceTest {
     @Test public void twentyDirectionsRemainOrderedAndRenderWithoutHeavyEffects() throws Exception {
         assertEquals("This probe requires offline billingSmoke", "com.nokialauncher.billingsmoke", InstrumentationRegistry.getInstrumentation().getTargetContext().getPackageName());
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-            scenario.onActivity(activity -> web = activity.getBridge().getWebView());
+            web = DeviceWebView.await(scenario);
             waitFor("!!document.querySelector('.billing-onboarding, .billing-lcd')");
             js("document.querySelector('.billing-onboarding .onboarding-coach__skip')?.click()");
             // The actual guide's accessible action, independent of its CSS selector.

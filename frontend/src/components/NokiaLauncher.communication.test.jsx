@@ -28,7 +28,7 @@ describe.each(['nokia', 'sidephone'])('%s communication shortcuts', appearance =
   beforeEach(() => localStorage.setItem(APPEARANCE_KEY, appearance));
   test('first Messages tap chooses an installed app, saves it, then subsequent taps launch it', async () => {
     await mount();
-    await click('[data-testid="home-menu-item-messages"]');
+    await click('[data-testid="home-slot-1"]');
     expect(container.querySelector('[data-testid="screen-messages-picker"]')).not.toBeNull();
     expect(container.textContent).not.toContain('Built-in Messages');
     expect(api.launchInstalledApp).not.toHaveBeenCalled();
@@ -37,7 +37,7 @@ describe.each(['nokia', 'sidephone'])('%s communication shortcuts', appearance =
     expect(api.launchInstalledApp).toHaveBeenCalledWith(messageApp);
     expect(container.querySelector('[data-testid="screen-home"]')).not.toBeNull();
     api.launchInstalledApp.mockClear();
-    await click('[data-testid="home-menu-item-messages"]');
+    await click('[data-testid="home-slot-1"]');
     expect(api.launchInstalledApp).toHaveBeenCalledWith(messageApp);
     expect(container.querySelector('[data-testid="screen-messages-picker"]')).toBeNull();
   });
@@ -45,18 +45,20 @@ describe.each(['nokia', 'sidephone'])('%s communication shortcuts', appearance =
     localStorage.setItem(DEFAULT_MESSAGES_APP_KEY, legacy);
     await mount();
     expect(localStorage.getItem(DEFAULT_MESSAGES_APP_KEY)).toBeNull();
-    await click('[data-testid="home-menu-item-messages"]');
+    await click('[data-testid="home-slot-1"]');
     expect(container.querySelector('[data-testid="screen-messages-picker"]')).not.toBeNull();
     expect(api.launchInstalledApp).not.toHaveBeenCalled();
   });
-  test('long press changes remembered Messages app', async () => {
+  test('long press on the Messages slot opens the pin picker, not the Messages app chooser', async () => {
     localStorage.setItem(DEFAULT_MESSAGES_APP_KEY, messageApp.packageName);
     await mount();
-    await act(async () => container.querySelector('[data-testid="home-menu-item-messages"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
-    expect(container.querySelector('[data-testid="screen-messages-picker"]')).not.toBeNull();
+    await act(async () => container.querySelector('[data-testid="home-slot-1"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+    expect(container.querySelector('[data-testid="screen-pin-picker"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="screen-messages-picker"]')).toBeNull();
     await click('[data-testid="app-list-item-com.example.signal"]');
-    expect(localStorage.getItem(DEFAULT_MESSAGES_APP_KEY)).toBe(secondApp.packageName);
-    expect(api.launchInstalledApp).toHaveBeenCalledWith(secondApp);
+    expect(localStorage.getItem(DEFAULT_MESSAGES_APP_KEY)).toBe(messageApp.packageName);
+    expect(api.launchInstalledApp).not.toHaveBeenCalled();
+    expect(container.querySelector('[data-testid="home-slot-1"]').getAttribute('aria-label')).toBe('Open ' + secondApp.name);
   });
   test('DOWN opens built-in Contacts despite an external Phone preference; calling stays explicit', async () => {
     localStorage.setItem(DEFAULT_PHONE_APP_KEY, 'com.example.externalphone');
@@ -79,10 +81,28 @@ describe.each(['nokia', 'sidephone'])('%s communication shortcuts', appearance =
     expect(container.querySelector('[data-testid="screen-home"]')).not.toBeNull();
   });
   test('the default Phone icon opens built-in Contacts', async()=>{
-    await mount();await click('[data-testid="home-menu-item-phone"]');
+    await mount();await click('[data-testid="home-slot-0"]');
     expect(container.querySelector('[data-testid="screen-contacts"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="screen-dial"]')).toBeNull();
     expect(api.launchInstalledApp).not.toHaveBeenCalled();expect(api.makePhoneCall).not.toHaveBeenCalled();
+  });
+  test.each(['footer', 'green'])('Contacts %s Call calls the highlighted contact rather than reopening Contacts', async control => {
+    jest.spyOn(api, 'getDeviceContacts').mockResolvedValue([
+      { id: 'test-a', name: 'Alpha', number: '+12025550101' },
+      { id: 'test-b', name: 'Beta', number: '+12025550102' },
+    ]);
+    await mount();
+    await click('[data-testid="home-slot-0"]');
+    await click('[aria-label="Down"]');
+    const call = control === 'green'
+      ? container.querySelector('[data-testid="keypad-btn-tab"]')
+      : [...container.querySelectorAll('.lcd-list-softkeys--contacts button')]
+        .find(button => button.textContent === 'Call');
+    await act(async () => call.click());
+    expect(api.makePhoneCall).toHaveBeenCalledTimes(1);
+    expect(api.makePhoneCall).toHaveBeenCalledWith('+12025550102');
+    expect(api.launchInstalledApp).not.toHaveBeenCalled();
+    expect(container.querySelector('[data-testid="screen-dial"]')).toBeNull();
   });
   test('green opens built-in Contacts initially and the remembered Phone after changing it', async () => {
     await mount();
@@ -90,32 +110,76 @@ describe.each(['nokia', 'sidephone'])('%s communication shortcuts', appearance =
     expect(container.querySelector('[data-testid="screen-contacts"]')).not.toBeNull();
     expect(api.makePhoneCall).not.toHaveBeenCalled();
     await click('[data-testid="keypad-btn-end"]');
-    await act(async () => container.querySelector('[data-testid="home-menu-item-phone"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
-    await click('[data-testid="app-list-item-com.example.phone"]');
-    expect(localStorage.getItem(DEFAULT_PHONE_APP_KEY)).toBe(phoneApp.packageName);
-    api.launchInstalledApp.mockClear();
+    localStorage.setItem(DEFAULT_PHONE_APP_KEY, phoneApp.packageName);
     // The green key in the browser must launch Phone, not toggle tabs.
     await click('[aria-label="Go to or Delete"]');
     await click('[data-testid="keypad-btn-tab"]');
     expect(api.launchInstalledApp).toHaveBeenCalledWith(phoneApp);
     expect(api.makePhoneCall).not.toHaveBeenCalled();
-    // It also must not select/save a highlighted item in the Phone picker.
+  });
+  test('Settings > Phone app saves the dialer, returns to Settings, and Green then opens it', async () => {
+    await mount();
+    await click('[aria-label="Settings or Back"]');
+    await click('[data-testid="settings-item-settings-phone-app"]');
+    expect(container.querySelector('[data-testid="screen-phone"]')).not.toBeNull();
+    await click('[data-testid="app-list-item-com.example.phone"]');
+    expect(localStorage.getItem(DEFAULT_PHONE_APP_KEY)).toBe(phoneApp.packageName);
+    expect(api.launchInstalledApp).not.toHaveBeenCalled();
+    expect(container.querySelector('[data-testid="screen-settings"]')).not.toBeNull();
     await click('[data-testid="keypad-btn-end"]');
-    await act(async () => container.querySelector('[data-testid="home-menu-item-phone"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+    await click('[data-testid="keypad-btn-tab"]');
+    expect(api.launchInstalledApp).toHaveBeenCalledWith(phoneApp);
+    expect(api.makePhoneCall).not.toHaveBeenCalled();
+    // Green inside the Phone picker must not select/save the highlighted item.
+    await click('[data-testid="keypad-btn-end"]');
+    await click('[aria-label="Settings or Back"]');
+    await click('[data-testid="settings-item-settings-phone-app"]');
+    expect(container.querySelector('[data-testid="screen-phone"]')).not.toBeNull();
     api.launchInstalledApp.mockClear();
     await click('[data-testid="keypad-btn-tab"]');
     expect(api.launchInstalledApp).toHaveBeenCalledWith(phoneApp);
     expect(localStorage.getItem(DEFAULT_PHONE_APP_KEY)).toBe(phoneApp.packageName);
-    await click('[data-testid="app-list-item-default-phone"]');
-    expect(container.querySelector('[data-testid="screen-contacts"]')).not.toBeNull();
-    expect(localStorage.getItem(DEFAULT_PHONE_APP_KEY)).toBe('default-phone');
+  });
+  test('Settings > Phone app: Back returns to Settings without saving', async () => {
+    await mount();
+    await click('[aria-label="Settings or Back"]');
+    await click('[data-testid="settings-item-settings-phone-app"]');
+    await click('[aria-label="Settings or Back"]');
+    expect(container.querySelector('[data-testid="screen-settings"]')).not.toBeNull();
+    expect(localStorage.getItem(DEFAULT_PHONE_APP_KEY)).toBeNull();
+  });
+  test('Settings > Messages app saves the chosen app and returns to Settings', async () => {
+    await mount();
+    await click('[aria-label="Settings or Back"]');
+    await click('[data-testid="settings-item-settings-messages-app"]');
+    expect(container.querySelector('[data-testid="screen-messages-picker"]')).not.toBeNull();
+    await click('[data-testid="app-list-item-com.example.signal"]');
+    expect(localStorage.getItem(DEFAULT_MESSAGES_APP_KEY)).toBe(secondApp.packageName);
+    expect(api.launchInstalledApp).not.toHaveBeenCalled();
+    expect(container.querySelector('[data-testid="screen-settings"]')).not.toBeNull();
+  });
+  test('Settings > Messages app left with Red does not turn a later Home Messages pick into a Settings return', async () => {
+    await mount();
+    await click('[aria-label="Settings or Back"]');
+    await click('[data-testid="settings-item-settings-messages-app"]');
+    expect(container.querySelector('[data-testid="screen-messages-picker"]')).not.toBeNull();
+    await click('[data-testid="keypad-btn-end"]');
+    expect(container.querySelector('[data-testid="screen-home"]')).not.toBeNull();
+    expect(localStorage.getItem(DEFAULT_MESSAGES_APP_KEY)).toBeNull();
+    await click('[data-testid="home-slot-1"]');
+    expect(container.querySelector('[data-testid="screen-messages-picker"]')).not.toBeNull();
+    await click('[data-testid="app-list-item-com.example.sms"]');
+    expect(localStorage.getItem(DEFAULT_MESSAGES_APP_KEY)).toBe(messageApp.packageName);
+    expect(container.querySelector('[data-testid="screen-settings"]')).toBeNull();
+    expect(container.querySelector('[data-testid="screen-home"]')).not.toBeNull();
+    expect(api.launchInstalledApp).toHaveBeenCalledWith(messageApp);
   });
   test('Home, Messages entry and return never fetch or subscribe to retired provider work', async () => {
     const names = ['getDeviceConversations', 'getDeviceThread', 'getDeviceNotificationConversations', 'getDeviceRecentCalls', 'subscribeToSmsUpdates', 'subscribeToNotificationMessages', 'subscribeToRecentCallsUpdates'];
     const spies = names.map(name => jest.spyOn(api, name));
     await mount();
     await act(async () => { window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange')); });
-    await click('[data-testid="home-menu-item-messages"]');
+    await click('[data-testid="home-slot-1"]');
     await click('[data-testid="app-list-item-com.example.sms"]');
     await click('[aria-label="Down"]');
     spies.forEach(spy => expect(spy).not.toHaveBeenCalled());

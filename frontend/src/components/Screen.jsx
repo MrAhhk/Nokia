@@ -1,16 +1,13 @@
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import MiniscreenClock from './MiniscreenClock';
 import AlphabetRail, { consumeAlphabetJump } from './AlphabetRail';
+import PinIcon from '@/features/homePins/PinIcon';
 import { getAlphabetSection } from '../domain/alphabetIndex';
 import {
   BatteryCharging,
   Bell,
   BellOff,
   Bluetooth,
-  Camera,
-  MapPin,
-  MessageSquare,
-  Phone,
   Search,
   ShieldCheck,
   Vibrate,
@@ -18,20 +15,6 @@ import {
   VolumeX,
   Wifi,
 } from "lucide-react";
-
-const ChatGptIcon = (props) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
-    <path d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z" />
-  </svg>
-);
-
-const HOME_ICONS = {
-  phone: Phone,
-  messages: MessageSquare,
-  ai: ChatGptIcon,
-  maps: MapPin,
-  camera: Camera,
-};
 
 const getAppDisplayName = (app) =>
   app?.displayName ||
@@ -41,49 +24,36 @@ const getAppDisplayName = (app) =>
   app?.packageName ||
   "";
 
-function DrawerAppOptions({ app, currentTime, onOpen, onDelete, onClose }) {
-  const [selected, setSelected] = useState('cancel');
+function DrawerAppPopup({ app, onOpen, onDelete, onClose }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const pending = useRef(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const canDelete = Boolean(onDelete) && app?.removable !== false;
   const remove = async () => {
-    if (pending.current || !onDelete) return;
-    pending.current = true;
-    setBusy(true); setError('');
+    if (pending.current || !canDelete) return;
+    pending.current = true; setBusy(true); setError('');
     try {
       const result = await onDelete(app);
-      if (result?.opened === false) throw Error('unavailable');
+      if (result?.opened === false) throw new Error('not_opened');
       if (alive.current) onClose();
-    } catch {
-      if (alive.current) setError('Cannot open app settings. Try again.');
-    } finally {
-      pending.current = false;
-      if (alive.current) setBusy(false);
     }
+    catch { if (alive.current) setError("Can't delete this app."); }
+    finally { pending.current = false; if (alive.current) setBusy(false); }
   };
   const open = () => { if (!pending.current) { onOpen?.(app); onClose(); } };
-  const select = () => {
-    if (selected === 'open') open();
-    else if (selected === 'delete') void remove();
-    else onClose();
-  };
-  return <section className="lcd-screen drawer-app-options" data-testid="drawer-options" role="dialog" aria-modal="true" aria-labelledby="drawer-options-title">
-    <MiniscreenClock currentTime={currentTime} />
-    <header className="lcd-list-header"><h2 id="drawer-options-title">{getAppDisplayName(app)}</h2><span>Options</span></header>
-    <div className="drawer-options-body">
-      <div className="drawer-options-list" aria-label="App actions">
-        <button type="button" data-app-options-choice data-selected={selected === 'open'} onFocus={() => setSelected('open')} disabled={busy} onClick={open}>Open app</button>
-        <button type="button" data-app-options-choice data-selected={selected === 'delete'} onFocus={() => setSelected('delete')} disabled={busy || !onDelete} onClick={remove}>Delete app</button>
-        <button type="button" data-app-options-choice data-selected={selected === 'cancel'} autoFocus data-app-options-cancel onFocus={() => setSelected('cancel')} onClick={onClose}>Cancel</button>
+  return <div className="drawer-popup-backdrop" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <section className="drawer-popup" data-testid="drawer-options" role="dialog" aria-modal="true" aria-labelledby="drawer-options-title">
+      <h2 id="drawer-options-title">{getAppDisplayName(app)}</h2>
+      <div className="drawer-popup__actions" aria-label="App actions">
+        <button type="button" data-app-options-choice disabled={busy} onClick={open}>Open</button>
+        {canDelete && <button type="button" data-app-options-choice data-app-options-delete disabled={busy} onClick={remove}>Delete</button>}
+        <button type="button" data-app-options-choice data-app-options-cancel autoFocus onClick={onClose}>Cancel</button>
       </div>
-      <p className="drawer-options-note">Delete opens Android app settings. You confirm Uninstall there.</p>
-      {busy && <p role="status">Opening app settings…</p>}
       {error && <p role="alert">{error}</p>}
-    </div>
-    <footer className="lcd-list-softkeys"><button type="button" data-app-options-delete disabled={busy || !onDelete} onClick={remove}>Delete</button><button type="button" disabled={busy} onClick={select}>Select</button><button type="button" onClick={onClose}>Back</button></footer>
-  </section>;
+    </section>
+  </div>;
 }
 
 const Screen = ({
@@ -120,12 +90,15 @@ const Screen = ({
   onStatusIconClick,
 }) => {
   const menuScrollRef = useRef(null);
+  // Entering a list commits its first rows with the key press; the remaining rows follow in a deferred render.
+  const settledView = useDeferredValue(currentView);
+  const listSettled = settledView === currentView;
   const [drawerApp, setDrawerApp] = useState(null);
   useLayoutEffect(() => { setDrawerApp(null); }, [currentView]);
 
   // Keep selection visible before paint. A rail jump owns its own alignment/glide.
   useLayoutEffect(() => {
-    if (!['menu','settings','contacts','ai','maps','phone','cameras','messages-picker'].includes(currentView)) return;
+    if (!['menu','settings','contacts','ai','maps','phone','cameras','messages-picker','pin-picker'].includes(currentView)) return;
     const container = menuScrollRef.current;
     if (!container || consumeAlphabetJump(container, menuItems, selectedIndex)) return;
     const row = container.querySelector('[data-selected-app-row="true"]');
@@ -143,7 +116,7 @@ const Screen = ({
     if (Math.abs(target - container.scrollTop) < 1) return;
     if (typeof container.scrollTo === 'function') container.scrollTo({ top: target, behavior: 'auto' });
     else container.scrollTop = target;
-  }, [currentView, selectedIndex, menuItems]);
+  }, [currentView, selectedIndex, menuItems, listSettled]);
 
   const formattedTime = useMemo(() => {
     return currentTime.toLocaleTimeString("en-US", {
@@ -245,7 +218,7 @@ const Screen = ({
     );
   }
 
-  if (currentView === "menu" || currentView === "settings" || currentView === "contacts" || currentView === "ai" || currentView === "maps" || currentView === "phone" || currentView === "cameras" || currentView === "messages-picker") {
+  if (currentView === "menu" || currentView === "settings" || currentView === "contacts" || currentView === "ai" || currentView === "maps" || currentView === "phone" || currentView === "cameras" || currentView === "messages-picker" || currentView === "pin-picker") {
     const isSettings = currentView === "settings";
     const isContacts = currentView === "contacts";
     const isAi = currentView === "ai";
@@ -253,10 +226,11 @@ const Screen = ({
     const isPhone = currentView === "phone";
     const isCameras = currentView === "cameras";
     const isMessagesPicker = currentView === "messages-picker";
-    const screenTitle = isSettings ? "Settings" : isContacts ? "Contacts" : isMessagesPicker ? "Messages" : isAi ? "AI" : isMaps ? "Maps" : isPhone ? "Phone" : isCameras ? "Camera" : "Menu";
+    const isPinPicker = currentView === "pin-picker";
+    const screenTitle = isSettings ? "Settings" : isContacts ? "Contacts" : isMessagesPicker ? "Messages" : isAi ? "AI" : isMaps ? "Maps" : isPhone ? "Phone" : isCameras ? "Camera" : isPinPicker ? "Add to Home" : "Menu";
 
     return (
-      <div className={`lcd-screen lcd-list-screen ${isContacts ? "lcd-list-screen--contacts" : ""}`} data-testid={isContacts ? "screen-contacts" : isSettings ? "screen-settings" : isMessagesPicker ? "screen-messages-picker" : isAi ? "screen-ai" : isMaps ? "screen-maps" : isPhone ? "screen-phone" : isCameras ? "screen-cameras" : "screen-menu"}>
+      <div className={`lcd-screen lcd-list-screen ${isContacts ? "lcd-list-screen--contacts" : ""}`} data-testid={isContacts ? "screen-contacts" : isSettings ? "screen-settings" : isMessagesPicker ? "screen-messages-picker" : isAi ? "screen-ai" : isMaps ? "screen-maps" : isPhone ? "screen-phone" : isCameras ? "screen-cameras" : isPinPicker ? "screen-pin-picker" : "screen-menu"}>
         <LcdStatus status={deviceStatus} onNotificationsClick={onNotificationModeCycle} onNotificationsLongPress={onNotificationStatusClick} onSirenToggle={onSirenToggle} onStatusClick={onStatusIconClick} />
         <div className="lcd-list-time">{formattedTime}</div>
         <div className="lcd-list-header">
@@ -286,7 +260,7 @@ const Screen = ({
             </div>
           )}
 
-          {menuItems.map((item, index) => {
+          {firstCommitRows(menuItems, selectedIndex, listSettled).map((item, index) => {
             const isSelected = selectedIndex === index;
 
             if (isContacts) {
@@ -348,7 +322,7 @@ const Screen = ({
           </div>
         )}
 
-        {drawerApp && <DrawerAppOptions app={drawerApp} currentTime={currentTime} onOpen={onAppClick} onDelete={onDeleteApp} onClose={() => setDrawerApp(null)} />}
+        {drawerApp && <DrawerAppPopup app={drawerApp} onOpen={onAppClick} onDelete={onDeleteApp} onClose={() => setDrawerApp(null)} />}
       </div>
     );
   }
@@ -407,7 +381,6 @@ const StatusButton = ({ label, onClick, children }) => (
 LcdStatus.displayName = "LcdStatus";
 
 const HomeShortcut = memo(({ item, isSelected, onClick, onLongPress }) => {
-  const Icon = HOME_ICONS[item.id] || Phone;
   const timerRef = useRef(null);
   const longPressFiredRef = useRef(false);
 
@@ -452,31 +425,38 @@ const HomeShortcut = memo(({ item, isSelected, onClick, onLongPress }) => {
     }
   }, [onLongPress]);
 
-  const badgeCount = item.id === "camera" ? 0 : (item.badgeCount || 0);
-
   return (
     <button
       type="button"
-      data-testid={`home-menu-item-${item.id}`}
+      data-testid={`home-slot-${item.slot}`}
       data-shortcut-id={item.id}
-      className={`lcd-shortcut ${isSelected ? "is-selected" : ""}`}
+      data-pin-state={item.state}
+      className={`lcd-shortcut ${isSelected ? "is-selected" : ""} ${item.state === "empty" ? "is-empty" : ""}`}
       onClick={handleClick}
       onPointerDown={startPress}
       onPointerUp={endPress}
       onPointerCancel={endPress}
       onPointerLeave={endPress}
       onContextMenu={handleContextMenu}
-      aria-label={`Open ${item.label}`}
+      aria-label={item.state === "empty" ? "Empty slot, add an app" : `Open ${item.label}`}
     >
       <span className="lcd-shortcut__icon">
-        <Icon aria-hidden="true" />
-        {badgeCount > 0 && <b>{Math.min(badgeCount, 99)}</b>}
+        <PinIcon icon={item.icon} />
+        {item.badgeCount > 0 && <b>{Math.min(item.badgeCount, 99)}</b>}
       </span>
     </button>
   );
 });
 
 HomeShortcut.displayName = "HomeShortcut";
+
+// Mounting every row of a long list inside the key press made opening Menu cost about 80 ms on a mid-range phone
+// (measured 2026-11-10). The first commit carries only the rows that can be on screen; a selection further down keeps the
+// full list so it is never missing from the first frame.
+export const LIST_FIRST_COMMIT_ROWS = 16;
+export const firstCommitRows = (items, selectedIndex, settled) =>
+  settled || items.length <= LIST_FIRST_COMMIT_ROWS || selectedIndex >= LIST_FIRST_COMMIT_ROWS
+    ? items : items.slice(0, LIST_FIRST_COMMIT_ROWS);
 
 const ListRow = memo(({ item, isSelected, onClick, onLongPress, testId }) => {
   const itemName = getAppDisplayName(item) || "Unknown item";
@@ -555,7 +535,7 @@ const areScreenPropsEqual = (previous, next) => {
     }
   }
 
-  if (next.currentView === "menu" || next.currentView === "settings" || next.currentView === "contacts" || next.currentView === "ai" || next.currentView === "maps" || next.currentView === "phone" || next.currentView === "cameras" || next.currentView === "messages-picker") {
+  if (next.currentView === "menu" || next.currentView === "settings" || next.currentView === "contacts" || next.currentView === "ai" || next.currentView === "maps" || next.currentView === "phone" || next.currentView === "cameras" || next.currentView === "messages-picker" || next.currentView === "pin-picker") {
     return (
       previous.menuItems === next.menuItems &&
       previous.selectedIndex === next.selectedIndex &&

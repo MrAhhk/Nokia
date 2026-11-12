@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Home } from "lucide-react";
 import { openSystemSetting } from "@/lib/launcherApps";
 
 // Role truth comes from the launcher's existing native snapshot subscription.
@@ -24,11 +25,13 @@ export default function DefaultLauncherNotice({ onDismiss, onSetup }) {
       if (alive.current) setBusy(false);
     }
   };
-  return <section className="onboarding-handoff default-launcher-notice" data-home-notice
+  return <section className="onboarding-handoff default-launcher-notice home-card" data-home-notice
     data-testid="default-launcher-notice" aria-label="Set default launcher">
+    <span className="home-card__tag"><Home size={14} aria-hidden="true" />Set up Home</span>
     <strong>Make Nokia your Home.</strong>
+    <p>Then the Home key always brings you back here.</p>
     {message && <p role="status">{message}</p>}
-    <div><button autoFocus disabled={busy} onClick={open}>{busy ? "Opening…" : "Set default launcher"}</button>
+    <div className="home-card__actions"><button autoFocus disabled={busy} onClick={open}>{busy ? "Opening…" : "Set as Home app"}</button>
       <button data-notice-dismiss onClick={onDismiss}>Later</button></div>
   </section>;
 }

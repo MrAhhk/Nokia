@@ -24,7 +24,7 @@ const WeekCheckIn = forwardRef(function WeekCheckIn({ onClose }, ref) {
     if (["UP", "LEFT", "DOWN", "RIGHT"].includes(key)) {
       const direction = ["UP", "LEFT"].includes(key) ? -1 : 1;
       buttons[(current < 0 ? 0 : (current + direction + buttons.length) % buttons.length)].focus();
-    } else if (key === "SELECT" || key === "SEND") (buttons[current < 0 ? 0 : current]).click();
+    } else if (key === "SELECT" || key === "LONG_SELECT" || key === "SEND") (buttons[current < 0 ? 0 : current]).click();
   } }), [onClose]);
 
   return <section ref={panel} className="lcd-screen week-check-in" role="region" aria-label="One-week check-in" data-testid="week-check-in">

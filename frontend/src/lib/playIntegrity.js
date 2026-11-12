@@ -4,8 +4,13 @@ const getPlayIntegrityPlugin = () =>
 let preparedProjectNumber = null;
 let prepareRequest = null;
 
-const backendBaseUrl = (override) => {
+export const backendBaseUrl = (override) => {
   if (override) return override.replace(/\/+$/, "");
+  // The shipped Capacitor WebView is served from https://localhost, so the
+  // hostname cannot distinguish a dev server from production.
+  if (typeof window !== "undefined" && window.Capacitor?.isNativePlatform?.() === true) {
+    return (process.env.REACT_APP_BACKEND_URL || "").replace(/\/+$/, "");
+  }
   if (
     typeof window !== "undefined" &&
     (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")
@@ -38,10 +43,8 @@ const ensurePrepared = async (plugin, cloudProjectNumber) => {
   await prepareRequest;
 };
 
-export const requestPlayIntegrityCheck = async ({
-  action = "device-check",
-  backendUrl,
-} = {}) => {
+// Challenge + standard token for a caller that talks to its own backend endpoint.
+export const requestPlayIntegrityToken = async ({ action, backendUrl } = {}) => {
   const plugin = getPlayIntegrityPlugin();
   if (!plugin) {
     throw new Error("Play Integrity is only available in the Android app");
@@ -56,17 +59,29 @@ export const requestPlayIntegrityCheck = async ({
   const challenge = await readJson(challengeResponse, "Integrity challenge");
 
   await ensurePrepared(plugin, challenge.cloudProjectNumber);
-  const tokenResult = await plugin.requestToken({
-    requestHash: challenge.requestHash,
-  });
+  let tokenResult;
+  try {
+    tokenResult = await plugin.requestToken({
+      requestHash: challenge.requestHash,
+    });
+  } catch (error) {
+    // Native drops its provider on INTEGRITY_TOKEN_PROVIDER_INVALID; prepare again next time.
+    preparedProjectNumber = null;
+    prepareRequest = null;
+    throw error;
+  }
+  return { baseUrl, challenge: challenge.challenge, token: tokenResult.token };
+};
 
+export const requestPlayIntegrityCheck = async ({
+  action = "device-check",
+  backendUrl,
+} = {}) => {
+  const { baseUrl, challenge, token } = await requestPlayIntegrityToken({ action, backendUrl });
   const verifyResponse = await fetch(`${baseUrl}/api/integrity/verify`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      integrityToken: tokenResult.token,
-      challenge: challenge.challenge,
-    }),
+    body: JSON.stringify({ integrityToken: token, challenge }),
   });
   return readJson(verifyResponse, "Integrity verification");
 };

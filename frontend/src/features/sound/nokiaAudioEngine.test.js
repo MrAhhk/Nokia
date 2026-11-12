@@ -1,5 +1,6 @@
 import {
   playTone,
+  playSequence,
   playKeypadTone,
   playNotificationTone,
   playRingtone,
@@ -112,6 +113,29 @@ describe("nokiaAudioEngine", () => {
     expect(window.AudioContext).not.toHaveBeenCalled();
   });
 
+  test("native launcher DTMF does not allocate a second Web Audio renderer at startup", () => {
+    global.fetch = jest.fn();
+    window.Capacitor = { Plugins: { LauncherApps: { playKeypadTone: jest.fn() } } };
+    preloadKeypadAudio();
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(window.AudioContext).not.toHaveBeenCalled();
+  });
+
+  test("idle Web Audio suspends after feedback ends while active playback stays awake", () => {
+    jest.useFakeTimers();
+    try {
+    mockAudioContext.suspend = jest.fn().mockResolvedValue(undefined);
+    const longSound = playBuffer({ duration: 30 }, 4, true);
+    const shortSound = playTone(440, 50);
+    shortSound.stop();
+    jest.advanceTimersByTime(5000);
+    expect(mockAudioContext.suspend).not.toHaveBeenCalled();
+    longSound.stop();
+    jest.advanceTimersByTime(3000);
+    expect(mockAudioContext.suspend).toHaveBeenCalledTimes(1);
+    } finally { jest.useRealTimers(); }
+  });
+
   test("loads only the pressed keypad sample on demand", async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
@@ -156,6 +180,15 @@ describe("nokiaAudioEngine", () => {
     expect(vibrate).toHaveBeenCalledTimes(callsAfterPause);
     Object.defineProperty(navigator, "vibrate", { configurable: true, value: originalVibrate });
     jest.useRealTimers();
+  });
+
+  test("background pause cancels finite melody completion work too", () => {
+    jest.useFakeTimers();
+    try {
+      playSequence([[440, 30000, 0]], 4, false);
+      pauseAudioEngine();
+      expect(jest.getTimerCount()).toBe(0);
+    } finally { jest.useRealTimers(); }
   });
 
   test("plays single and dual tones with proper gain envelope", () => {
@@ -216,6 +249,17 @@ describe("nokiaAudioEngine", () => {
     const handle = playRingtone(RINGTONE_TYPES.NOKIA_TUNE, 4, false);
     expect(createdOscillators.length).toBe(13); // 13 notes in Nokia tune sequence
     handle.stop();
+  });
+
+  test("finished melody notes disconnect their audio graph before a loop repeats", () => {
+    const handle = playSequence([[440, 20, 0]], 4, true);
+    const note = createdOscillators[0];
+    expect(typeof note.onended).toBe("function");
+    note.onended();
+    expect(note.disconnect).toHaveBeenCalledTimes(1);
+    expect(createdGainNodes[1].disconnect).toHaveBeenCalledTimes(1);
+    handle.stop();
+    expect(note.disconnect).toHaveBeenCalledTimes(1);
   });
 
   test("plays Nokia alarm tone", () => {

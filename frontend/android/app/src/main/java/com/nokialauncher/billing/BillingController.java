@@ -144,11 +144,13 @@ public final class BillingController {
         final long deadline, elapsedFloor;
         final String boot;
         final Boolean journalKnown;
+        final boolean cacheLoaded;
         Projection(BillingSnapshot current, BillingSnapshot expired, long deadline, long elapsedFloor, String boot,
-                Boolean journalKnown) {
+                Boolean journalKnown, boolean cacheLoaded) {
             this.current = current; this.expired = expired; this.deadline = deadline;
             this.elapsedFloor = elapsedFloor; this.boot = boot;
             this.journalKnown = journalKnown;
+            this.cacheLoaded = cacheLoaded;
         }
         boolean invalid(Time time) {
             long elapsed = time.elapsedRealtimeMs();
@@ -343,14 +345,16 @@ public final class BillingController {
     static final class RuntimeView {
         final BillingSnapshot snapshot;
         final Boolean journalKnown;
-        RuntimeView(BillingSnapshot snapshot, Boolean journalKnown) {
+        final boolean cacheLoaded;
+        RuntimeView(BillingSnapshot snapshot, Boolean journalKnown, boolean cacheLoaded) {
             this.snapshot = snapshot; this.journalKnown = journalKnown;
+            this.cacheLoaded = cacheLoaded;
         }
     }
     RuntimeView runtimeView() {
         Projection projection = latest.get();
         return new RuntimeView(projection.invalid(time) ? projection.expired : projection.current,
-                projection.journalKnown);
+                projection.journalKnown, projection.cacheLoaded);
     }
     /** Optional native seam only; not exposed by runtime/bridge. One intent, fresh UUID and
      * proven host gate. Closing its handle only releases UI, never money processing. */
@@ -812,7 +816,7 @@ public final class BillingController {
         String boot = accepted != null && accepted.clock != null && accepted.clock.bootToken != null
                 ? accepted.clock.bootToken : liveBoot;
         return new Projection(current, expired, deadline, elapsed, boot,
-                checkout != null && initialized ? journalKnown : null);
+                checkout != null && initialized ? journalKnown : null, initialized);
     }
     private void publish() {
         sequence += 2; Projection projection = project(); latest.set(projection); armExpiry(projection); prune(observers);

@@ -1,6 +1,6 @@
 /* Satin molded deck: black and coral follow the supplied phone photos. */
-.nokia-launcher { --deck-color: #434343; --deck-ink: #c9c9c9; }
-.nokia-launcher[data-keyboard-color="black"], [data-color="black"] { --deck-color: #434343; --deck-ink: #c9c9c9; }
+.nokia-launcher { --deck-color: #303231; --deck-ink: #d5d6d1; }
+.nokia-launcher[data-keyboard-color="black"], [data-color="black"] { --deck-color: #303231; --deck-ink: #d5d6d1; }
 .nokia-launcher[data-keyboard-color="red"], [data-color="red"] { --deck-color: #e56a65; --deck-ink: #282a29; }
 .nokia-launcher[data-keyboard-color="orange"], [data-color="orange"] { --deck-color: #d88d50; --deck-ink: #28221d; }
 .nokia-launcher[data-keyboard-color="yellow"], [data-color="yellow"] { --deck-color: #d8bf66; --deck-ink: #27261f; }
@@ -16,3 +16,24 @@
 .keyboard-color-option.is-focused { border-color: var(--ink); outline: 1px solid var(--ink); outline-offset: -3px; }
 .keyboard-color-swatch { width: 38px; height: 23px; border-radius: 4px; border: 1px solid #111; background: linear-gradient(110deg, #ffffff0a, #00000008), var(--deck-color, #414342); }
 .keyboard-color-message { margin: 0; font-size: 12px; }
+
+/* One offline fiber material, color-washed to retain the nine saved hues.
+ * Tokens are consumed only by keypad surfaces and their picker swatches. */
+.nokia-launcher, .keyboard-color-option[data-color] {
+  /* 240 CSS px tile at phone density; no full 1254px decode per restoration. */
+  --key-material-texture: url('../../assets/hardware/keyboard-fabric-768.png');
+  --key-material-wash: #303231a3;
+}
+.nokia-launcher[data-keyboard-color="red"], .keyboard-color-option[data-color="red"] { --key-material-wash: #e56a65d6; }
+.nokia-launcher[data-keyboard-color="orange"], .keyboard-color-option[data-color="orange"] { --key-material-wash: #d88d50d6; }
+.nokia-launcher[data-keyboard-color="yellow"], .keyboard-color-option[data-color="yellow"] { --key-material-wash: #d8bf66de; }
+.nokia-launcher[data-keyboard-color="green"], .keyboard-color-option[data-color="green"] { --key-material-wash: #557e62cc; }
+.nokia-launcher[data-keyboard-color="blue"], .keyboard-color-option[data-color="blue"] { --key-material-wash: #527ca3cc; }
+.nokia-launcher[data-keyboard-color="indigo"], .keyboard-color-option[data-color="indigo"] { --key-material-wash: #585779cc; }
+.nokia-launcher[data-keyboard-color="violet"], .keyboard-color-option[data-color="violet"] { --key-material-wash: #92718fd6; }
+.nokia-launcher[data-keyboard-color="white"], .keyboard-color-option[data-color="white"] { --key-material-wash: #dddedae0; }
+.keyboard-color-swatch {
+  background-image: linear-gradient(110deg, #ffffff0a, #00000008),
+    linear-gradient(var(--key-material-wash), var(--key-material-wash)), var(--key-material-texture);
+  background-size: auto, auto, 120px 120px;
+}

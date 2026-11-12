@@ -8,7 +8,8 @@ ext {
     androidxCoreVersion = '1.17.0'
     androidxFragmentVersion = '1.6.2'
     coreSplashScreenVersion = '1.2.0'
-    androidxWebkitVersion = '1.9.0'
+    // Stable async startup avoids implicit Chromium initialization during Home inflation.
+    androidxWebkitVersion = '1.16.0'
     junitVersion = '4.13.2'
     androidxJunitVersion = '1.2.1'
     androidxEspressoCoreVersion = '3.6.1'

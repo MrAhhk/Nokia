@@ -21,8 +21,6 @@
     </style>
 
 
-    <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <item name="android:background">@drawable/splash</item>
-        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
-    </style>
+    <!-- Use the actual launcher theme, rather than a separate branded splash. -->
+    <style name="AppTheme.NoActionBarLaunch" parent="AppTheme.NoActionBar" />
 </resources>

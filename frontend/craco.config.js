@@ -1,5 +1,6 @@
 // craco.config.js
 const path = require("path");
+const { InlineStartupCapturePlugin } = require('./scripts/inline-startup-capture.cjs');
 require("dotenv").config();
 
 // Environment variable overrides
@@ -40,6 +41,9 @@ let webpackConfig = {
       '@': path.resolve(__dirname, 'src'),
     },
     configure: (webpackConfig) => {
+      if (webpackConfig.mode === 'production') {
+        webpackConfig.plugins.push(new InlineStartupCapturePlugin(path.resolve(__dirname, 'public/billing-legacy-capture.js')));
+      }
 
       // Add ignored patterns to reduce watched directories
         webpackConfig.watchOptions = {

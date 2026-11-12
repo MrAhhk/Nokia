@@ -64,6 +64,21 @@ def proto_element(name, attributes=(), children=()):
 
 
 class ComponentVerificationTest(unittest.TestCase):
+    def test_install_policy_detects_device_admin_permission_or_metadata(self):
+        android = "http://schemas.android.com/apk/res/android"
+        for permission, metadata, expected in [(True, False, ['.Lock']), (False, True, ['.Lock']), (False, False, [])]:
+            attrs = [(android, 'name', '.Lock')]
+            if permission:
+                attrs.append((android, 'permission', 'android.permission.BIND_DEVICE_ADMIN'))
+            children = [proto_element('meta-data', [(android, 'name', 'android.app.device_admin')])] if metadata else []
+            manifest = proto_element('manifest', [("", 'package', 'example.app')],
+                [proto_element('application', children=[proto_element('receiver', attrs, children)])])
+            with tempfile.TemporaryDirectory() as folder:
+                artifact = Path(folder) / 'app.aab'
+                with zipfile.ZipFile(artifact, 'w') as archive:
+                    archive.writestr('base/manifest/AndroidManifest.xml', manifest)
+                self.assertEqual(expected, verifier.aab_device_admin_receivers(artifact))
+
     def test_embedded_aab_manifest_and_assets_do_not_satisfy_base_class(self):
         android = "http://schemas.android.com/apk/res/android"
         activity = proto_element("activity", [(android, "name", ".MainActivity")])

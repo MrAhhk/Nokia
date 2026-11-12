@@ -83,6 +83,126 @@ public final class BuiltInBrowserController {
 
     private final java.util.function.BooleanSupplier paidAccess;
     private final Activity activity;
+    private final com.nokialauncher.dumbmode.DumbModeController dumbMode;
+    private final Runnable restrictionChanged = this::refreshBlockedTabs;
+    private boolean blockExitPending;
+    private final android.os.Handler retirementHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final List<WebView> retiredTabs = new ArrayList<>();
+    private final List<WebView> readyRetiredTabs = new ArrayList<>();
+    private final java.util.Set<WebView> retiredDeadRenderers = new java.util.HashSet<>();
+    private boolean retirementScheduled, retirementFrameQueued;
+    private final Runnable retireRemovedTabs = () -> {
+        retirementScheduled = false;
+        List<WebView> removed = new ArrayList<>(readyRetiredTabs);
+        readyRetiredTabs.clear();
+        retiredTabs.removeAll(removed);
+        destroyRetiredTabs(removed);
+        // A tab removed after the frame callback belongs to a later Home dispatch.
+        // Give that new batch its own frame rather than destroying it too early.
+        scheduleRetirement();
+    };
+    private final android.view.Choreographer.FrameCallback retirementFrame = this::afterRetirementFrame;
+
+    private void afterRetirementFrame(long frameTimeNanos) {
+        retirementFrameQueued = false;
+        if (activity.isFinishing() || activity.isDestroyed()) {
+            drainRetiredTabs();
+            return;
+        }
+        readyRetiredTabs.addAll(retiredTabs);
+        // The callback runs before traversal; a message runs after this frame's
+        // traversal instead of letting Chromium destruction block its first paint.
+        retirementHandler.post(retireRemovedTabs);
+    }
+
+    private void destroyRetiredTabs(List<WebView> removed) {
+        for (WebView tab : removed) {
+            // A gone renderer may only be destroyed, not navigated or queried.
+            if (retiredDeadRenderers.remove(tab)) tab.destroy();
+            else destroyWebView(tab);
+        }
+    }
+
+    private void scheduleRetirement() {
+        if (retiredTabs.isEmpty() || retirementScheduled) return;
+        retirementScheduled = true;
+        retirementFrameQueued = true;
+        android.view.Choreographer.getInstance().postFrameCallback(retirementFrame);
+    }
+
+    private void drainRetiredTabs() {
+        retirementHandler.removeCallbacks(retireRemovedTabs);
+        if (retirementFrameQueued) android.view.Choreographer.getInstance().removeFrameCallback(retirementFrame);
+        retirementFrameQueued = false;
+        retirementScheduled = false;
+        readyRetiredTabs.clear();
+        List<WebView> removed = new ArrayList<>(retiredTabs);
+        retiredTabs.clear();
+        destroyRetiredTabs(removed);
+    }
+
+    /** Detach before routing Home so a blocked page cannot remain over the launcher.
+     * Network interception may call this off-thread; all WebView/lifecycle work stays on Main.
+     */
+    private void returnHomeAfterBlock(WebView target) {
+        returnHomeAfterBlock(target, false);
+    }
+
+    private void returnHomeAfterBlock(WebView target, boolean forceHome) {
+        activity.runOnUiThread(() -> {
+            if (activity.isFinishing() || activity.isDestroyed()) return;
+            if (target != null && !tabs.contains(target)) return;
+            boolean exit = target == null || forceHome || (active && target == webView);
+            // Close membership and detach first. Callbacks from this view can no
+            // longer find a live tab or restore it while Home is being dispatched.
+            if (target != null) {
+                tabs.remove(target);
+                if (target.getParent() instanceof ViewGroup) ((ViewGroup) target.getParent()).removeView(target);
+                if (webView == target) webView = null;
+                activeTabIndex = tabs.indexOf(webView);
+                retiredTabs.add(target);
+                updateTabCount();
+            }
+            if (exit && !blockExitPending) {
+                blockExitPending = true;
+                dismissForHome();
+                dumbMode.returnHomeAfterBlock();
+            }
+            // Wait for a frame after the queued Home dispatch, then destroy off
+            // that frame's traversal. No recurring timer or idle polling.
+            scheduleRetirement();
+        });
+    }
+
+    private void refreshBlockedTabs() {
+        for (WebView tab : new ArrayList<>(tabs)) {
+            if (!dumbMode.isWebUrlBlocked(tab.getUrl())) continue;
+            returnHomeAfterBlock(tab);
+        }
+    }
+
+    private boolean navigateHistory(int delta) {
+        if (webView == null) return false;
+        android.webkit.WebBackForwardList history = webView.copyBackForwardList();
+        int index = history.getCurrentIndex() + delta;
+        if (index < 0 || index >= history.getSize()) return false;
+        if (dumbMode.isWebUrlBlocked(history.getItemAtIndex(index).getUrl())) {
+            returnHomeAfterBlock(webView);
+            return false;
+        }
+        webView.goBackOrForward(delta);
+        return true;
+    }
+
+    private boolean reloadCurrentPage() {
+        if (webView == null) return false;
+        if (dumbMode.isWebUrlBlocked(webView.getUrl())) {
+            returnHomeAfterBlock(webView);
+            return false;
+        }
+        webView.reload();
+        return true;
+    }
     private final BrowserStateListener stateListener;
     private FrameLayout browserContainer;
     private LinearLayout browserSurface;
@@ -105,6 +225,8 @@ public final class BuiltInBrowserController {
     public BuiltInBrowserController(Activity activity, BrowserStateListener stateListener, java.util.function.BooleanSupplier paidAccess) {
         this.paidAccess = java.util.Objects.requireNonNull(paidAccess);
         this.activity = activity;
+        this.dumbMode = com.nokialauncher.dumbmode.DumbModeController.get(activity);
+        this.dumbMode.addEnforcementListener(restrictionChanged);
         this.stateListener = stateListener;
     }
 
@@ -122,11 +244,19 @@ public final class BuiltInBrowserController {
         }
         activity.runOnUiThread(() -> {
             if (!requirePaid(call)) return;
+            blockExitPending = false;
+            if (dumbMode.isWebUrlBlocked(requestedUrl)
+                    || (webView != null && dumbMode.isWebUrlBlocked(webView.getUrl()))) {
+                WebView blocked = webView != null && dumbMode.isWebUrlBlocked(webView.getUrl()) ? webView : null;
+                returnHomeAfterBlock(blocked, true);
+                call.reject("dumb_mode_blocked"); return;
+            }
             active = true;
             ensureBrowserView();
             attachToRoot();
             boolean createdTab = webView == null;
             if (createdTab) createTab(requestedUrl, true);
+            if (blockExitPending) { call.reject("dumb_mode_blocked"); return; }
             for (WebView tab : tabs) tab.onResume();
             if (!createdTab && (webView.getUrl() == null || "about:blank".equals(webView.getUrl()))) {
                 webView.loadUrl(requestedUrl);
@@ -152,6 +282,7 @@ public final class BuiltInBrowserController {
                 call.reject("browser_not_started");
                 return;
             }
+            if (dumbMode.isWebUrlBlocked(requestedUrl)) { returnHomeAfterBlock(webView); call.reject("dumb_mode_blocked"); return; }
             webView.loadUrl(requestedUrl);
             JSObject result = new JSObject();
             result.put("url", requestedUrl);
@@ -170,15 +301,13 @@ public final class BuiltInBrowserController {
             boolean handled = true;
             switch (command) {
                 case "back":
-                    if (webView.canGoBack()) webView.goBack();
-                    else handled = false;
+                    handled = navigateHistory(-1);
                     break;
                 case "forward":
-                    if (webView.canGoForward()) webView.goForward();
-                    else handled = false;
+                    handled = navigateHistory(1);
                     break;
                 case "reload":
-                    webView.reload();
+                    handled = reloadCurrentPage();
                     break;
                 case "scroll-up":
                     webView.pageUp(false);
@@ -261,19 +390,42 @@ public final class BuiltInBrowserController {
         activity.runOnUiThread(() -> {
             if (!active || browserContainer == null || webView == null) return;
             if (!paidAccess.getAsBoolean()) { stop(); return; }
+            if (dumbMode.isWebUrlBlocked(webView.getUrl())) { returnHomeAfterBlock(webView); return; }
             attachToRoot();
             for (WebView tab : tabs) tab.onResume();
         });
     }
 
+    /** HOME is a route exit, not a temporary background/resume. Detach before
+     * the renderer processes its Home event; normal feature cleanup owns destroy.
+     * Do not destroy Chromium on this critical input path or create another host.
+     */
+    public void dismissForHome() {
+        activity.runOnUiThread(() -> {
+            active = false;
+            detachFromRoot();
+            for (WebView tab : tabs) tab.onPause();
+        });
+    }
+
     public void stop() {
         active = false;
+        blockExitPending = false;
         hideKeyboard();
         detachFromRoot();
-        for (WebView tab : tabs) destroyWebView(tab);
+        List<WebView> remaining = new ArrayList<>(tabs);
         tabs.clear();
         activeTabIndex = -1;
         webView = null;
+        for (WebView tab : remaining) {
+            // Invalidate membership/current identity before detach callbacks, then
+            // retire allowed tabs too: route exit must not gate Home on Chromium.
+            if (!retiredTabs.contains(tab)) retiredTabs.add(tab);
+            if (tab.getParent() instanceof ViewGroup) ((ViewGroup) tab.getParent()).removeView(tab);
+        }
+        // Route cleanup must not destroy any tab before its Home frame. Actual
+        // Activity/plugin destruction drains immediately in destroy().
+        scheduleRetirement();
         webHost = null;
         addressField = null;
         tabCountButton = null;
@@ -285,7 +437,8 @@ public final class BuiltInBrowserController {
     }
 
     public void destroy() {
-        activity.runOnUiThread(this::stop);
+        dumbMode.removeEnforcementListener(restrictionChanged);
+        activity.runOnUiThread(() -> { stop(); drainRetiredTabs(); });
     }
 
     private void ensureBrowserView() {
@@ -338,7 +491,7 @@ public final class BuiltInBrowserController {
         back.setTextSize(24);
         back.setOnClickListener(view -> {
             if (!paidAccess.getAsBoolean()) { stop(); return; }
-            if (webView != null && webView.canGoBack()) webView.goBack();
+            navigateHistory(-1);
         });
         bar.addView(back, new LinearLayout.LayoutParams(dpInt(48), ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -442,6 +595,11 @@ public final class BuiltInBrowserController {
         target.setWebViewClient(new WebViewClient() {
             @Override
             public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                if (retiredTabs.contains(view)) {
+                    retiredDeadRenderers.add(view);
+                    return true; // Deferred retirement already owns this view.
+                }
+                if (!tabs.contains(view)) return true;
                 // A renderer can be shared by several tabs. Clean only this callback's
                 // view; do not navigate or query another potentially dead renderer here.
                 tabs.remove(view);
@@ -462,6 +620,7 @@ public final class BuiltInBrowserController {
 
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                if (!request.isForMainFrame() && dumbMode.isWebUrlBlocked(request.getUrl().toString())) return true;
                 return handleRequestedUrl(view, request.getUrl());
             }
 
@@ -472,15 +631,25 @@ public final class BuiltInBrowserController {
             }
 
             @Override
+            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (!dumbMode.isWebUrlBlocked(request.getUrl().toString())) return null;
+                if (request.isForMainFrame()) returnHomeAfterBlock(view);
+                // An embed/tracker cannot cause a Home redirect from an unrelated site.
+                return new android.webkit.WebResourceResponse("text/plain", "UTF-8", 403, "Blocked", java.util.Collections.emptyMap(), new java.io.ByteArrayInputStream(new byte[0]));
+            }
+
+            @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
-                if (view != webView) return;
+                if (!tabs.contains(view)) return;
+                if (dumbMode.isWebUrlBlocked(url)) { returnHomeAfterBlock(view); return; }
+                if (!active || view != webView) return;
                 setDisplayedAddress(url);
                 emitState("loading");
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                if (view != webView) return;
+                if (!active || view != webView) return;
                 installLauncherInputMode(view);
                 syncChromeToPage(view);
                 setDisplayedAddress(url);
@@ -490,6 +659,7 @@ public final class BuiltInBrowserController {
             @Override
             public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
                 handler.cancel();
+                if (!active || view != webView || !tabs.contains(view)) return;
                 Toast.makeText(activity, "Secure connection failed", Toast.LENGTH_SHORT).show();
                 emitState("ssl-error");
             }
@@ -498,7 +668,7 @@ public final class BuiltInBrowserController {
         target.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onProgressChanged(WebView view, int progress) {
-                if (view != webView) return;
+                if (!active || view != webView) return;
                 if (progressBar != null) {
                     progressBar.setProgress(progress);
                     progressBar.setVisibility(progress >= 100 ? View.INVISIBLE : View.VISIBLE);
@@ -521,6 +691,7 @@ public final class BuiltInBrowserController {
                 + "return m&&m.length>=3?((+m[0]<<16)|(+m[1]<<8)|+m[2]):null;"
                 + "})()",
             value -> {
+                if (!active || target != webView || !tabs.contains(target)) return;
                 if (value == null || "null".equals(value)) return;
                 try {
                     int pageColor = Color.rgb(
@@ -563,6 +734,7 @@ public final class BuiltInBrowserController {
 
     private void createTab(String url, boolean select) {
         if (!paidAccess.getAsBoolean()) return;
+        if (dumbMode.isWebUrlBlocked(url)) { returnHomeAfterBlock(null); return; }
         if (tabs.size() >= MAX_TABS || webHost == null) {
             Toast.makeText(activity, "Four calm tabs are enough", Toast.LENGTH_SHORT).show();
             return;
@@ -575,13 +747,18 @@ public final class BuiltInBrowserController {
             ViewGroup.LayoutParams.MATCH_PARENT
         ));
         if (select) switchToTab(tabs.size() - 1);
-        tab.loadUrl(url == null ? START_URL : url);
+        if (dumbMode.isWebUrlBlocked(url)) returnHomeAfterBlock(tab); else tab.loadUrl(url == null ? START_URL : url);
         updateTabCount();
     }
 
     private void switchToTab(int index) {
         if (!paidAccess.getAsBoolean()) { stop(); return; }
         if (index < 0 || index >= tabs.size()) return;
+        WebView candidate = tabs.get(index);
+        if (dumbMode.isWebUrlBlocked(candidate.getUrl())) {
+            returnHomeAfterBlock(candidate, true);
+            return;
+        }
         for (int i = 0; i < tabs.size(); i++) {
             tabs.get(i).setVisibility(i == index ? View.VISIBLE : View.GONE);
         }
@@ -663,8 +840,9 @@ public final class BuiltInBrowserController {
     }
 
     private boolean handleRequestedUrl(WebView view, Uri uri) {
-        if (!paidAccess.getAsBoolean()) return true;
+        if (!paidAccess.getAsBoolean() || !tabs.contains(view)) return true;
         String normalized = normalizeHttpUrl(uri == null ? null : uri.toString());
+        if (dumbMode.isWebUrlBlocked(normalized)) { returnHomeAfterBlock(view); return true; }
         if (normalized == null) {
             Toast.makeText(activity, "This link is not supported", Toast.LENGTH_SHORT).show();
             return true;
@@ -684,7 +862,7 @@ public final class BuiltInBrowserController {
         hideKeyboard();
         addressField.clearFocus();
         webView.requestFocus();
-        webView.loadUrl(url);
+        if (dumbMode.isWebUrlBlocked(url)) returnHomeAfterBlock(webView); else webView.loadUrl(url);
     }
 
     private String resolveAddressInput(String input) {
@@ -827,9 +1005,9 @@ public final class BuiltInBrowserController {
             if ("Tabs".equals(title)) {
                 showTabsMenu(anchor);
             } else if ("Reload".equals(title)) {
-                if (webView != null) webView.reload();
+                reloadCurrentPage();
             } else if ("Forward".equals(title)) {
-                if (webView != null && webView.canGoForward()) webView.goForward();
+                navigateHistory(1);
             } else if ("Open in browser".equals(title)) {
                 openExternally();
             } else if ("Clear session".equals(title)) {
@@ -850,6 +1028,7 @@ public final class BuiltInBrowserController {
 
     private void openExternally() {
         if (!paidAccess.getAsBoolean()) { stop(); return; }
+        if (webView != null && dumbMode.isWebUrlBlocked(webView.getUrl())) { returnHomeAfterBlock(webView); return; }
         if (webView == null) return;
         String url = normalizeHttpUrl(webView.getUrl());
         if (url == null) return;

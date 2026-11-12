@@ -1,0 +1,18 @@
+.alphabet-list-region { display: flex; position: relative; min-height: 0; min-width: 0; overflow: hidden; gap: 5px; }
+.alphabet-list-region > .lcd-list { flex: 1; min-width: 0; min-height: 0; }
+.alphabet-rail { position: relative; display: flex; flex-direction: column; align-self: stretch; flex: 0 0 29px; min-height: 0; color: var(--ink,#182014); font: 700 10px/1 var(--ui-body,sans-serif); user-select: none; -webkit-user-select: none; }
+.nokia-launcher .alphabet-rail__step, .alphabet-rail__step { display: grid; place-items: center; flex: 0 0 25px; width: 100%; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; transition: background-color 120ms ease,opacity 120ms ease; }
+.alphabet-rail__step svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.alphabet-rail__step:disabled { opacity: .25; }
+.alphabet-rail__step:active:not(:disabled) { background: color-mix(in srgb,var(--ink) 12%,transparent); }
+.alphabet-rail__track { position: relative; display: flex; flex-direction: column; justify-content: space-between; align-items: center; flex: 1; min-height: 0; padding: 10px 0; border-radius: 14px; background: color-mix(in srgb,var(--ink) 5%,transparent); touch-action: none; cursor: pointer; }
+.alphabet-rail__track::before { content: ''; position: absolute; top: 12px; bottom: 12px; left: 50%; width: 1px; background: color-mix(in srgb,var(--ink) 18%,transparent); }
+.alphabet-rail__marker { position: relative; z-index: 1; padding: 1px 3px; min-width: 17px; text-align: center; border-radius: 4px; background: var(--lcd,#e0e6cf); font-size: 9px; opacity: .75; transition: opacity 120ms ease; }
+.alphabet-rail__marker.is-current { opacity: 0; }
+.alphabet-rail .alphabet-rail__cursor { position: absolute; z-index: 2; top: calc(10px + (100% - 20px) * var(--rail-progress)); left: 50%; transform: translate(-50%,-50%); display: grid; place-items: center; min-width: 23px; height: 23px; padding: 0 3px; border-radius: 7px; background: var(--ink,#182014); color: var(--lcd,#e0e6cf); font-size: 10px; transition: top 130ms cubic-bezier(.2,.7,.2,1),transform 130ms ease; pointer-events: none; }
+.alphabet-rail.is-scrubbing .alphabet-rail__cursor { transition-duration: 65ms; transform: translate(-50%,-50%) scale(1.08); }
+.alphabet-rail :focus-visible { outline: 1px solid currentColor; outline-offset: 2px; }
+.alphabet-rail__letter { position: absolute; z-index: 3; inset-inline-end: 37px; top: calc(25px + (100% - 50px) * var(--rail-progress)); transform: translateY(-50%); min-width: 42px; padding: 8px; border: 1px solid var(--ink,#182014); border-radius: 9px 9px 3px 9px; background: var(--lcd,#e0e6cf); color: var(--ink,#182014); font: 700 27px/1 var(--ui-display,monospace); text-align: center; pointer-events: none; transition: top 100ms ease-out; animation: alphabet-letter-in 120ms ease-out; }
+.alphabet-section-heading { font: 700 11px/1.2 var(--ui-body,sans-serif); opacity: .65; padding: 5px 8px; }
+@keyframes alphabet-letter-in { from { opacity: 0; scale: .85; } to { opacity: 1; scale: 1; } }
+@media(prefers-reduced-motion:reduce) { .alphabet-rail *, .alphabet-rail *::before { transition: none !important; animation: none !important; } }

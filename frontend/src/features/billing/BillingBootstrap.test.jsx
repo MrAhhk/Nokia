@@ -13,16 +13,14 @@ jest.mock('@/features/sound/nokiaAudioEngine', () => ({ playKeypadTone: jest.fn(
 jest.mock('@/LauncherApp', () => ({ __esModule: true, default: () => { global.localStorage.setItem('writer', 'mounted'); return <div>HOME</div>; } }));
 jest.mock('@/components/NokiaSystemKeyboard', () => ({ __esModule: true, default: () => <div>IME</div> }));
 global.IS_REACT_ACT_ENVIRONMENT = true;
-test('unknown local seal retains existing friend recovery without onboarding writers or installed-app scan', async () => {
+test('unknown local seal retains local Dumb Mode exit without onboarding writers or installed-app scan', async () => {
   api.initializeBilling.mockResolvedValue({ ...view(), legacy: { status: 'unknown', persisted: false } });
   api.getDumbModeState.mockResolvedValue({ revision: 1, state: 'OFF', active: false, blockedIds: [], mandatoryIds: [], enforcementAvailable: true });
-  api.getFriendAuthenticatorState.mockResolvedValue({ revision: 1, owners: [], holders: [], pending: [] });
-  api.subscribeToFriendAuthenticatorUpdates.mockResolvedValue(() => {});
   api.subscribeToDumbModeUpdates.mockResolvedValue(() => {});
   localStorage.clear();
   await mount();
-  await act(async () => [...container.querySelectorAll('button')].find(node => node.textContent === 'Recover friend codes').click());
-  expect(container.textContent).toContain('Codes for friends');
+  await act(async () => [...container.querySelectorAll('button')].find(node => node.textContent === 'Turn off Dumb Mode').click());
+  expect(container.textContent).toContain('Dumb Mode is off');
   expect(api.getDumbModeApps).not.toHaveBeenCalled();
   expect(localStorage.getItem(ONBOARDING_KEY)).toBeNull();
   expect(localStorage.getItem('nokia-launcher.dumb-mode-guide.v2')).toBeNull();
@@ -41,11 +39,45 @@ test('shell readiness waits for committed recovery and is signaled only once des
   expect(home()).toBe(false);
 });
 
+test('cold startup does not mount a temporary hardware Home before native access is known', async () => {
+  const policy = deferred();
+  api.getBillingBootstrapPolicy.mockReturnValue(policy.promise);
+  await mount();
+  expect(container.textContent).not.toContain('Checking access');
+  expect(container.querySelector('[data-testid="nokia-launcher"]')).toBeNull();
+  expect(localStorage.getItem('writer')).toBeNull();
+  expect(api.initializeBilling).not.toHaveBeenCalled();
+  await act(async () => policy.resolve({ enabled: false }));
+  expect(home()).toBe(true);
+  expect(localStorage.getItem('writer')).toBe('mounted');
+});
+
+test('native cached access opens Home before SDK initialization or listener registration finishes', async () => {
+  api.getBillingBootstrapPolicy.mockResolvedValue({ enabled: true, snapshot: view(true) });
+  api.subscribeToBillingUpdates.mockReturnValue({ ready: new Promise(() => {}), remove: jest.fn() });
+  api.initializeBilling.mockReturnValue(new Promise(() => {}));
+  await mount();
+  expect(home()).toBe(true);
+  expect(container.textContent).not.toContain('Checking access');
+  expect(localStorage.getItem('writer')).toBe('mounted');
+});
+
+test('bootstrap failure keeps native cached Home, but a definitive update can revoke it', async () => {
+  api.getBillingBootstrapPolicy.mockResolvedValue({ enabled: true, snapshot: view(true) });
+  api.initializeBilling.mockRejectedValue(new Error('SDK unavailable'));
+  await mount();
+  expect(home()).toBe(true);
+  await emit(view(false, 1));
+  expect(home()).toBe(false);
+});
+
 test('support diagnostics are shown only on explicit input and do not change access', async () => {
   api.initializeBilling.mockResolvedValue(view());
   api.getBillingSupportSummary.mockResolvedValue({ text: 'Support ID: unavailable\nVersion: 1.2.6' });
   await mount();
   expect(api.getBillingSupportSummary).not.toHaveBeenCalled();
+  const help = [...container.querySelectorAll('button')].find(node => node.textContent === 'Help & options');
+  if (help) await act(async () => help.click());
   const button = [...container.querySelectorAll('button')].find(item => item.textContent === 'Support');
   await act(async () => button.click());
   expect(container.textContent).toContain('Support ID: unavailable');
@@ -78,8 +110,10 @@ test('sealed new installation sees the complete guide then the real payment fram
   await mount();
   expect(container.querySelector('[data-testid="onboarding-guide"]')).not.toBeNull();
   expect(container.querySelectorAll('[data-testid="nokia-launcher"]')).toHaveLength(1);
-  for (const stepId of ['welcome', 'dumb-mode', 'navigation', 'accessibility', 'setup']) {
+  for (const stepId of ['welcome', 'dumb-mode', 'accessibility', 'setup']) {
     expect(container.querySelector('[data-testid="nokia-launcher"]').dataset.guide).toBe(stepId);
+    // The payment screen must never appear, even for one frame, while the first-run guide is open.
+    expect(container.querySelector('.billing-lcd')).toBeNull();
     await act(async () => container.querySelector('.onboarding-coach__next').click());
   }
   expect(container.querySelector('[data-testid="onboarding-guide"]')).toBeNull();
@@ -134,6 +168,8 @@ test('Manage recovery stays reachable without provider state; opened never grant
   api.initializeBilling.mockRejectedValue(new Error('configuration unavailable'));
   const pending = deferred(); api.openBillingManagement.mockReturnValue(pending.promise);
   await mount();
+  const help = [...container.querySelectorAll('button')].find(node => node.textContent === 'Help & options');
+  if (help) await act(async () => help.click());
   const button = [...container.querySelectorAll('button')].find(node => node.textContent === 'Manage subscription');
   await act(async () => { button.click(); button.click(); });
   expect(api.openBillingManagement).toHaveBeenCalledTimes(1);
@@ -145,6 +181,8 @@ test('Manage recovery stays reachable without provider state; opened never grant
 test('Manage launch failure keeps recovery and shows retryable feedback', async () => {
   api.openBillingManagement.mockRejectedValue(new Error('unavailable'));
   await mount();
+  const help = [...container.querySelectorAll('button')].find(node => node.textContent === 'Help & options');
+  if (help) await act(async () => help.click());
   const button = [...container.querySelectorAll('button')].find(node => node.textContent === 'Manage subscription');
   await act(async () => button.click());
   expect(container.textContent).toContain('Google Play subscriptions could not open');
@@ -164,8 +202,8 @@ test('disabled policy bypasses initialization and listener', async () => {
 });
 test('deadline shows recovery, late valid native success still opens Home', async () => {
   api.initializeBilling.mockReturnValue(new Promise(() => {})); await mount();
-  expect(container.querySelectorAll('[data-testid="nokia-launcher"]')).toHaveLength(1);
-  expect(container.querySelector('.billing-recovery-frame [data-state="loading"]')).not.toBeNull();
+  expect(container.querySelectorAll('[data-testid="nokia-launcher"]')).toHaveLength(0);
+  expect(container.querySelector('[data-state="loading"]')).toBeNull();
   expect(localStorage.getItem('writer')).toBeNull();
   act(() => jest.advanceTimersByTime(3000)); expect(container.textContent).toContain('Access check'); expect(home()).toBe(false);
   expect(container.querySelectorAll('[data-testid="nokia-launcher"]')).toHaveLength(1);
@@ -197,6 +235,7 @@ test('Retry explicitly refreshes an initialized failed fetch, then late verified
   api.initializeBilling.mockResolvedValue({ ...view(), issue: 'provider' });
   const fetched = deferred(); api.refreshBilling.mockReturnValue(fetched.promise);
   await mount(); expect(home()).toBe(false);
+  await act(async () => [...container.querySelectorAll('button')].find(button => button.textContent === 'Help & options').click());
   await act(async () => [...container.querySelectorAll('button')].find(button => button.textContent === 'Android recovery').click());
   await act(async () => [...container.querySelectorAll('button')].find(button => button.textContent === 'Retry access check').click());
   expect(api.initializeBilling).toHaveBeenCalledTimes(1);

@@ -22,6 +22,16 @@ beforeEach(() => {
   window.Capacitor = { isNativePlatform: () => true, Plugins: { LauncherApps: plugin } };
 });
 afterEach(() => { delete window.Capacitor; });
+
+test('native bootstrap cache uses the full snapshot contract and cannot accompany disabled policy', async () => {
+  plugin.getBillingBootstrapPolicy.mockResolvedValue({ enabled: true, snapshot: fixture });
+  await expect(api.getBillingBootstrapPolicy()).resolves.toMatchObject({ enabled: true, snapshot: { schema: 1 } });
+  plugin.getBillingBootstrapPolicy.mockResolvedValue({ enabled: true, snapshot: { access: { full: true } } });
+  await expect(api.getBillingBootstrapPolicy()).rejects.toThrow();
+  plugin.getBillingBootstrapPolicy.mockResolvedValue({ enabled: false, snapshot: fixture });
+  await expect(api.getBillingBootstrapPolicy()).rejects.toThrow();
+  expect(plugin.initializeBilling).not.toHaveBeenCalled();
+});
 test('browser disables bootstrap; native missing policy never bypasses', async () => {
   delete window.Capacitor; await expect(api.getBillingBootstrapPolicy()).resolves.toEqual({ enabled: false });
   window.Capacitor = { isNativePlatform: () => true }; await expect(api.getBillingBootstrapPolicy()).rejects.toThrow();

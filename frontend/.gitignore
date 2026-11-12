@@ -27,3 +27,6 @@ yarn-error.log*
 # Local audio research files are not release assets until provenance is documented.
 /audio-assets-unverified/*
 !/audio-assets-unverified/README.md
+
+# Local Jest cache directories
+.test-cache-*/

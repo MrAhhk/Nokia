@@ -35,6 +35,17 @@ public class WebViewRecoveryTest {
             // Stop/start exercises onRestart; close() detaches the last window.
             scenario.moveToState(Lifecycle.State.CREATED);
             scenario.moveToState(Lifecycle.State.RESUMED);
+            java.util.concurrent.atomic.AtomicBoolean recovered = new java.util.concurrent.atomic.AtomicBoolean();
+            long deadline = android.os.SystemClock.uptimeMillis() + 16000;
+            do {
+                scenario.onActivity(activity -> {
+                    ViewGroup root = activity.findViewById(android.R.id.content);
+                    recovered.set(root.getChildAt(0) instanceof BillingRecoveryView);
+                });
+                if (recovered.get()) break;
+                android.os.SystemClock.sleep(50);
+            } while (android.os.SystemClock.uptimeMillis() < deadline);
+            assertTrue("Deferred engine failure must reach native recovery", recovered.get());
             scenario.onActivity(activity -> {
                 assertNull(activity.getBridge());
                 ViewGroup root = activity.findViewById(android.R.id.content);

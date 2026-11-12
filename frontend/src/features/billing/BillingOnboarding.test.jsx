@@ -22,6 +22,7 @@ test('uses every approved step and Home setup before handing off without launche
   const done = jest.fn(); await act(async () => root.render(<BillingOnboarding onComplete={done} />));
   for (let i = 0; i < TOUR_STEPS.length; i++) {
     expect(container.querySelector('h2').textContent).toBe(TOUR_STEPS[i].title);
+    if (i === 0) expect(container.querySelector('.onboarding-coach__next').textContent).toBe('Get started');
     if (i === TOUR_STEPS.length - 1) {
       expect(container.querySelector('.onboarding-coach__next').textContent).toBe('Choose a plan');
       await act(async () => [...container.querySelectorAll('button')].find(b => b.textContent === 'Set Home app ↗').click());

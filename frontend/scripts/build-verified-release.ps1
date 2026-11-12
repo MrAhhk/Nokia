@@ -36,7 +36,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Android release build failed.' }
     } finally { Pop-Location }
     $bundle = Join-Path $androidRoot "app/build/outputs/bundle/$Variant/app-$Variant.aab"
-    & python (Join-Path $PSScriptRoot 'verify_android_components.py') --artifact $bundle
+    & python (Join-Path $PSScriptRoot 'verify_android_components.py') --artifact $bundle --forbid-device-admin
     if ($LASTEXITCODE -ne 0) { throw 'Release rejected: manifest/DEX component verification failed.' }
     Write-Output "Verified component packaging: $bundle"
     if ($Variant -eq 'internalBilling') { Write-Output 'Internal billing acceptance artifact: upload ONLY to Internal testing.' }

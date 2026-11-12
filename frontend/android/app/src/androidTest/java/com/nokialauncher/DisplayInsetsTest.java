@@ -15,7 +15,7 @@ import static org.junit.Assert.*;
 @RunWith(AndroidJUnit4.class)
 public class DisplayInsetsTest {
     @Test public void systemInsetsDoNotResizeApprovedFrameOrConsumeIme() {
-        assertEquals("com.nokialauncher.uismoke", androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext().getPackageName());
+        DeviceTestScope.requireOffline();
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(activity -> {
                 View content = activity.findViewById(android.R.id.content);

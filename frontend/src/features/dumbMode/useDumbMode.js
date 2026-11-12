@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getDumbModeState, subscribeToDumbModeUpdates, isNativeLauncher } from "@/lib/launcherApps";
-import { sameDumbModeSnapshot } from "./snapshot";
+import { sameDumbModeSnapshot, olderDumbModeSnapshot } from "./snapshot";
 
 const OFF = { state: "OFF", active: false, revision: -1, blockedIds: [], mandatoryIds: [], enforcementAvailable: false };
 
@@ -11,7 +11,7 @@ export default function useDumbMode() {
   const latestSnapshot = useRef(null);
   const acceptSnapshot = useCallback((next) => {
     if (!alive.current || !next || !Array.isArray(next.blockedIds) || !Number.isFinite(next.revision)) return;
-    if (latestSnapshot.current && (next.revision < latestSnapshot.current.revision || sameDumbModeSnapshot(latestSnapshot.current, next))) return;
+    if (olderDumbModeSnapshot(next, latestSnapshot.current) || sameDumbModeSnapshot(latestSnapshot.current, next)) return;
     latestSnapshot.current = next;
     eventVersion.current += 1;
     setSnapshot(next);

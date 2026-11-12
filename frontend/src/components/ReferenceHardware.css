@@ -33,6 +33,20 @@
   will-change: transform;
   transform: translateZ(0);
 }
+/* Fill the window; only the stationary metal rim follows native screen data.
+ * Unknown geometry never cuts a fixed rounded mask out of the app. */
+.nokia-launcher[data-native-display="true"][data-appearance] { border-radius: 0; }
+.nokia-launcher[data-native-display="true"][data-appearance] .nokia-shell-rim {
+  display: block;
+  border-radius: var(--display-corner-tl, 0px) var(--display-corner-tr, 0px) var(--display-corner-br, 0px) var(--display-corner-bl, 0px);
+}
+.nokia-launcher[data-native-display="true"][data-appearance] .physical-keypad {
+  border-bottom-left-radius: 0; border-bottom-right-radius: 0;
+}
+.nokia-launcher[data-native-display="true"][data-appearance] .physical-number:nth-child(10) .physical-key__face { border-bottom-left-radius: 3px; }
+.nokia-launcher[data-native-display="true"][data-appearance] .physical-number:nth-child(12) .physical-key__face { border-bottom-right-radius: 3px; }
+.nokia-launcher[data-native-display="true"][data-appearance] .physical-number:nth-child(10) .physical-key__surface { border-bottom-left-radius: 2.5px; }
+.nokia-launcher[data-native-display="true"][data-appearance] .physical-number:nth-child(12) .physical-key__surface { border-bottom-right-radius: 2.5px; }
 .nokia-wordmark {
   flex: 0 0 6%;
   display: flex;
@@ -305,12 +319,12 @@
 .physical-dpad__hit--left { top: 32%; left: 0; height: 36%; width: 26%; }
 .physical-dpad__hit--right { top: 32%; right: 0; height: 36%; width: 26%; }
 .physical-dpad__hit--select { top: 32%; left: 26%; width: 48%; height: 36%; border-radius: 0; }
-.physical-key:active .physical-key__face { transform: translateY(1px); }
-.physical-dpad:has(.physical-dpad__hit--up:active) .physical-dpad__rocker { transform: perspective(220px) rotateX(-5deg); }
-.physical-dpad:has(.physical-dpad__hit--down:active) .physical-dpad__rocker { transform: perspective(220px) rotateX(5deg); }
-.physical-dpad:has(.physical-dpad__hit--left:active) .physical-dpad__rocker { transform: perspective(220px) rotateY(5deg); }
-.physical-dpad:has(.physical-dpad__hit--right:active) .physical-dpad__rocker { transform: perspective(220px) rotateY(-5deg); }
-.physical-dpad:has(.physical-dpad__hit--select:active) .physical-dpad__cap { transform: translateY(1px); }
+.physical-key[data-pressed="true"] .physical-key__face { transform: translateY(1px); }
+.physical-dpad:has(.physical-dpad__hit--up[data-pressed="true"]) .physical-dpad__rocker { transform: perspective(220px) rotateX(-5deg); }
+.physical-dpad:has(.physical-dpad__hit--down[data-pressed="true"]) .physical-dpad__rocker { transform: perspective(220px) rotateX(5deg); }
+.physical-dpad:has(.physical-dpad__hit--left[data-pressed="true"]) .physical-dpad__rocker { transform: perspective(220px) rotateY(5deg); }
+.physical-dpad:has(.physical-dpad__hit--right[data-pressed="true"]) .physical-dpad__rocker { transform: perspective(220px) rotateY(-5deg); }
+.physical-dpad:has(.physical-dpad__hit--select[data-pressed="true"]) .physical-dpad__cap { transform: translateY(1px); }
 .physical-key:focus-visible .physical-key__face,
 .nokia-launcher .physical-dpad__hit:focus-visible { outline: 2px solid #efefdd; outline-offset: -4px; }
 @media (orientation: landscape) {
@@ -333,8 +347,14 @@
  * Important declarations only replace the legacy shell's important texture.
  */
 .nokia-launcher:not([data-appearance="sidephone"]) {
+  --shell-glass-image: url('../assets/hardware/generated-black-glass-phone.png');
+  --shell-glass-reflection:
+    linear-gradient(117deg, transparent 9%, #ffffff04 12%, #ffffff21 13%, #ffffff08 14%, transparent 17% 72%, #ffffff0b 73%, transparent 75%),
+    linear-gradient(90deg, #ffffff09, transparent 2.6% 95.8%, #ffffff16 97.2%, #ffffff03 98.4%, transparent),
+    linear-gradient(180deg, #ffffff14, transparent 1.8% 96.8%, #ffffff09 98.7%, #000000b3),
+    var(--shell-glass-image);
   background-color: #030405;
-  background-image: url('../assets/hardware/generated-black-glass.webp');
+  background-image: var(--shell-glass-reflection);
   background-size: 100% 100%;
   background-position: center top;
 }
@@ -344,9 +364,36 @@
 }
 .nokia-launcher.nokia-system-keyboard:not([data-appearance="sidephone"]) {
   background-color: #030405 !important;
-  background-image: url('../assets/hardware/generated-black-glass.webp') !important;
-  background-size: 100% auto !important;
+  background-image: var(--shell-glass-reflection) !important;
+  background-size: 100% 100% !important;
   background-position: center bottom !important;
+}
+.nokia-launcher:not([data-appearance="sidephone"]) .nokia-shell-rim {
+  border-color: transparent;
+  box-shadow: inset 0 0 0 2px #050709,
+    inset 0 0 0 3px #ffffff30,
+    inset 0 0 0 4px #050709,
+    inset 0 0 0 5px #080a0c;
+}
+.nokia-launcher:not([data-appearance="sidephone"]) .nokia-shell-rim::before {
+  /* Polished metal stays inside the original narrow outline footprint.
+   * The stationary cutout leaves every existing screen/key hit target clear. */
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 2px;
+  background: conic-gradient(from 208deg,
+      #ffffff8c, #ffffff18 28deg, #000000a6 57deg,
+      #ffffff38 84deg, #ffffffd9 96deg, #0000008c 133deg,
+      #ffffff26 176deg, #ffffffb3 190deg, #00000080 227deg,
+      #ffffff33 273deg, #ffffffbf 290deg, #00000080 325deg, #ffffff8c),
+    var(--deck-color, #414342);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
 }
 .nokia-launcher:not([data-appearance="sidephone"]) .nokia-launcher__keypad {
   background-color: transparent !important;
@@ -362,3 +409,208 @@
 }
 .nokia-launcher:not([data-appearance="sidephone"]) .physical-number:nth-child(5) .physical-key__face::before { left: 8%; }
 .nokia-launcher:not([data-appearance="sidephone"]) .physical-number:nth-child(5) .physical-key__face::after { right: 8%; }
+
+/* Reference keypad: closely joined satin caps with a fine cut edge.
+ * The control deck is continuous across the exposed center above/below D-pad.
+ * Decorative surfaces never change the underlying button rectangles. */
+.physical-key__surface { display: none; }
+.physical-dpad__well { display: contents; }
+.nokia-launcher:not([data-appearance="sidephone"]) .physical-keypad {
+  background: linear-gradient(#00000030, #00000030), var(--deck-color, #414342);
+}
+.nokia-launcher:not([data-appearance="sidephone"]) .physical-key__face {
+  position: relative;
+  isolation: isolate;
+  width: calc(100% - 1.5px);
+  height: calc(100% - 1.5px);
+  margin: .75px;
+  border-radius: 3px;
+  background-image: linear-gradient(180deg, #ffffff0a, #00000018 80%, #00000038);
+  box-shadow: inset 0 1px 0 #ffffff20, inset -1px 0 0 #0008, inset 0 -1px 0 #0008;
+  transform: translateY(0);
+  transform-origin: center;
+  transition: transform 65ms ease-out;
+}
+.nokia-launcher:not([data-appearance="sidephone"]) .physical-controls {
+  background: linear-gradient(#00000030, #00000030), var(--deck-color, #414342);
+  box-shadow: none;
+}
+.nokia-launcher:not([data-appearance="sidephone"]) .physical-controls::after {
+  /* Control keys use the exact same cap/seam as numbers. This inert bridge
+   * joins their center ends only where exposed above/below the D-pad. */
+  content: "";
+  position: absolute;
+  left: calc(50% - 5px);
+  width: 10px;
+  top: .75px;
+  bottom: .75px;
+  z-index: 1;
+  background-color: var(--deck-color, #414342);
+  background-image: linear-gradient(165deg, #ffffff09, transparent 42%, #0000000c),
+    linear-gradient(var(--key-material-wash), var(--key-material-wash)), var(--key-material-texture);
+  background-size: auto, auto, 240px 240px;
+  box-shadow: inset 0 1px 0 #ffffff20, inset 0 -1px 0 #0008;
+  pointer-events: none;
+}
+.nokia-launcher:not([data-appearance="sidephone"]) .physical-key__surface {
+  display: block;
+  position: absolute;
+  inset: .5px .5px 1px;
+  z-index: -1;
+  border-radius: 2.5px;
+  pointer-events: none;
+  background-color: var(--deck-color, #414342);
+  background-image: linear-gradient(165deg, #ffffff09, transparent 42%, #0000000c),
+    linear-gradient(var(--key-material-wash), var(--key-material-wash)), var(--key-material-texture);
+  background-size: auto, auto, 240px 240px;
+  background-position: center, center, var(--key-material-position, 46% 34%);
+  box-shadow: inset 0 1px 0 #ffffff0a, inset -1px 0 0 #0002;
+}
+.nokia-launcher:not([data-appearance="sidephone"]) .physical-number:nth-child(10) .physical-key__surface {
+  border-bottom-left-radius: calc(9cqw - 1px);
+}
+.nokia-launcher:not([data-appearance="sidephone"]) .physical-number:nth-child(12) .physical-key__surface {
+  border-bottom-right-radius: calc(9cqw - 1px);
+}
+.nokia-launcher:not([data-appearance="sidephone"]) .physical-key[data-pressed="true"] .physical-key__surface {
+  inset: 2px 1px 1px;
+  background-image: linear-gradient(180deg, #00000012, transparent 65%, #ffffff0b),
+    linear-gradient(var(--key-material-wash), var(--key-material-wash)), var(--key-material-texture);
+  box-shadow: inset 0 1px 1px #0005, inset 0 -1px 0 #ffffff15;
+}
+.nokia-launcher:not([data-appearance="sidephone"]) .physical-key[data-pressed="true"] .physical-key__face {
+  background-image: linear-gradient(180deg, #00000025, #0000000c 30%, #ffffff08);
+  box-shadow: inset 0 2px 0 #0009, inset 1px 0 0 #0005,
+    inset -1px 0 0 #0005, inset 0 -1px 0 #ffffff22;
+  transform: translateY(3px) scaleY(.95);
+  transition-duration: 35ms;
+}
+.nokia-launcher:not([data-appearance="sidephone"]) .physical-dpad {
+  top: 5%;
+  width: 29%;
+  height: 90%;
+  perspective: 240px;
+  /* Stationary socket wall, with clearance for the moving steel rocker. */
+  padding: 3.5px;
+  background-color: var(--deck-color, #414342);
+  background-image: url('../assets/hardware/dpad-outer-wall-shading-phone.png'),
+    linear-gradient(#00000030, #00000030);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  box-shadow: 0 -1px 0 #0009, 0 1px 0 #ffffff25;
+}
+.nokia-launcher:not([data-appearance="sidephone"]) .physical-dpad__rim {
+  position: relative;
+  padding: 7.5%;
+  transform-style: preserve-3d;
+  border-color: transparent;
+  /* Baked rounded-rectangle normals: crisp chamfers, no stacked hazy sheen. */
+  /* Keep phone-size decoded artwork in the cache instead of a 16MB source. */
+  background: url('../assets/hardware/dpad-steel-sharp-512.png') center / 100% 100% no-repeat;
+  box-shadow: 0 0 0 .75px #000b, 0 1.5px 0 #0009;
+}
+.nokia-launcher:not([data-appearance="sidephone"]) .physical-dpad__rim::before {
+  content: none;
+}
+@media (min-width: 600px) {
+  .nokia-launcher:not([data-appearance="sidephone"]) {
+    --shell-glass-image: url('../assets/hardware/generated-black-glass.png');
+  }
+  .nokia-launcher:not([data-appearance="sidephone"]) .physical-dpad {
+    background-image: url('../assets/hardware/dpad-outer-wall-shading.webp'), linear-gradient(#00000030, #00000030);
+  }
+  .nokia-launcher:not([data-appearance="sidephone"]) .physical-dpad .physical-dpad__well {
+    background-image: url('../assets/hardware/dpad-inner-wall.webp');
+  }
+  .nokia-launcher:not([data-appearance="sidephone"]) .physical-dpad__rim {
+    background-image: url('../assets/hardware/dpad-steel-sharp-1024.png');
+  }
+}
+@media (min-width: 1000px) {
+  .nokia-launcher:not([data-appearance="sidephone"]) .physical-dpad__rim {
+    background-image: url('../assets/hardware/dpad-steel-sharp-1536.png');
+  }
+}
+.nokia-launcher:not([data-appearance="sidephone"]) .physical-dpad__well {
+  /* Recessed machined wall, distinct from both rim and moving center face. */
+  display: block;
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  padding: 3px;
+  border-radius: 31% / 28%;
+  background: url('../assets/hardware/dpad-inner-wall-phone.png') center / 100% 100% no-repeat;
+  box-shadow: 0 0 0 .5px #202c36;
+}
+.nokia-launcher:not([data-appearance="sidephone"]) .physical-dpad__cap {
+  position: relative;
+  z-index: 1;
+  border-radius: 29% / 26%;
+  border-color: #56656f;
+  background-color: #525f69;
+  background-image: repeating-linear-gradient(0deg, #ffffff07 0 .6px,
+      #00000009 .6px 1.2px, transparent 1.2px 3px),
+    linear-gradient(130deg, #77858f, #414d57 43%, #788994 79%, #4d5d68);
+  background-size: auto;
+  box-shadow: 0 1px 0 #566773, 0 1.5px 0 #17232e,
+    inset 0 1px 0 #ffffff50, inset 0 -1px 0 #0003;
+  transform: none;
+  transition: transform 65ms ease-out;
+}
+.nokia-launcher:not([data-appearance="sidephone"]) {
+  --call-legend: #5bda80;
+  --end-legend: #ff6f68;
+}
+.nokia-launcher:not([data-appearance="sidephone"]):is([data-keyboard-color="red"], [data-keyboard-color="orange"], [data-keyboard-color="yellow"], [data-keyboard-color="white"]) {
+  --call-legend: #167c38;
+  --end-legend: #a71e25;
+}
+.nokia-launcher:not([data-appearance="sidephone"]):is([data-keyboard-color="red"], [data-keyboard-color="orange"]) {
+  --call-legend: #053719;
+  --end-legend: #620b13;
+}
+.nokia-launcher:not([data-appearance="sidephone"]) .physical-call .physical-handset { color: var(--call-legend); }
+.nokia-launcher:not([data-appearance="sidephone"]) .physical-end .physical-handset { color: var(--end-legend); }
+.nokia-launcher:not([data-appearance="sidephone"]) .physical-dpad__rocker {
+  padding: 0;
+  background: transparent;
+  transform-style: preserve-3d;
+  transition: transform 160ms cubic-bezier(.16, 1, .3, 1);
+}
+.nokia-launcher:not([data-appearance="sidephone"]) .physical-dpad:has(.physical-dpad__hit[data-pressed="true"]) .physical-dpad__rocker {
+  transition-duration: 70ms;
+  transition-timing-function: cubic-bezier(.2, .6, .3, 1);
+}
+.nokia-launcher:not([data-appearance="sidephone"]) .physical-dpad:has(.physical-dpad__hit--up[data-pressed="true"]) .physical-dpad__rocker { transform: rotateX(8deg) translateY(1px); }
+.nokia-launcher:not([data-appearance="sidephone"]) .physical-dpad:has(.physical-dpad__hit--down[data-pressed="true"]) .physical-dpad__rocker { transform: rotateX(-8deg) translateY(1px); }
+.nokia-launcher:not([data-appearance="sidephone"]) .physical-dpad:has(.physical-dpad__hit--left[data-pressed="true"]) .physical-dpad__rocker { transform: rotateY(-8deg) translateY(1px); }
+.nokia-launcher:not([data-appearance="sidephone"]) .physical-dpad:has(.physical-dpad__hit--right[data-pressed="true"]) .physical-dpad__rocker { transform: rotateY(8deg) translateY(1px); }
+.nokia-launcher:not([data-appearance="sidephone"]) .physical-number:nth-child(3n + 2) { --key-material-position: 73% 61%; }
+.nokia-launcher:not([data-appearance="sidephone"]) .physical-number:nth-child(4n) { --key-material-position: 39% 79%; }
+.nokia-launcher:not([data-appearance="sidephone"]) .physical-dpad:has(.physical-dpad__hit--select[data-pressed="true"]) .physical-dpad__cap {
+  transform: translateY(2px) scale(.98);
+}
+@media (prefers-reduced-motion: reduce) {
+  .nokia-launcher:not([data-appearance="sidephone"]) :is(.physical-key__face, .physical-dpad__cap, .physical-dpad__rocker) {
+    transition: none;
+  }
+}
+
+/* Mechanical press and lightly sprung return. CSS transitions retarget from
+ * their current value on a new pointer state; they do not queue animations. */
+.nokia-launcher[data-appearance="sidephone"] { --hardware-press-y: 2px; --hardware-press-scale: .98; }
+.nokia-launcher[data-appearance="sidephone"] .physical-key[data-pressed="true"] .physical-key__face { transform: translateY(2px) scaleY(.98); }
+.nokia-launcher .physical-key__face,
+.nokia-launcher .physical-dpad__rocker,
+.nokia-launcher .physical-dpad__cap {
+  transition: transform var(--hardware-feedback-duration, 240ms) var(--hardware-feedback-ease, cubic-bezier(.2,1.5,.35,1)) !important;
+}
+.nokia-launcher .physical-key[data-pressed="true"] { --hardware-feedback-duration: 85ms; --hardware-feedback-ease: cubic-bezier(.15,.7,.3,1); }
+.nokia-launcher .physical-dpad:has([data-pressed="true"]) { --hardware-feedback-duration: 95ms; --hardware-feedback-ease: cubic-bezier(.15,.7,.3,1); }
+.nokia-launcher .physical-dpad__hit[data-pressed="true"] { background: #ffffff0a; }
+@media (prefers-reduced-motion: reduce) {
+  .nokia-launcher .physical-key__face,
+  .nokia-launcher .physical-dpad__rocker,
+  .nokia-launcher .physical-dpad__cap { transition: none !important; }
+}

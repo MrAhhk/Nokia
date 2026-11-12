@@ -102,6 +102,7 @@ public class MainActivity extends BridgeActivity {
         getLifecycle().addObserver((LifecycleEventObserver) (owner, event) ->
             bridgeResults.sync(owner.getLifecycle().getCurrentState()));
         super.onCreate(savedInstanceState);
+        installSystemBackHandler();
         configureImmersiveWindow();
         loadStartupSnapshot();
     }
@@ -510,6 +511,26 @@ public class MainActivity extends BridgeActivity {
         if (intent != null && intent.hasCategory(Intent.CATEGORY_HOME)) {
             dispatchHomeRequest();
         }
+    }
+
+    /**
+     * The system Back key or gesture must never finish Home. Finishing made Android start a second MainActivity in a new
+     * task, which rebuilt the WebView and reloaded the whole launcher (seconds of waiting, measured 2026-11-11 on OPPO
+     * CPH2237). Back is delivered to the page as the launcher's own BACK key instead.
+     */
+    private void installSystemBackHandler() {
+        getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() { dispatchBackRequest(); }
+        });
+    }
+
+    private void dispatchBackRequest() {
+        if (shellReadiness.isRecovery() || bridge == null || bridge.getWebView() == null) return;
+        WebView webView = bridge.getWebView();
+        webView.post(() -> {
+            if (shellReadiness.isRecovery() || bridge == null || bridge.getWebView() != webView) return;
+            webView.evaluateJavascript("window.dispatchEvent(new Event('nokia-back-request'));", null);
+        });
     }
 
     private void dispatchHomeRequest() {

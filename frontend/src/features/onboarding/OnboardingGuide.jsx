@@ -101,8 +101,8 @@ const OnboardingGuide = forwardRef(function OnboardingGuide({ tour, onChoose, on
   };
   if (tour.choosing) return null;
   return <section ref={section} className={`lcd-screen onboarding-coach ${className}`} onClickCapture={playFeedback}
-    role="region" aria-label={regionLabel} data-testid="onboarding-guide">
-    <header className="onboarding-coach__eyebrow"><span>{step.kind === "dumb-mode" ? "DUMB MODE" : headingText}<small>{tour.index + 1} / {steps.length}</small></span><button onClick={onFinish} className="onboarding-coach__skip">Skip guide</button></header>
+    role="region" aria-label={regionLabel} data-step={step.kind} data-testid="onboarding-guide">
+    <header className="onboarding-coach__eyebrow"><span aria-label={`${headingText}: step ${tour.index + 1} of ${steps.length}`}>{tour.index + 1} of {steps.length}</span><button onClick={onFinish} className="onboarding-coach__skip" aria-label="Skip guide">Skip</button></header>
     <div className="onboarding-coach__progress" aria-hidden="true">{steps.map((s, i) => <i key={s.id} className={i <= tour.index ? "is-done" : ""} />)}</div>
     <div className="onboarding-coach__copy">
       <h2 ref={heading} tabIndex={-1}>{step.title}</h2>
@@ -110,11 +110,11 @@ const OnboardingGuide = forwardRef(function OnboardingGuide({ tour, onChoose, on
       {step.kind === "accessibility" && <div className="onboarding-coach__disclosure" aria-label="Accessibility disclosure">
         {ACCESSIBILITY_DISCLOSURE.map(paragraph => <p key={paragraph}>{paragraph}</p>)}
       </div>}
-      <OnboardingPreview kind={step.kind} />
-      {step.kind === "dumb-mode" && <div className="onboarding-coach__accountability"><p>To turn it off, ask a selected friend for their current eight-digit code.</p><p><strong>No in-app reset</strong> if your selected friends cannot provide a code.</p></div>}
-      {step.kind === "keys" && <>
+      <OnboardingPreview key={step.id} kind={step.kind} />
+      {(step.kind === "keys" || step.kind === "welcome") && <>
         <button className="onboarding-coach__action" aria-pressed={practice} onClick={() => { setPractice(!practice); setStatus(""); }}>{practice ? "Done practising" : "Try the keys"}</button>
-        <button aria-expanded={tips} onClick={() => setTips(!tips)}>More key tips {tips ? "−" : "+"}</button>
+        {practice && <p className="onboarding-coach__hint">Up opens Menu. Centre selects. Red returns Home. Try them below.</p>}
+        {step.kind === "keys" && <button aria-expanded={tips} onClick={() => setTips(!tips)}>More key tips {tips ? "−" : "+"}</button>}
         {tips && <p className="onboarding-coach__hint">On Home, numbers start dialing. In text, tap 2–9 again to pick a letter, then pause. # changes case. Hold a Home shortcut to choose its app. Keyboard setup is available in Settings.</p>}
       </>}
       {(status || tour.keyHint || (!modern && step.hint)) && <p className="onboarding-coach__hint" role="status">{status || tour.keyHint || step.hint}</p>}

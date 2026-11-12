@@ -82,7 +82,6 @@ import {
   HOME_FOCUS_TARGETS,
   SETTINGS_ITEMS,
   orderSettingsItems,
-  createHomeShortcuts,
   filterAppsByCategory,
   getDefaultApp,
   setDefaultApp,
@@ -90,9 +89,12 @@ import {
   moveListSelection,
   orderDrawerApps,
   rankSearchResults,
-  resolveHomeShortcut,
   resolveSettingAction,
 } from "@/domain/launcherMenus";
+import { resolvePins, defaultPins, pinApp, entryForApp, pinPickerApps, isGameApp } from "@/features/homePins/homePinsState";
+import { loadPins, savePins } from "@/features/homePins/homePinsStorage";
+import { pinIconFor } from "@/features/homePins/pinIconMatch";
+import { useBrandIcons } from "@/features/homePins/PinIcon";
 import "./NokiaLauncher.css";
 import "./AgedHardwareTheme.css";
 import "./ReferenceHardware.css";
@@ -112,6 +114,7 @@ const loadDumbModeFeature = () => {
   });
   return dumbModeFeatureModule;
 };
+const safeLocalStorage = () => { try { return window.localStorage; } catch { return null; } };
 const HOME_APP_TARGETS = HOME_FOCUS_TARGETS.filter((target) => !["clock", "search", "dumb-mode"].includes(target));
 
 const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
@@ -249,8 +252,11 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     }
   }, [acceptDumbMode]);
   const [selectedIndex, setSelectedIndex] = useState(
-    HOME_FOCUS_TARGETS.indexOf("phone")
+    HOME_FOCUS_TARGETS.indexOf("slot-0")
   );
+  const [savedPins, setSavedPins] = useState(() => loadPins(safeLocalStorage()));
+  const [pinSlot, setPinSlot] = useState(null);
+  const brandIcons = useBrandIcons();
   const selectedIndexRef = useRef(selectedIndex);
   selectedIndexRef.current = selectedIndex;
 
@@ -299,6 +305,9 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   }, [onboarding.active, currentView]);
 
   const prevViewRef = useRef(currentView);
+  const pendingHomeFocusRef = useRef(null);
+  const pickerReturnViewRef = useRef(null);
+  const pendingViewIndexRef = useRef(null);
   const soundPrefsRef = useRef(loadSoundSettings());
 
   useEffect(() => {
@@ -535,63 +544,78 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   const homeShortcuts = useMemo(
     () => {
       void defaultAppsVersion;
-      const originalShortcuts = createHomeShortcuts(installedApps);
-      const rawShortcuts = createHomeShortcuts(apps).filter((shortcut) => {
-        const original = originalShortcuts.find((item) => item.id === shortcut.id);
-        return !isDumbModeBlocked(original, dumbMode);
-      });
+      // Defaults come from the unfiltered list: Dumb Mode visibility is applied below by resolvePins, never baked into the pins.
+      // Games are never pinnable, so they must not win the keyword fallback either (e.g. a "World Map" game before Maps).
+      const pinnable = savedPins ? null : (installedApps || []).filter((app) => !isGameApp(app, dumbMode.mandatoryIds || []));
+      const pins = savedPins || defaultPins({ ai: getDefaultApp("ai", pinnable), maps: getDefaultApp("maps", pinnable) });
       const pkgCounts = deviceStatus?.packageNotificationCounts || {};
-
-      return rawShortcuts.map((shortcut) => {
-        // Camera is strictly excluded
-        if (shortcut.id === "camera") {
-          return { ...shortcut, badgeCount: 0 };
+      const slots = resolvePins(pins, apps, {
+        mandatoryIds: dumbMode.mandatoryIds || [],
+        isBlocked: (target) => isDumbModeBlocked(target, dumbMode),
+      });
+      const savedMessages = getDefaultApp("messages", installedApps);
+      // Builtin Messages follows Dumb Mode like its app did before pins: display empty, keep the stored entry.
+      const messagesBlocked = Boolean(savedMessages) && isDumbModeBlocked(savedMessages, dumbMode);
+      return slots.map((item) => {
+        let label = "", badgeCount = 0;
+        if (item.state === "builtin" && item.entry.id === "messages" && messagesBlocked) {
+          return { ...item, state: "empty", id: `slot-${item.slot}`, label, badgeCount, icon: pinIconFor({ ...item, state: "empty" }, brandIcons) };
         }
-
-        const currentApp = shortcut.app;
-
-        if (shortcut.id === "messages") {
-          const pkg = currentApp?.packageName || currentApp?.id;
-          const count = pkg && pkgCounts[pkg] ? pkgCounts[pkg] : 0;
-          return { ...shortcut, badgeCount: count };
+        if (item.state === "app") {
+          label = item.app.name || item.app.packageName;
+          badgeCount = pkgCounts[item.app.packageName] || 0;
+        } else if (item.state === "builtin" && item.entry.id === "phone") {
+          label = "Phone";
+          const preferred = getDefaultApp("phone", apps);
+          const pkg = preferred?.packageName || filterAppsByCategory(apps, "phone").find((a) => a.packageName)?.packageName;
+          badgeCount = (pkg && pkgCounts[pkg]) || pkgCounts["com.android.contacts"] || pkgCounts["com.google.android.dialer"]
+            || pkgCounts["com.android.server.telecom"] || pkgCounts["com.android.phone"] || 0;
+        } else if (item.state === "builtin" && item.entry.id === "messages") {
+          label = "Messages";
+          const pkg = getDefaultApp("messages", apps)?.packageName;
+          badgeCount = (pkg && pkgCounts[pkg]) || 0;
+        } else if (item.state === "builtin") {
+          label = "Camera";
         }
-
-        if (shortcut.id === "phone") {
-          const isBuiltIn = !currentApp || currentApp.action === "default-phone" || currentApp.id === "default-phone";
-          if (isBuiltIn) {
-            const phoneApp = filterAppsByCategory(apps, "phone").find((a) => a.packageName);
-            const pkg = phoneApp?.packageName;
-            const count = (pkg && pkgCounts[pkg])
-              || pkgCounts["com.android.contacts"]
-              || pkgCounts["com.google.android.dialer"]
-              || pkgCounts["com.android.server.telecom"]
-              || pkgCounts["com.android.phone"]
-              || 0;
-            return { ...shortcut, badgeCount: count };
-          }
-          const pkg = currentApp.packageName || currentApp.id;
-          const count = pkg && pkgCounts[pkg] ? pkgCounts[pkg] : 0;
-          return { ...shortcut, badgeCount: count };
-        }
-
-        // AI and Maps
-        const pkg = currentApp?.packageName || currentApp?.id;
-        const count = pkg && pkgCounts[pkg] ? pkgCounts[pkg] : 0;
-        return { ...shortcut, badgeCount: count };
+        return { ...item, id: `slot-${item.slot}`, label, badgeCount, icon: pinIconFor(item, brandIcons) };
       });
     },
-    [apps, installedApps, dumbMode, defaultAppsVersion, deviceStatus?.packageNotificationCounts]
+    [apps, installedApps, savedPins, dumbMode, defaultAppsVersion, deviceStatus?.packageNotificationCounts, brandIcons]
   );
+
+  // Stored entries, including ones that currently resolve empty (Dumb Mode, uninstalled), so an edit elsewhere keeps them.
+  const homePins = useMemo(() => homeShortcuts.map((item) => item.entry || null), [homeShortcuts]);
+  const updatePin = useCallback((slot, entry) => {
+    // Derived defaults are only trustworthy once the installed list and Dumb Mode state are known. Ignore an edit made in that
+    // sub-second startup window instead of letting a later edit persist defaults derived from an incomplete list.
+    if (!savedPins && !(installedApps?.length > 0 && dumbMode.state !== "LOADING")) return;
+    const next = pinApp(homePins, slot, entry);
+    savePins(safeLocalStorage(), next);
+    setSavedPins(next);
+  }, [homePins, savedPins, installedApps, dumbMode.state]);
 
   // The cold-start picture is refreshed when anything that decides the resting Home LCD changes: skin, which Home notice shows
   // (same conditions as the homeNotice prop), the carrier name and the shortcut ids. Never the clock, battery or focus.
   const startupHomeNotice = accessibilityNotice ? "accessibility" : defaultLauncherNoticeVisible ? "default-launcher"
     : onboarding.finishedThisSession && !handoffDismissed && !dumbMode.active && dumbMode.state !== "LOADING" && dumbMode.state !== "ERROR" && !searchActive && !dialActive && !dialNumber ? "dumb-handoff" : "";
   useStartupSnapshot(currentView === "home" && !onboarding.active, [
-    appearance, phoneName, font, keyboardColor, startupHomeNotice, deviceStatus?.carrierName || "", homeShortcuts.map((item) => item.id).join(","),
+    appearance, phoneName, font, keyboardColor, startupHomeNotice, deviceStatus?.carrierName || "", homeShortcuts.map((item) => `${item.state}:${item.label}`).join(","),
   ].join("|"), deviceStatus !== null && dumbMode.state !== "LOADING" && dumbMode.state !== "ERROR");
 
   const drawerApps = useMemo(() => orderDrawerApps(apps), [apps]);
+
+  const pinPickerItems = useMemo(() => {
+    if (currentView !== "pin-picker" || pinSlot === null) return [];
+    const filled = homeShortcuts[pinSlot]?.state !== "empty";
+    return [
+      ...(filled ? [{ id: "pin-remove", name: "Remove from Home", pinAction: "remove" }] : []),
+      { id: "pin-builtin-phone", name: "Phone", pinEntry: { kind: "builtin", id: "phone" } },
+      { id: "pin-builtin-messages", name: "Messages", pinEntry: { kind: "builtin", id: "messages" } },
+      { id: "pin-builtin-camera", name: "Camera", pinEntry: { kind: "builtin", id: "camera" } },
+      ...pinPickerApps(apps, { mandatoryIds: dumbMode.mandatoryIds || [], ownPackage: "com.nokialauncher" })
+        .filter((a) => !isDumbModeBlocked(a, dumbMode)),
+    ];
+  }, [currentView, pinSlot, homeShortcuts, apps, dumbMode]);
 
   const categoryFilteredApps = useMemo(() => {
     void defaultAppsVersion;
@@ -676,10 +700,12 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
         ? settingsItems
         : currentView === "contacts"
           ? deviceContacts
-          : currentView === "ai" || currentView === "maps" || currentView === "phone" || currentView === "cameras" || currentView === "messages-picker"
-            ? (categoryFilteredApps || [])
-            : drawerApps;
-  }, [currentView, homeShortcuts, settingsItems, deviceContacts, categoryFilteredApps, drawerApps]);
+          : currentView === "pin-picker"
+            ? pinPickerItems
+            : currentView === "ai" || currentView === "maps" || currentView === "phone" || currentView === "cameras" || currentView === "messages-picker"
+              ? (categoryFilteredApps || [])
+              : drawerApps;
+  }, [currentView, homeShortcuts, settingsItems, deviceContacts, categoryFilteredApps, drawerApps, pinPickerItems]);
 
   // Reset selection before the new LCD view is painted. A passive effect lets
   // Home/Menu/Settings show the previous view's selected row for one frame.
@@ -688,11 +714,15 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     prevViewRef.current = currentView;
 
     if (currentView === "home") {
-      setSelectedIndex(HOME_FOCUS_TARGETS.indexOf("phone"));
+      const focus = pendingHomeFocusRef.current;
+      pendingHomeFocusRef.current = null;
+      setSelectedIndex(HOME_FOCUS_TARGETS.indexOf(focus === null ? "slot-0" : `slot-${focus}`));
       return;
     }
 
-    setSelectedIndex(0);
+    const index = pendingViewIndexRef.current ?? 0;
+    pendingViewIndexRef.current = null;
+    setSelectedIndex(index);
   }, [currentView]);
 
   // ── Helpers ────────────────────────────────────────────────────────────────
@@ -747,8 +777,9 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     setCaseMode(CASE_MODES.LOWER);
     caseModeRef.current = CASE_MODES.LOWER;
     wordCapitalizedRef.current = false;
+    pickerReturnViewRef.current = null;
     setCurrentView("home");
-    setSelectedIndex(HOME_FOCUS_TARGETS.indexOf("phone"));
+    setSelectedIndex(HOME_FOCUS_TARGETS.indexOf("slot-0"));
   }, [clearPending, setOnboardingChoosing]);
 
   useEffect(() => {
@@ -792,7 +823,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   const fullInput = committedText + pendingChar; // what the user has typed so far
 
   const visibleMenuItems = useMemo(() => {
-    if (!["menu", "settings", "contacts", "ai", "maps", "phone", "cameras", "messages-picker"].includes(currentView) || !fullInput) return menuItems;
+    if (!["menu", "settings", "contacts", "ai", "maps", "phone", "cameras", "messages-picker", "pin-picker"].includes(currentView) || !fullInput) return menuItems;
 
     if (currentView === "contacts") {
       const q = fullInput.trim().toLowerCase();
@@ -885,6 +916,13 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   const handleOpenApp = useCallback((app) => {
     if (!app) return;
     if (isDumbModeBlocked(app, dumbMode)) { openDumbMode(); return; }
+    if (currentView === "pin-picker") {
+      if (pinSlot !== null) updatePin(pinSlot, app.pinAction === "remove" ? null : (app.pinEntry || entryForApp(app)));
+      pendingHomeFocusRef.current = pinSlot;
+      setCurrentView("home");
+      setPinSlot(null);
+      return;
+    }
     if (onboardingActive && onboardingChoosing && currentView === "messages-picker") {
       setDefaultApp("messages", app);
       setDefaultAppsVersion((v) => v + 1);
@@ -897,6 +935,16 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       return;
     }
     lastOpenAppTimeRef.current = now;
+    if (currentView === "phone" || currentView === "messages-picker") {
+      const returnView = pickerReturnViewRef.current;
+      if (returnView) {
+        pickerReturnViewRef.current = null;
+        setDefaultApp(currentView === "phone" ? "phone" : "messages", app);
+        setDefaultAppsVersion((v) => v + 1);
+        setCurrentView(returnView);
+        return;
+      }
+    }
     if (currentView === "phone") {
       setDefaultApp("phone", app);
       setDefaultAppsVersion((v) => v + 1);
@@ -947,6 +995,8 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     }
     if (app.id === "messages" || app.action === "default-messages") {
       const defaultMsgApp = getDefaultApp("messages", apps);
+      // The saved app exists but Dumb Mode hides it: answer like any blocked launch and never offer the chooser, which would overwrite the saved app.
+      if (!defaultMsgApp && isDumbModeBlocked(getDefaultApp("messages", installedApps), dumbMode)) { openDumbMode(); return; }
       if (defaultMsgApp) {
         launchInstalledApp(defaultMsgApp).catch((err) => console.error("Error launching message app:", err));
       } else {
@@ -954,6 +1004,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
         setCommittedText("");
         clearPending();
         setSelectedIndex(0);
+        pickerReturnViewRef.current = null;
         setCurrentView("messages-picker");
       }
       return;
@@ -1007,16 +1058,39 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       return;
     }
     launchInstalledApp(app).catch((err) => console.error("Error launching app:", err));
-  }, [currentView, apps, dumbMode, openDumbMode, clearPending, openPreferredPhone, onboardingActive, onboardingChoosing, nextOnboardingStep]);
+  }, [currentView, apps, installedApps, dumbMode, openDumbMode, clearPending, openPreferredPhone, onboardingActive, onboardingChoosing, nextOnboardingStep, pinSlot, updatePin]);
+
+  const openPinPicker = useCallback((slot) => {
+    triggerHaptic(65);
+    setSearchActive(false); setCommittedText(""); clearPending();
+    setPinSlot(slot);
+    // A filled slot starts on its first real option so a stray Centre press cannot remove the pin.
+    pendingViewIndexRef.current = homeShortcuts[slot]?.state !== "empty" ? 1 : 0;
+    setSelectedIndex(pendingViewIndexRef.current);
+    setCurrentView("pin-picker");
+  }, [clearPending, homeShortcuts]);
+
+  const openPinSlotItem = useCallback((item) => {
+    if (!item || item.state === "empty") { openPinPicker(item?.slot ?? 0); return; }
+    if (item.state === "app") { handleOpenApp(item.app); return; }
+    if (item.entry.id === "phone") { openPreferredPhone(); return; }
+    if (item.entry.id === "messages") { handleOpenApp({ id: "messages" }); return; }
+    const defaultCameraApp = getDefaultApp("camera", apps);
+    if (!defaultCameraApp || defaultCameraApp.action === "built-in-camera" || defaultCameraApp.id === "built-in-camera") {
+      setCameraReturnView("home"); setCurrentView("camera");
+    } else launchInstalledApp(defaultCameraApp).catch((err) => console.error("Error opening camera:", err));
+  }, [openPinPicker, handleOpenApp, openPreferredPhone, apps]);
 
   const handleAppLongPress = useCallback((item) => {
     if (!item) return;
     triggerHaptic(65);
+    if (typeof item.id === "string" && item.id.startsWith("slot-")) { openPinPicker(item.slot); return; }
     if (item.id === "phone") {
       setSearchActive(false);
       setCommittedText("");
       clearPending();
       setSelectedIndex(0);
+      pickerReturnViewRef.current = null;
       setCurrentView("phone");
       return;
     }
@@ -1033,6 +1107,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       setCommittedText("");
       clearPending();
       setSelectedIndex(0);
+      pickerReturnViewRef.current = null;
       setCurrentView("messages-picker");
       return;
     }
@@ -1052,7 +1127,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       setCurrentView("maps");
       return;
     }
-  }, [clearPending]);
+  }, [clearPending, openPinPicker]);
 
   const activateSetting = useCallback((setting) => {
     if (isDumbModeBlocked(setting, dumbMode)) { openDumbMode(); return; }
@@ -1061,6 +1136,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
 
     if (action.type === "internal-feature") {
       if (setting?.id === "dumb-mode") { openDumbMode(); return; }
+      if (action.view === "phone" || action.view === "messages-picker") pickerReturnViewRef.current = "settings";
       setCurrentView(action.view);
       return;
     }
@@ -1097,51 +1173,11 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   const handleSelect = useCallback(() => {
     if (currentView === "home") {
       const target = HOME_FOCUS_TARGETS[selectedIndex];
-      if (HOME_APP_TARGETS.includes(target) && !homeShortcuts.some((item) => item.id === target)) return;
-      if (target === "dumb-mode") {
-        openDumbMode();
-      } else if (target === "clock") {
-        setCurrentView("clock");
-      } else if (target === "search") {
-        openBuiltInBrowser();
-      } else if (target === "messages") {
-        handleOpenApp(homeShortcuts.find((item) => item.id === "messages"));
-      } else if (target === "ai") {
-        const defaultAiApp = getDefaultApp("ai", apps);
-        if (defaultAiApp) {
-          launchInstalledApp(defaultAiApp).catch((err) => console.error("Error opening AI:", err));
-        } else {
-          setSearchActive(false);
-          setCommittedText("");
-          clearPending();
-          setSelectedIndex(0);
-          setCurrentView("ai");
-        }
-      } else if (target === "maps") {
-        const defaultMapsApp = getDefaultApp("maps", apps);
-        if (defaultMapsApp) {
-          launchInstalledApp(defaultMapsApp).catch((err) => console.error("Error opening maps:", err));
-        } else {
-          setSearchActive(false);
-          setCommittedText("");
-          clearPending();
-          setSelectedIndex(0);
-          setCurrentView("maps");
-        }
-      } else if (target === "phone") {
-        openPreferredPhone();
-      } else if (target === "camera") {
-        const defaultCameraApp = getDefaultApp("camera", apps);
-        if (!defaultCameraApp || defaultCameraApp.action === "built-in-camera" || defaultCameraApp.id === "built-in-camera") {
-          setCameraReturnView("home");
-          setCurrentView("camera");
-        } else {
-          launchInstalledApp(defaultCameraApp).catch((err) => console.error("Error opening camera:", err));
-        }
-      } else {
-        handleOpenApp(resolveHomeShortcut(homeShortcuts, target));
-      }
-    } else if ((currentView === "menu" || currentView === "ai" || currentView === "maps" || currentView === "phone" || currentView === "cameras" || currentView === "messages-picker") && visibleMenuItems[selectedIndex]) {
+      if (target === "dumb-mode") openDumbMode();
+      else if (target === "clock") setCurrentView("clock");
+      else if (target === "search") openBuiltInBrowser();
+      else if (target?.startsWith("slot-")) openPinSlotItem(homeShortcuts[Number(target.slice(5))]);
+    } else if ((currentView === "menu" || currentView === "ai" || currentView === "maps" || currentView === "phone" || currentView === "cameras" || currentView === "messages-picker" || currentView === "pin-picker") && visibleMenuItems[selectedIndex]) {
       handleOpenApp(visibleMenuItems[selectedIndex]);
     } else if (currentView === "settings" && visibleMenuItems[selectedIndex]) {
       activateSetting(visibleMenuItems[selectedIndex]);
@@ -1151,7 +1187,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
         handleMakeCall(contact.number);
       }
     }
-  }, [currentView, selectedIndex, visibleMenuItems, handleOpenApp, homeShortcuts, openBuiltInBrowser, activateSetting, apps, clearPending, handleMakeCall, openPreferredPhone, openDumbMode]);
+  }, [currentView, selectedIndex, visibleMenuItems, handleOpenApp, homeShortcuts, openBuiltInBrowser, activateSetting, handleMakeCall, openDumbMode, openPinSlotItem]);
 
   const handleBack = useCallback(() => {
 
@@ -1177,7 +1213,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       setCurrentView(settingsReturnView);
       return;
     }
-    if (currentView === "contacts" || currentView === "ai" || currentView === "maps" || currentView === "phone" || currentView === "cameras" || currentView === "messages-picker") {
+    if (currentView === "contacts" || currentView === "ai" || currentView === "maps" || currentView === "phone" || currentView === "cameras" || currentView === "messages-picker" || currentView === "pin-picker") {
       if (pendingChar) { clearPending(); return; }
       if (committedText) { setCommittedText(""); return; }
       if (searchActive) {
@@ -1185,10 +1221,14 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
         setSearchActive(false);
         return;
       }
-      setCurrentView("home");
+      if (currentView === "pin-picker") pendingHomeFocusRef.current = pinSlot;
+      const returnView = (currentView === "phone" || currentView === "messages-picker") ? pickerReturnViewRef.current : null;
+      pickerReturnViewRef.current = null;
+      setPinSlot(null);
+      setCurrentView(returnView || "home");
       return;
     }
-  }, [currentView, searchActive, committedText, pendingChar, clearPending, settingsReturnView]);
+  }, [currentView, pinSlot, searchActive, committedText, pendingChar, clearPending, settingsReturnView]);
 
   const handleMultiTapInput = useCallback(
     (key) => {
@@ -1371,6 +1411,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       phone: () => visibleMenuItems[selectedIndex] && handleOpenApp(visibleMenuItems[selectedIndex]),
       cameras: () => visibleMenuItems[selectedIndex] && handleOpenApp(visibleMenuItems[selectedIndex]),
       "messages-picker": () => visibleMenuItems[selectedIndex] && handleOpenApp(visibleMenuItems[selectedIndex]),
+      "pin-picker": () => visibleMenuItems[selectedIndex] && handleOpenApp(visibleMenuItems[selectedIndex]),
 
       contacts: () => {
         const contact = visibleMenuItems[selectedIndex];
@@ -1426,7 +1467,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       const appOptions = currentView === "menu" && document.querySelector('[data-testid="drawer-options"]');
       if (appOptions) {
         const controls = [...appOptions.querySelectorAll('[data-app-options-choice]:not(:disabled)')];
-        if ([KEY_INTENTS.SELECT, KEY_INTENTS.GREEN].includes(key)) (controls.includes(document.activeElement) ? document.activeElement : appOptions.querySelector('[data-app-options-choice][data-selected=true]:not(:disabled)'))?.click();
+        if ([KEY_INTENTS.SELECT, KEY_INTENTS.GREEN].includes(key)) (controls.includes(document.activeElement) ? document.activeElement : appOptions.querySelector('[data-app-options-cancel]'))?.click();
         else if ([KEY_INTENTS.SOFT_LEFT, KEY_INTENTS.DELETE].includes(key)) appOptions.querySelector('[data-app-options-delete]')?.click();
         else if ([KEY_INTENTS.UP, KEY_INTENTS.LEFT, KEY_INTENTS.DOWN, KEY_INTENTS.RIGHT].includes(key)) {
           const step = [KEY_INTENTS.UP, KEY_INTENTS.LEFT].includes(key) ? -1 : 1;
@@ -1443,7 +1484,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       const handoff = currentView === "home" && document.activeElement?.closest?.('[data-home-notice]');
       if (handoff) {
         const controls = [...handoff.querySelectorAll('button')];
-        if ([KEY_INTENTS.SELECT, KEY_INTENTS.GREEN].includes(key)) { document.activeElement.click(); return; }
+        if ([KEY_INTENTS.SELECT, KEY_INTENTS.LONG_SELECT, KEY_INTENTS.GREEN].includes(key)) { document.activeElement.click(); return; }
         if ([KEY_INTENTS.UP, KEY_INTENTS.DOWN, KEY_INTENTS.LEFT, KEY_INTENTS.RIGHT].includes(key)) {
           controls[(controls.indexOf(document.activeElement) + 1) % controls.length]?.focus(); return;
         }
@@ -1483,6 +1524,11 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
         [KEY_INTENTS.BACK]: handleUniversalBack,
         [KEY_INTENTS.DELETE]: handleUniversalDelete,
         [KEY_INTENTS.SELECT]: handleUniversalSelect,
+        [KEY_INTENTS.LONG_SELECT]: () => {
+          const target = HOME_FOCUS_TARGETS[selectedIndex];
+          if (currentView === "home" && target?.startsWith("slot-")) openPinPicker(Number(target.slice(5)));
+          else handleUniversalSelect();
+        },
         [KEY_INTENTS.SEND]: handleUniversalSend,
         [KEY_INTENTS.PHONE]: openPreferredPhone,
         [KEY_INTENTS.TAB]: handleUniversalTab,
@@ -1550,7 +1596,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       }
 
       const isSearchOrComposeTextActive =
-        ["menu", "settings", "contacts", "ai", "maps", "phone", "cameras", "messages-picker"].includes(currentView);
+        ["menu", "settings", "contacts", "ai", "maps", "phone", "cameras", "messages-picker", "pin-picker"].includes(currentView);
 
       const textHandlers = isSearchOrComposeTextActive
         ? {
@@ -1609,7 +1655,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       handleUniversalBack,
       handleUniversalDelete,
       handleUniversalDirection,
-      handleUniversalSelect,
+      handleUniversalSelect, openPinPicker, selectedIndex,
       handleUniversalSend,
       handleUniversalTab,
       openPreferredPhone,
@@ -1630,7 +1676,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <NokiaFrame appearance={appearance} phoneName={phoneName} font={font} keyboardColor={keyboardColor} guideId={onboarding.active ? onboarding.step.id : undefined} onKeypadPress={stableKeypadPress} dumbModeShortcutEnabled={dumbShortcutEnabled}>
+    <NokiaFrame appearance={appearance} phoneName={phoneName} font={font} keyboardColor={keyboardColor} guideId={onboarding.active ? onboarding.step.id : undefined} onKeypadPress={stableKeypadPress} dumbModeShortcutEnabled={dumbShortcutEnabled} holdSelectEnabled={currentView === "home" && !onboarding.active && !toneSetupVisible && !weekCheckInVisible && !dialActive && !dialNumber && !searchActive}>
         <div className="h-full w-full min-h-0" inert={(onboarding.active && !onboarding.choosing) || weekCheckInVisible ? true : undefined}>
         {toneSetupVisible ? (
           <ToneSetupPrompt
@@ -1705,7 +1751,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
           searchQuery={fullInput}
           onSearchFocus={() => { triggerHaptic(65); openBuiltInBrowser(); }}
           onClockClick={() => { triggerHaptic(65); setCurrentView("clock"); }}
-          onAppClick={(app) => { triggerHaptic(65); handleOpenApp(app); }}
+          onAppClick={(app) => { if (currentView === "home" && app?.id?.startsWith?.("slot-")) { if (app.state !== "empty") triggerHaptic(65); openPinSlotItem(app); } else { triggerHaptic(65); handleOpenApp(app); } }}
           onAppLongPress={handleAppLongPress}
           onDeleteApp={openAppRemovalSettings}
           onContactClick={(contact) => {

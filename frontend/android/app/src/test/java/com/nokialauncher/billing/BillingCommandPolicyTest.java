@@ -96,7 +96,7 @@ public class BillingCommandPolicyTest {
         latest.set(new Access(true, true, true, false)); deferredOwner.run(); assertEquals(0, starts.get());
         assertTrue(permits(true, Command.unlockDumbMode, latest::get));
         assertTrue(permits(true, Command.stopVideo, latest::get));
-        assertTrue(permits(true, Command.getHeldFriendCode, latest::get));
+        assertTrue(permits(true, Command.verifyDumbModeUnlockChallenge, latest::get));
         latest.set(new Access(true, true, true, true)); deferredOwner.run(); assertEquals(1, starts.get());
     }
     @Test public void actualRuntimeLocalSealPreservesEligibleSessionButBlocksFailedFreshSealWithoutAnyProviderWork() {
@@ -119,47 +119,44 @@ public class BillingCommandPolicyTest {
             assertEquals(1, seals.get()); assertFalse(runtime.read().sdkAvailable);
         }
     }
-    @Test public void recoveryAndCleanupDoNotReadRightsWhileNewPairingAndLocksStayPaid() {
+    @Test public void recoveryAndCleanupDoNotReadRightsWhileNewLocksStayPaid() {
         for (Command command : Arrays.asList(Command.stopCamera, Command.stopBrowser, Command.stopVideo,
-                Command.stopFriendPairingScan, Command.cancelFriendPairing, Command.removeFriendPairing,
-                Command.cancelDumbModeSetup, Command.unlockDumbMode, Command.getHeldFriendCode,
+                Command.beginDumbModeUnlockChallenge, Command.verifyDumbModeUnlockChallenge, Command.cancelDumbModeUnlockChallenge,
+                Command.cancelDumbModeSetup, Command.unlockDumbMode, Command.getDumbModeState,
                 Command.makePhoneCall, Command.openDefaultPhone, Command.openSystemSetting,
                 Command.requestDefaultLauncher, Command.showKeyboardSettings, Command.showKeyboardPicker,
                 Command.syncKeyboardSoundSettings, Command.playKeypadTone, Command.billingShellReady)) {
             assertTrue(command.name(), permits(true, command, () -> { throw new AssertionError("Safety must not wait for billing"); }));
         }
-        for (Command command : Arrays.asList(Command.beginFriendPairing, Command.acceptFriendPairing,
-                Command.completeFriendPairing, Command.acknowledgeFriendPairing, Command.prepareDumbMode,
-                Command.activateDumbMode, Command.startFriendPairingScan, Command.startBrowser,
+        for (Command command : Arrays.asList(Command.getDumbModeApps, Command.prepareDumbMode,
+                Command.activateDumbMode, Command.startBrowser,
                 Command.startVideo, Command.capturePhoto, Command.launchApp)) {
             assertEquals(command.name(), Category.PAID_FEATURE, command.category);
             assertFalse(permits(true, command, () -> new Access(true, true, true, false)));
         }
     }
-    @Test public void onlyEstablishedHeldCodesBypassPaymentWhileUnconfirmedPairingCodesRequireAccess() throws Exception {
-        assertTrue(permitsHeldFriendCode(true, false));
-        assertTrue(permitsHeldFriendCode(true, true));
-        assertTrue(permitsHeldFriendCode(false, true));
-        assertFalse(permitsHeldFriendCode(false, false));
-        assertTrue(source("dumbmode/FriendAuthenticatorController.java").contains(
-                "permitsHeldFriendCode(row.optBoolean(\"confirmed\"),newPairingAllowed)"));
-        assertTrue(source("dumbmode/DumbModeController.java").contains(
-                "friends.operation(action, call.getData(), active, newPairingAllowed,"));
-        assertTrue(source("dumbmode/FriendAuthenticatorController.java").contains(
-                "if(!commandAllowed.getAsBoolean())throw fail(\"billing_access_required\");\n        bump(next);commit(next)"));
+    @Test public void friendQrAndClipboardCodeCommandsHaveNoCallableClassificationOrExport() throws Exception {
+        String plugin = source("LauncherAppsPlugin.java");
+        for (String retired : Arrays.asList("beginFriendPairing", "getHeldFriendCode", "startFriendPairingScan", "getFriendAuthenticatorState", "shareDumbModeCode", "pasteDumbModeCode")) {
+            assertNull(command(retired)); assertFalse(plugin.contains("void " + retired + "("));
+        }
+        String dumb = source("dumbmode/DumbModeController.java");
+        assertFalse(dumb.contains("FriendAuthenticatorController"));
+        assertTrue(dumb.contains("requireChallenge(call, owner).consume("));
     }
     @Test public void actualDeferredResourceOwnersRecheckAndCleanupDoesNotConsultPaidGate() throws Exception {
         String camera = source("camera/BuiltInCameraController.java");
         String browser = source("browser/BuiltInBrowserController.java");
-        String qr = source("dumbmode/PairingQrController.java");
         String dumb = source("dumbmode/DumbModeController.java");
-        assertTrue(camera.contains("private void bindUseCases(PluginCall call) {\n        if (!requirePaid(call)) return;"));
+        assertTrue(camera.contains("private void bindUseCases(PluginCall call) {\n        bindUseCases(call, null);"));
+        assertTrue(camera.contains("private void bindUseCases(PluginCall call, Runnable onBound) {\n        if (!requirePaid(call)) return;"));
         assertTrue(camera.contains("if (!requirePaid(call)) { removePreview(); return; }"));
-        assertTrue(browser.contains("activity.runOnUiThread(() -> {\n            if (!requirePaid(call)) return;\n            active = true;"));
+        String browserStart = browser.substring(browser.indexOf("public void startBrowser("), browser.indexOf("public void navigate("));
+        assertTrue(browserStart.indexOf("if (!requirePaid(call)) return;") < browserStart.indexOf("active = true;"));
+        assertTrue(browserStart.indexOf("if (!requirePaid(call)) return;") < browserStart.indexOf("ensureBrowserView();"));
         assertTrue(browser.contains("private void openExternally() {\n        if (!paidAccess.getAsBoolean()) { stop(); return; }"));
         assertTrue(browser.contains("if (!\"Close\".equals(title) && !paidAccess.getAsBoolean()) { stop(); return true; }"));
         assertTrue(browser.contains("private void switchToTab(int index) {\n        if (!paidAccess.getAsBoolean()) { stop(); return; }"));
-        assertTrue(qr.contains("if (!paidAccess.getAsBoolean()) { release(\"billing_access_required\"); return; }"));
         assertTrue(dumb.contains("requirePaid(owner, \"activateDumbMode\");\n        paymentLaunchGate.reserveActivation();"));
         for (String method : Arrays.asList("stopVideo", "stopCamera", "hideMedia")) {
             int start = camera.indexOf("public void " + method + "(");

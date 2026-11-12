@@ -36,6 +36,7 @@ const BrowserFeature = forwardRef(({ initialUrl = BROWSER_START_URL, onExit, ope
   const keypadControllerRef = useRef(null);
   const tabsModeRef = useRef(openTabs);
   const capsLockRef = useRef(false);
+  const startGenerationRef = useRef(0);
   const [nativeReady, setNativeReady] = useState(true);
   onExitRef.current = onExit;
 
@@ -46,32 +47,46 @@ const BrowserFeature = forwardRef(({ initialUrl = BROWSER_START_URL, onExit, ope
       ),
       onExit: () => {
         tabsModeRef.current = false;
-        stopBuiltInBrowser().catch(() => {}).finally(() => onExitRef.current());
+        // Route immediately; the existing unmount cleanup owns native teardown.
+        // Chromium destruction must not gate Home on another bridge round trip.
+        onExitRef.current();
       },
       getCapsLock: () => capsLockRef.current,
       onCapsLockToggle: () => { capsLockRef.current = !capsLockRef.current; },
     });
   }
 
-  const startBrowser = useCallback(async () => {
+  const startBrowser = useCallback(async (generation) => {
+    const valid = () => startGenerationRef.current === generation;
+    if (!valid()) return;
     const bounds = getNativeBounds(surfaceRef.current);
     if (!bounds) return;
     try {
       const result = await startBuiltInBrowser({ ...bounds, url: initialUrlRef.current });
+      if (!valid()) return;
       setNativeReady(result?.native !== false);
       if (openTabs) {
         tabsModeRef.current = true;
         await controlBuiltInBrowser("tabs", {});
       }
     } catch (error) {
+      if (!valid()) return;
+      if (error?.code === "dumb_mode_blocked" || error?.message === "dumb_mode_blocked" || error === "dumb_mode_blocked") {
+        onExitRef.current?.();
+        return;
+      }
       console.error("Built-in browser unavailable:", error);
       setNativeReady(false);
     }
   }, [openTabs]);
 
   useEffect(() => {
-    const frame = requestAnimationFrame(startBrowser);
+    const generation = ++startGenerationRef.current;
+    const frame = requestAnimationFrame(() => startBrowser(generation));
     return () => {
+      // Native completion may arrive after a replacement browser has mounted.
+      // Only the generation that requested it may update state or route Home.
+      startGenerationRef.current += 1;
       cancelAnimationFrame(frame);
       stopBuiltInBrowser().catch(() => {});
     };
@@ -99,7 +114,7 @@ const BrowserFeature = forwardRef(({ initialUrl = BROWSER_START_URL, onExit, ope
     let listener;
     let disposed = false;
     addBrowserStateListener(({ event }) => {
-      if (event === "closed") onExit();
+      if (!disposed && event === "closed") onExitRef.current?.();
     }).then((handle) => {
       if (disposed) handle.remove();
       else listener = handle;
@@ -108,7 +123,7 @@ const BrowserFeature = forwardRef(({ initialUrl = BROWSER_START_URL, onExit, ope
       disposed = true;
       listener?.remove();
     };
-  }, [onExit]);
+  }, []);
 
   const handleKey = useCallback((key) => {
     if (key === "TAB") {

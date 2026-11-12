@@ -64,6 +64,7 @@
   text-shadow: none;
 }
 .nokia-launcher .lcd-list-row span { font: inherit; text-shadow: none; }
+.nokia-launcher .lcd-list-row[data-testid="settings-item-about"] { font-weight: 400; }
 .nokia-launcher :is(.lcd-list-row, .lcd-contact-row) {
   border: 0; border-radius: var(--control-radius); margin-bottom: 2px; padding: 7px 8px;
   min-height: 41px; font-weight: 800;
@@ -114,20 +115,16 @@
 .nokia-launcher :is(.lcd-softkeys, .lcd-list-softkeys, .lcd-dial-softkeys, .clock-softkeys, .snake-softkeys, .camera-softkeys, .lcd-sound__footer, .tone-setup__softkeys) > :nth-child(2) { text-align: center; justify-self: stretch; }
 .nokia-launcher :is(.lcd-softkeys, .lcd-list-softkeys, .lcd-dial-softkeys, .clock-softkeys, .snake-softkeys, .camera-softkeys, .lcd-sound__footer, .tone-setup__softkeys) > :last-child { grid-column: 3; text-align: right; justify-self: stretch; }
 .nokia-launcher .lcd-dial-softkeys > :last-child { grid-column: 3; }
-.nokia-launcher .drawer-app-options { position: absolute; inset: 0; z-index: 4; display: grid; grid-template-rows: 32px auto minmax(0, 1fr) var(--ui-footer-row); gap: 6px; padding: 12px; background-color: var(--lcd); color: var(--ink); font-family: var(--ui-body); }
-.nokia-launcher .drawer-app-options > .miniscreen-clock { font-size: 28px; }
-.nokia-launcher .drawer-app-options h2 { margin: 0; font: 800 23px/1.12 var(--ui-body); letter-spacing: -.04em; overflow-wrap: anywhere; }
-.nokia-launcher .drawer-app-options .lcd-list-header { min-height: 38px; align-items: baseline; }
-.nokia-launcher .drawer-app-options .lcd-list-header > span { font: 600 12px/1.3 var(--ui-body); }
-.nokia-launcher .drawer-options-body { min-height: 0; overflow-y: auto; }
-.nokia-launcher .drawer-options-list { display: grid; gap: 2px; }
-.nokia-launcher .drawer-options-list button { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 9px 8px; border: 0; border-radius: 0; background: transparent; color: inherit; text-align: left; font: 800 17px/1.2 var(--ui-body); }
-.nokia-launcher .drawer-options-list button[data-selected=true] { background: var(--ink); color: var(--lcd); }
-.nokia-launcher .drawer-options-list button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
-.nokia-launcher .drawer-app-options p { margin: 12px 0 0; font: 14px/1.4 var(--ui-body); }
-.nokia-launcher .drawer-options-note { opacity: .75; }
-.nokia-launcher .drawer-app-options [role=alert] { border-left: 2px solid var(--ink); padding-left: 8px; }
-.nokia-launcher .drawer-app-options button:disabled { opacity: .4; }
+/* Drawer: a small LCD popup over the list (Open / Delete / Cancel). */
+.nokia-launcher .drawer-popup-backdrop { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; padding: 12%; background: transparent; }
+.nokia-launcher .drawer-popup { width: 100%; display: grid; gap: 6px; padding: 10px; border: 2px solid var(--ink); border-radius: var(--card-radius); background: var(--lcd); color: var(--ink); }
+.nokia-launcher .drawer-popup h2 { margin: 0; font: 800 17px/1.2 var(--ui-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nokia-launcher .drawer-popup__actions { display: grid; gap: 2px; }
+.nokia-launcher .drawer-popup__actions button { min-height: 40px; padding: 6px 8px; border: 0; border-radius: var(--control-radius); background: transparent; color: inherit; font: 800 16px/1.2 var(--ui-body); text-align: left; }
+.nokia-launcher .drawer-popup__actions button:disabled { opacity: .4; }
+.nokia-launcher .drawer-popup__actions button:focus-visible { background: var(--ink); color: var(--lcd); outline: none; }
+@media (hover: hover) { .nokia-launcher .drawer-popup__actions button:hover { background: var(--ink); color: var(--lcd); } }
+.nokia-launcher .drawer-popup p[role="alert"] { margin: 0; font: 600 12px/1.3 var(--ui-body); }
 .nokia-launcher .lcd-setting-switch { flex-basis: 36px; width: 36px; height: 22px; padding: 3px; }
 .nokia-launcher .lcd-setting-switch > span { width: 14px; height: 14px; }
 
@@ -150,9 +147,9 @@
 /* Appearance, sound and setup share the same quiet card vocabulary. */
 .nokia-launcher .customization-heading { padding-bottom: 10px; border-bottom: 1px solid var(--ink); }
 .nokia-launcher :is(.customization-description, .customization-message) { font: 14px/1.45 var(--ui-body); }
-.nokia-launcher .customization-choice { min-height: 90px; padding: 12px; border: 2px solid var(--ink); border-radius: var(--card-radius); font: 600 16px/1.3 var(--ui-body); }
+.nokia-launcher .customization-choice { min-height: 44px; padding: 6px 8px; border: 2px solid var(--ink); border-radius: var(--card-radius); font: 600 16px/1.3 var(--ui-body); }
 .nokia-launcher .customization-choice.is-focused { background: var(--ink); color: var(--lcd); outline-offset: 2px; }
-.nokia-launcher .customization-screen .lcd-list-softkeys { flex-basis: 48px; }
+.nokia-launcher .customization-screen .lcd-list-softkeys { flex-basis: 32px; }
 .nokia-launcher .lcd-screen.sound-screen { grid-template-rows: auto minmax(0, 1fr) var(--ui-footer-row); gap: 8px; }
 .nokia-launcher .lcd-sound__header { padding: 0 0 10px; border-bottom-width: 1px; gap: 8px; }
 .nokia-launcher .lcd-sound__header small { color: inherit; opacity: .8; font: 13px/1.4 var(--ui-body); }
@@ -247,7 +244,6 @@
 .nokia-launcher :is(.lcd-home .lcd-softkeys, .lcd-list-softkeys, .lcd-dial-softkeys, .clock-softkeys, .snake-softkeys, .camera-softkeys, .tone-setup__softkeys) > button:nth-child(2) { justify-content: center; }
 .nokia-launcher :is(.lcd-home .lcd-softkeys, .lcd-list-softkeys, .lcd-dial-softkeys, .clock-softkeys, .snake-softkeys, .camera-softkeys, .tone-setup__softkeys) > button:last-child { justify-content: flex-end; }
 .nokia-launcher .lcd-home .lcd-softkeys button.is-selected { background: var(--ink); color: var(--lcd); }
-.nokia-launcher .lcd-screen.customization-screen { padding-bottom: calc(34px + 2%); }
 .nokia-launcher .lcd-screen.tone-setup { grid-template-rows: auto minmax(0, 1fr) 44px var(--ui-footer-row); }
 
 /* Gallery uses the same clock/title rhythm and finite LCD navigation as lists. */
@@ -257,8 +253,8 @@
 .nokia-launcher .camera-header strong { font: 800 23px/1.12 var(--ui-body); letter-spacing: -.04em; }
 .nokia-launcher .camera-gallery { grid-auto-rows: max-content; gap: 8px; padding: 2px; }
 .nokia-launcher .camera-gallery__image { flex: 0 0 auto; }
-.nokia-launcher :is(.camera-gallery, .drawer-options-body) { scrollbar-width: none; }
-.nokia-launcher :is(.camera-gallery, .drawer-options-body)::-webkit-scrollbar { display: none; }
+.nokia-launcher .camera-gallery { scrollbar-width: none; }
+.nokia-launcher .camera-gallery::-webkit-scrollbar { display: none; }
 .nokia-launcher .camera-gallery__item { border: 1px solid var(--ink); border-radius: var(--control-radius); }
 .nokia-launcher .camera-gallery__caption { padding: 7px 8px; font: 600 13px/1.3 var(--ui-body); }
 .nokia-launcher .camera-gallery__item.is-selected { outline: 2px solid var(--ink); outline-offset: -2px; }
@@ -284,27 +280,22 @@
 
 /* Match Home's actual LCD face, Courier lettering and inverse time strip.
  * These surfaces retain the shared fixed softkeys and their finite navigation. */
-.nokia-launcher :is(.drawer-app-options, .camera-screen--gallery, .camera-screen--viewer) {
+.nokia-launcher :is(.camera-screen--gallery, .camera-screen--viewer) {
   --home-lcd-type: "Courier New", "Lucida Console", monospace;
   -webkit-font-smoothing: none;
 }
 .nokia-launcher .lcd-screen:is(.camera-screen--gallery, .camera-screen--viewer) { border: 1px solid rgba(158, 166, 71, .66); border-radius: 8px; }
-.nokia-launcher :is(.drawer-app-options, .camera-screen--gallery, .camera-screen--viewer) > .miniscreen-clock {
+.nokia-launcher :is(.camera-screen--gallery, .camera-screen--viewer) > .miniscreen-clock {
   justify-self: end; align-self: center; padding: 2px 8px;
   background: var(--ink); color: var(--lcd);
   font: 800 22px/1 var(--home-lcd-type); letter-spacing: -.06em;
 }
-.nokia-launcher .drawer-app-options h2,
 .nokia-launcher :is(.camera-screen--gallery, .camera-screen--viewer) .camera-header strong {
   font: 700 25px/1.08 var(--home-lcd-type); letter-spacing: -.065em;
 }
-.nokia-launcher .drawer-app-options .lcd-list-header { display: flex; justify-content: space-between; gap: 8px; }
-.nokia-launcher .drawer-app-options .lcd-list-header > span,
 .nokia-launcher :is(.camera-screen--gallery, .camera-screen--viewer) .camera-header small {
   font: 800 13px/1.2 var(--home-lcd-type); letter-spacing: -.04em;
 }
-.nokia-launcher .drawer-options-list button { font: 800 19px/1.2 var(--home-lcd-type); letter-spacing: -.045em; }
-.nokia-launcher .drawer-app-options p { font: 700 13px/1.4 var(--home-lcd-type); }
 .nokia-launcher .camera-gallery__item { border: 0; border-radius: 0; }
 .nokia-launcher .camera-gallery__caption { padding: 6px 5px; font: 800 15px/1.2 var(--home-lcd-type); letter-spacing: -.04em; }
 .nokia-launcher .camera-gallery__image { background: transparent; color: var(--ink); border: 1px solid var(--ink); }
@@ -319,5 +310,12 @@
   .nokia-launcher .lcd-screen:is(.lcd-list-screen, .lcd-dial-screen, .clock-screen, .snake-feature, .sound-screen) { padding: 8px; }
   .nokia-launcher .lcd-screen.clock-screen { grid-template-rows: 28px 48px minmax(0, 1fr) 18px var(--ui-footer-row); gap: 3px; }
   .nokia-launcher .clock-readout { overflow-y: auto; justify-content: safe center; }
-  .nokia-launcher .customization-choice { min-height: 72px; font-size: 14px; }
+  .nokia-launcher .customization-choice { min-height: 44px; font-size: 14px; }
 }
+
+/* Keep the fixed softkey strip reserved after compact-screen padding applies. */
+.nokia-launcher .lcd-screen.customization-screen { padding-bottom: calc(34px + 2%); }
+
+/* Empty Home pin slot: a dim plus in the same box as every other icon. */
+.nokia-launcher .lcd-shortcut.is-empty .lcd-shortcut__icon { opacity: .38; }
+.nokia-launcher .lcd-shortcut.is-empty.is-selected .lcd-shortcut__icon { opacity: 1; }

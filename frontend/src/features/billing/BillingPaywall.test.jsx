@@ -25,17 +25,20 @@ const view = patch => ({ ...fixture, ...patch });
 const busyView = (id = 'buy-1', kind = 'purchase') => view({ capabilities: { ...fixture.capabilities, checkout: false, restore: false }, operation: { id, state: kind === 'restore' ? 'restoring' : 'checkout', plan: kind === 'restore' ? null : 'monthly' } });
 const buttons = () => [...container.querySelectorAll('button')];
 const button = name => buttons().find(node => node.textContent.includes(name));
-const click = async name => act(async () => button(name).click());
+const click = async name => {
+  if (!button(name) && button('Help & options')) await act(async () => button('Help & options').click());
+  await act(async () => button(name).click());
+};
 const render = async snapshot => act(async () => root.render(<BillingPaywall ref={ref} billingView={snapshot} onBillingView={publish} />));
 test('localized plan rows show price once and preserve full terms on confirmation', async () => {
   const catalog = fixture.catalog.map(item => item.key === 'monthly' ? {
     ...item, priceText: '₫52,000', periodText: 'per month; auto-renews until canceled'
   } : item);
   await render(view({ catalog }));
-  const monthly = container.querySelector('.billing-lcd__plans button');
+  const monthly = container.querySelector('.billing-lcd__plans button[data-plan=monthly]');
   expect(monthly.querySelector('span').textContent).toBe('₫52,000');
   expect(monthly.textContent).toContain('Per month');
-  expect(monthly.textContent).toContain('Auto-renewing');
+  expect(monthly.textContent).toContain('Auto-renews');
   expect(container.textContent).toContain('Cancel in Google Play');
   expect(monthly.textContent).not.toContain('auto-renews until canceled');
   await click('Monthly');
@@ -73,7 +76,7 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); });
 
-test('keeps three equal plans with actual catalog prices and requires selection before a separate purchase action', async () => {
+test('features Lifetime while retaining three plans with actual catalog prices and requires selection before a separate purchase action', async () => {
   api.getBillingSnapshot.mockResolvedValue(busyView());
   await render(view()); expect(container.textContent).toContain('Every plan includes all features'); expect(container.textContent).toContain('TEST 4.99');
   expect(container.querySelector('[aria-pressed=true]')).toBeNull(); expect(api.purchaseBillingPlan).not.toHaveBeenCalled();
@@ -123,7 +126,7 @@ test('Restore releases its local wait after its observed running operation becom
   expect(container.textContent).toContain('Restore checked'); expect(container.textContent).toContain('No access confirmed'); expect(button('Restore purchases').disabled).toBe(false);
   expect(button('Review plans').hasAttribute('data-primary')).toBe(true);
   await click('Review plans');
-  expect(container.textContent).toContain('Choose your plan.');
+  expect(container.textContent).toContain('Keep the calm.');
   expect(api.purchaseBillingPlan).not.toHaveBeenCalled();
   expect(api.reconcileBillingPurchase).not.toHaveBeenCalled();
 });
@@ -229,4 +232,32 @@ test('hung support and Manage requests cannot block independent Android recovery
   api.getBillingSupportSummary.mockReturnValue(new Promise(() => {})); api.openBillingManagement.mockReturnValue(new Promise(() => {}));
   await render(view()); await click('Support'); await click('Back'); await click('Manage subscription'); await click('Android recovery'); await click('Phone');
   expect(api.openBillingRecovery).toHaveBeenCalledWith({ action: 'dialer' }); expect(api.openBillingManagement).toHaveBeenCalledTimes(1); expect(api.getBillingSupportSummary).toHaveBeenCalledTimes(1);
+});
+
+test('compact plans keep Restore visible and expose secondary actions through Help without starting a command', async () => {
+  await render(view());
+  expect(container.querySelectorAll('.billing-lcd__plans button')).toHaveLength(3);
+  expect(button('Restore purchases')).toBeDefined();
+  expect(button('Support')).toBeUndefined();
+  await click('Help & options');
+  expect(button('Support')).toBeDefined();
+  expect(button('Android recovery')).toBeDefined();
+  expect(button('Manage subscription')).toBeDefined();
+  expect(api.purchaseBillingPlan).not.toHaveBeenCalled();
+  expect(api.refreshBillingCatalog).not.toHaveBeenCalled();
+  expect(api.openBillingManagement).not.toHaveBeenCalled();
+});
+
+test('USD offer is prominent without changing catalog price, and annual comparison is explicit before purchase', async () => {
+  const amounts={monthly:1990000,yearly:4990000,lifetime:5550000};
+  const catalog=fixture.catalog.map(row=>({...row,priceText:({monthly:'$1.99',yearly:'$4.99',lifetime:'$5.55'})[row.key],currencyCode:'USD',priceAmountMicros:amounts[row.key]}));
+  await render(view({catalog}));
+  expect(container.querySelector('.billing-lcd__plans button').dataset.plan).toBe('lifetime');
+  expect(container.textContent).toContain('81.5% off');
+  expect(container.textContent).toContain('Limited time offer');
+  await click('Yearly');
+  expect(container.querySelector('.billing-lcd__price').textContent).toBe('$4.99');
+  expect(container.textContent).toContain('89.6% off');
+  expect(container.textContent).toContain('vs 12 × $3.99 Monthly');
+  expect(api.purchaseBillingPlan).not.toHaveBeenCalled();
 });

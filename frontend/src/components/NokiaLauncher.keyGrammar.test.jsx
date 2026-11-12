@@ -31,7 +31,7 @@ describe("contextual physical-key grammar", () => {
       openOptions();
       expect(document.activeElement.textContent).toBe("Cancel");
       click(container, '[aria-label="Up"]');
-      expect(document.activeElement.textContent).toBe("Delete app");
+      expect(document.activeElement.textContent).toBe("Delete");
       await act(async () => container.querySelector('[data-testid="keypad-btn-select"]').click());
       expect(remove).toHaveBeenCalledWith(app);
       expect(launch).not.toHaveBeenCalled();

@@ -56,9 +56,9 @@ public class LauncherUiPerformanceTest {
         finally { down.recycle();up.recycle(); }
     }
     @Test public void optionAExternalMessagesAndDirectDialInBothSkins() throws Exception {
-        assertEquals("Offline isolated package required","com.nokialauncher.uismoke",InstrumentationRegistry.getInstrumentation().getTargetContext().getPackageName());
+        DeviceTestScope.requireOffline();
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
-            scenario.onActivity(activity->web=activity.getBridge().getWebView());
+            web = DeviceWebView.await(scenario);
             waitFor("!!document.querySelector('.onboarding-coach, .lcd-home')");
             JSONObject saved=new JSONObject(js("Object.fromEntries(['nokia-launcher.onboarding','nokia-launcher.appearance.v1','nokia-launcher.default-app.messages','nokia-launcher.default-app.phone'].map(k=>[k,localStorage.getItem(k)]))"));
             try {
@@ -73,11 +73,14 @@ public class LauncherUiPerformanceTest {
                     try(FileOutputStream out=new FileOutputStream(new File(InstrumentationRegistry.getInstrumentation().getTargetContext().getExternalFilesDir(null),"option-a-"+skin+"-messages.png"))) { picker.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out); } finally { picker.recycle(); }
                     tapControl("[data-testid=keypad-btn-end]");waitFor("!!document.querySelector('[data-testid=screen-home]')");
                     tapControl("[aria-label=Down]");waitFor("!!document.querySelector('[data-testid=screen-contacts]')");
+                    DevicePermissions.denyIfPresent();
                     assertEquals("No call history or automatic dial","true",js("!document.querySelector('[data-testid=screen-recent-calls]')&&!document.querySelector('[data-testid=screen-dial]')"));
                     tapControl("[data-testid=keypad-btn-end]");waitFor("!!document.querySelector('[data-testid=screen-home]')");
                     tapControl("[data-testid=home-menu-item-phone]");waitFor("!!document.querySelector('[data-testid=screen-contacts]')");
+                    DevicePermissions.denyIfPresent();
                     tapControl("[data-testid=keypad-btn-end]");waitFor("!!document.querySelector('[data-testid=screen-home]')");
                     tapControl("[data-testid=keypad-btn-tab]");waitFor("!!document.querySelector('[data-testid=screen-contacts]')");
+                    DevicePermissions.denyIfPresent();
                     assertEquals("Green opens initial Phone without dialing","true",js("!document.querySelector('[data-testid=screen-dial]')"));
                     tapControl("[data-testid=keypad-btn-end]");waitFor("!!document.querySelector('[data-testid=screen-home]')");
                     js("window.__optionAFrames=[];document.querySelector('[data-testid=keypad-btn-2]').addEventListener('pointerdown',()=>{let t=performance.now();requestAnimationFrame(()=>window.__optionAFrames.push(performance.now()-t))})");
@@ -94,9 +97,9 @@ public class LauncherUiPerformanceTest {
         }
     }
     @Test public void twentyDirectionsRemainOrderedAndRenderWithoutHeavyEffects() throws Exception {
-        assertEquals("This probe requires offline uiSmoke", "com.nokialauncher.uismoke", InstrumentationRegistry.getInstrumentation().getTargetContext().getPackageName());
+        DeviceTestScope.requireOffline();
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-            scenario.onActivity(activity -> web = activity.getBridge().getWebView());
+            web = DeviceWebView.await(scenario);
             waitFor("!!document.querySelector('.onboarding-coach, .lcd-home')");
             js("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Skip guide'))?.click()");
             js("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Not now')?.click()");
@@ -122,7 +125,9 @@ public class LauncherUiPerformanceTest {
                 long time=SystemClock.uptimeMillis();
                 MotionEvent down=MotionEvent.obtain(time,time,MotionEvent.ACTION_DOWN,x,y,0);
                 InstrumentationRegistry.getInstrumentation().sendPointerSync(down);
-                SystemClock.sleep(30);
+                // Include one real held direction: a delayed compatibility click
+                // must not duplicate the pointerdown after the old 450 ms window.
+                SystemClock.sleep(i == 11 ? 600 : 30);
                 MotionEvent up=MotionEvent.obtain(time,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,x,y,0);
                 InstrumentationRegistry.getInstrumentation().sendPointerSync(up);
                 down.recycle(); up.recycle();

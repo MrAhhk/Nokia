@@ -138,8 +138,11 @@ describe("launcher menu models", () => {
       "Dumb Mode",
       "Default Launcher",
       "Launcher Settings",
+      "Phone app",
+      "Messages app",
       "Display",
       "Sound",
+      "Suggest & Report",
       "Keyboard",
       "Digital Wellbeing",
       "Review on Google Play",
@@ -167,6 +170,13 @@ describe("launcher menu models", () => {
     expect(resolveSettingAction(sound)).toEqual({ type: "internal-feature", view: "sound" });
   });
 
+  test("opens the feedback board between Sound and Keyboard", () => {
+    const index = SETTINGS_ITEMS.findIndex(item => item.id === 'suggest-report');
+    expect(SETTINGS_ITEMS[index - 1].id).toBe('sound');
+    expect(SETTINGS_ITEMS[index + 1].id).toBe('keyboard');
+    expect(resolveSettingAction(SETTINGS_ITEMS[index])).toEqual({type:'web-url',url:'https://insigh.to/b/nokia-launcher'});
+  });
+
   test("routes Privacy and About to their published Notion pages", () => {
     const privacy = SETTINGS_ITEMS.find((item) => item.id === "privacy");
     const about = SETTINGS_ITEMS.find((item) => item.id === "about");
@@ -185,18 +195,19 @@ describe("launcher menu models", () => {
     expect(HOME_FOCUS_TARGETS).toEqual([
       "clock",
       "search",
-      "phone",
-      "messages",
-      "ai",
-      "maps",
-      "camera",
+      "dumb-mode",
+      "slot-0",
+      "slot-1",
+      "slot-2",
+      "slot-3",
+      "slot-4",
     ]);
     expect(moveHomeFocus(2, "right")).toBe(3);
     expect(moveHomeFocus(2, "down")).toBe(3);
     expect(moveHomeFocus(2, "left")).toBe(1);
     expect(moveHomeFocus(2, "up")).toBe(1);
-    expect(moveHomeFocus(0, "left")).toBe(6);
-    expect(moveHomeFocus(6, "right")).toBe(0);
+    expect(moveHomeFocus(0, "left")).toBe(7);
+    expect(moveHomeFocus(7, "right")).toBe(0);
   });
 
   test("recovers list navigation immediately from stale out-of-range selections", () => {

@@ -224,6 +224,14 @@ public class BillingRuntimeTest {
         final List<BillingController.CatalogCallback> catalogCalls = new ArrayList<>();
         BillingController.CheckoutDependencies checkout;
         CountDownLatch configureStarted, configureRelease;
+        BillingLocalBootstrap startupOverride;
+        Runnable startupExpiry;
+        @Override public BillingController.Scheduler startupScheduler() {
+            return (callback, delay) -> { startupExpiry = callback; return () -> startupExpiry = null; };
+        }
+        @Override public BillingLocalBootstrap cachedStartup() {
+            return startupOverride != null ? startupOverride : BillingLocalBootstrap.read(store, config(), time);
+        }
         @Override public Legacy seal(String capture) {
             seals.incrementAndGet(); captured = capture;
             return new LegacyGrantStore(store).sealCapturedBeforeWriters(capture,
@@ -363,6 +371,61 @@ public class BillingRuntimeTest {
     private static BillingPolicy.StoreRecord paid(String owner) {
         return new BillingPolicy.StoreRecord(new Store(Verification.REMOTE, 1000L, true, false, null,
                 RenewState.UNKNOWN, null, false, null), owner, 1, null, true);
+    }
+    @Test public void persistedPaidCachePrecedesSdkAndSurvivesControllerConstruction() throws Exception {
+        Fixture f = new Fixture();
+        new LegacyGrantStore(f.store).sealCapturedBeforeWriters(null, LegacyGrantStore.ReleasedRules.unavailable(), true);
+        String id = "$RCAnonymousID:cached-fixture";
+        f.owner = BillingRuntime.ownerIdentity(config(), id);
+        BillingLocalBootstrap.bindIdentity(f.store, id);
+        assertTrue(new BillingCacheStorage(f.store, f.owner).save(paid(f.owner)));
+        f.runtime.prepareLocal(); f.boot.drain();
+        assertTrue(f.runtime.snapshot().access.full);
+        assertEquals(0, f.seals.get()); assertEquals(0, f.configurations.get()); assertEquals(0, f.fetches.get());
+        f.runtime.start(null); f.boot.drain();
+        assertEquals(1, f.configurations.get());
+        assertTrue("Unloaded controller must not revoke cached Home", f.runtime.snapshot().access.full);
+        f.flush(); assertTrue(f.runtime.snapshot().access.full);
+    }
+
+    @Test public void localPreparationNeverSealsMissingEvidenceOrStartsProvider() {
+        Fixture f = new Fixture();
+        f.runtime.prepareLocal(); f.runtime.prepareLocal(); f.boot.drain();
+        assertNull(f.runtime.snapshot()); assertEquals(0, f.seals.get()); assertEquals(0, f.configurations.get());
+        assertEquals(BillingStore.Status.MISSING, f.store.read(BillingStore.FileKind.LEGACY).status);
+    }
+
+    @Test public void localCacheRejectsChangedOwnerWithoutErasingEvidence() throws Exception {
+        Fixture f = new Fixture();
+        new LegacyGrantStore(f.store).sealCapturedBeforeWriters(null, LegacyGrantStore.ReleasedRules.unavailable(), true);
+        BillingLocalBootstrap.bindIdentity(f.store, "new-owner");
+        assertTrue(new BillingCacheStorage(f.store, "old-owner").save(paid("old-owner")));
+        f.runtime.prepareLocal(); f.boot.drain();
+        assertNull(f.runtime.snapshot());
+        assertEquals(BillingStore.Status.PRESENT, f.store.read(BillingStore.FileKind.ACCESS).status);
+    }
+
+    @Test public void cachedSubscriptionCannotOutliveExpiryOrClockRollbackWhileSdkIsAbsent() {
+        Fixture f = new Fixture();
+        java.util.concurrent.atomic.AtomicLong elapsed = new java.util.concurrent.atomic.AtomicLong(100);
+        BillingController.Time clock = new BillingController.Time() {
+            public String bootToken() { return "boot"; }
+            public long elapsedRealtimeMs() { return elapsed.get(); }
+        };
+        BillingPolicy.StoreRecord record = new BillingPolicy.StoreRecord(
+            new Store(Verification.REMOTE, 1000L, false, true, 1050L, RenewState.UNKNOWN, Plan.MONTHLY, false, null),
+            "owner", 1, new BillingPolicy.ClockAnchor(1000, 100, "boot", BillingPolicy.TimeProvenance.SIGNED_REMOTE_BODY_TIME), true);
+        f.startupOverride = new BillingLocalBootstrap(new Legacy(LegacyStatus.INELIGIBLE, true), record, "owner", clock);
+        f.runtime.prepareLocal(); f.boot.drain(); assertTrue(f.runtime.snapshot().access.full);
+        List<BillingSnapshot> observed = new ArrayList<>();
+        f.runtime.subscribe(state -> observed.add(state.snapshot)); f.ui.drain();
+        long before = observed.get(observed.size() - 1).sequence;
+        elapsed.set(150); assertFalse(f.runtime.snapshot().access.full);
+        assertNotNull(f.startupExpiry); f.startupExpiry.run(); f.ui.drain();
+        BillingSnapshot expired = observed.get(observed.size() - 1);
+        assertFalse(expired.access.full); assertTrue(expired.sequence > before);
+        elapsed.set(99); assertFalse(f.runtime.snapshot().access.full);
+        assertEquals(0, f.configurations.get());
     }
     @Test public void missingSnapshotIsBootstrapNotAccessDenial() {
         Fixture f = new Fixture();

@@ -1,3 +1,5 @@
+import { sortAlphabetically } from './alphabetIndex';
+
 const getDisplayName = (item) =>
   item?.displayName || item?.name || item?.label || item?.title || item?.packageName || "";
 
@@ -12,10 +14,12 @@ const HOME_SHORTCUT_DEFINITIONS = [
   { id: "camera", label: "Camera", matches: ["camera"], action: "built-in-camera" },
 ];
 
+export const HOME_PIN_SLOT_IDS = Object.freeze(["slot-0", "slot-1", "slot-2", "slot-3", "slot-4"]);
 export const HOME_FOCUS_TARGETS = Object.freeze([
   "clock",
   "search",
-  ...HOME_SHORTCUT_DEFINITIONS.map(({ id }) => id),
+  "dumb-mode",
+  ...HOME_PIN_SLOT_IDS,
 ]);
 
 export const moveHomeFocus = (currentIndex, direction) => {
@@ -49,8 +53,11 @@ export const SETTINGS_ITEMS = Object.freeze([
   { id: "dumb-mode", label: "Dumb Mode", internalView: "dumb-mode" },
   { id: "default-launcher", label: "Default Launcher", nativeSetting: "default-launcher" },
   { id: "launcher-settings", label: "Launcher Settings", nativeSetting: "launcher-settings" },
+  { id: "settings-phone-app", label: "Phone app", internalView: "phone" },
+  { id: "settings-messages-app", label: "Messages app", internalView: "messages-picker" },
   { id: "display", label: "Display", nativeSetting: "display" },
   { id: "sound", label: "Sound", internalView: "sound" },
+  { id: "suggest-report", label: "Suggest & Report", url: "https://insigh.to/b/nokia-launcher" },
   { id: "keyboard", label: "Keyboard", nativeSetting: "keyboard" },
   { id: "digital-wellbeing", label: "Digital Wellbeing", nativeSetting: "digital-wellbeing" },
   { id: "review-app", label: "Review on Google Play", appAction: "review" },
@@ -76,6 +83,23 @@ export const resolveSettingAction = (setting) => {
     return { type: "system-setting", setting: setting.nativeSetting };
   }
   return null;
+};
+
+export const orderSettingsItems = (items) => {
+  const ordered = sortAlphabetically(items);
+  const move = (id, after) => {
+    const index = ordered.findIndex(item => item.id === id);
+    if (index < 0) return;
+    if (after && !ordered.some(item => item.id === after)) return;
+    const [item] = ordered.splice(index, 1);
+    const destination = after ? ordered.findIndex(row => row.id === after) + 1 : ordered.length;
+    ordered.splice(destination, 0, item);
+  };
+  move('display', 'font');
+  move('billing', 'default-launcher');
+  move('digital-wellbeing');
+  move('about');
+  return ordered;
 };
 
 export const DEFAULT_PHONE_APP_KEY = "nokia-launcher.default-app.phone";
@@ -349,19 +373,14 @@ export const orderDrawerApps = (apps) => {
       prioritized.push({
         ...remaining.splice(matchIndex, 1)[0],
         displayName: label,
+        alphabetSection: 'top',
         ...(action ? { action } : {}),
       });
     } else if (label === "Contacts") {
       // Keep built-in contacts reachable without a standalone Android app.
-      prioritized.push(BUILTIN_CONTACTS_APP);
+      prioritized.push({ ...BUILTIN_CONTACTS_APP, alphabetSection: 'top' });
     }
   });
 
-  remaining.sort((left, right) =>
-    getDisplayName(left).localeCompare(getDisplayName(right), undefined, {
-      sensitivity: "base",
-    })
-  );
-
-  return [...prioritized, ...remaining];
+  return [...prioritized, ...sortAlphabetically(remaining, getDisplayName)];
 };

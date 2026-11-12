@@ -21,6 +21,7 @@ from play_integrity import (
     issue_integrity_challenge,
     verify_integrity_token,
 )
+import trial_routes
 
 
 ROOT_DIR = Path(__file__).parent
@@ -289,6 +290,10 @@ async def verify_integrity(request: IntegrityVerifyRequest):
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except IntegrityDecodeError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+# No-card trial endpoints. They answer 404 until TRIAL_ENABLED=true.
+trial_routes.configure(db)
+api_router.include_router(trial_routes.router)
 
 # Include the router in the main app
 app.include_router(api_router)

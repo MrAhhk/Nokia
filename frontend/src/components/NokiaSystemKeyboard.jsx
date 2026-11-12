@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import Keypad from "./Keypad";
+import useScreenEdgeFit from './useScreenEdgeFit';
 import { createMultiTapComposer } from "@/domain/multiTapComposer";
 import {
   CASE_MODES,
@@ -33,6 +34,7 @@ const getIMEBridge = () => {
 };
 
 const NokiaSystemKeyboard = () => {
+  const screenEdgeRef=useScreenEdgeFit('nokia',!!getIMEBridge());
   const [keyboardColor, setKeyboardColor] = useState(readKeyboardColor);
   const [inputMode, setInputMode] = useState(CASE_MODES.LOWER); // "abc" | "Abc" | "ABC" | "123" | "NAV"
   const inputModeRef = useRef(CASE_MODES.LOWER);
@@ -195,6 +197,9 @@ const NokiaSystemKeyboard = () => {
     <div
       className="nokia-launcher nokia-system-keyboard h-full w-full flex flex-col overflow-hidden select-none"
       data-testid="nokia-system-keyboard"
+        ref={screenEdgeRef}
+      data-appearance="nokia"
+      data-native-display={getIMEBridge() ? 'true' : undefined}
       data-keyboard-color={keyboardColor}
       data-input-mode={inputMode}
     >

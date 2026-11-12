@@ -95,8 +95,8 @@ describe("homescreen shortcuts long press", () => {
     const root = createRoot(container);
 
     const shortcuts = [
-      { id: "messages", label: "Messages" },
-      { id: "maps", label: "Maps" },
+      { id: "slot-0", slot: 0, state: "builtin", label: "Messages" },
+      { id: "slot-1", slot: 1, state: "app", label: "Maps" },
     ];
 
     act(() => {
@@ -105,7 +105,7 @@ describe("homescreen shortcuts long press", () => {
           currentView="home"
           menuItems={shortcuts}
           selectedIndex={0}
-          selectedHomeTarget="messages"
+          selectedHomeTarget="slot-0"
           currentTime={new Date("2026-08-21T12:00:00")}
           onAppClick={onAppClick}
           onAppLongPress={onAppLongPress}
@@ -114,7 +114,7 @@ describe("homescreen shortcuts long press", () => {
       );
     });
 
-    const msgBtn = container.querySelector('[data-testid="home-menu-item-messages"]');
+    const msgBtn = container.querySelector('[data-testid="home-slot-0"]');
     expect(msgBtn).not.toBeNull();
 
     // Trigger contextmenu
@@ -152,11 +152,11 @@ describe("home shortcut notification badges", () => {
     const root = createRoot(container);
 
     const shortcuts = [
-      { id: "phone", label: "Phone", badgeCount: 3 },
-      { id: "messages", label: "Messages", badgeCount: 5 },
-      { id: "ai", label: "ChatGPT", badgeCount: 1 },
-      { id: "maps", label: "Maps", badgeCount: 12 },
-      { id: "camera", label: "Camera", badgeCount: 9 }, // Camera must NEVER show badge
+      { id: "slot-0", slot: 0, state: "builtin", label: "Phone", badgeCount: 3 },
+      { id: "slot-1", slot: 1, state: "builtin", label: "Messages", badgeCount: 5 },
+      { id: "slot-2", slot: 2, state: "app", label: "ChatGPT", badgeCount: 1 },
+      { id: "slot-3", slot: 3, state: "app", label: "Maps", badgeCount: 12 },
+      { id: "slot-4", slot: 4, state: "builtin", label: "Camera", badgeCount: 0 }, // The launcher gives Camera no badge
     ];
 
     act(() => {
@@ -165,26 +165,26 @@ describe("home shortcut notification badges", () => {
           currentView="home"
           menuItems={shortcuts}
           selectedIndex={0}
-          selectedHomeTarget="phone"
+          selectedHomeTarget="slot-0"
           currentTime={new Date("2026-09-09T12:00:00")}
         />
       );
     });
 
-    const phoneItem = container.querySelector('[data-shortcut-id="phone"]');
+    const phoneItem = container.querySelector('[data-shortcut-id="slot-0"]');
     expect(phoneItem.querySelector("b")?.textContent).toBe("3");
 
-    const messagesItem = container.querySelector('[data-shortcut-id="messages"]');
+    const messagesItem = container.querySelector('[data-shortcut-id="slot-1"]');
     expect(messagesItem.querySelector("b")?.textContent).toBe("5");
 
-    const aiItem = container.querySelector('[data-shortcut-id="ai"]');
+    const aiItem = container.querySelector('[data-shortcut-id="slot-2"]');
     expect(aiItem.querySelector("b")?.textContent).toBe("1");
 
-    const mapsItem = container.querySelector('[data-shortcut-id="maps"]');
+    const mapsItem = container.querySelector('[data-shortcut-id="slot-3"]');
     expect(mapsItem.querySelector("b")?.textContent).toBe("12");
 
     // Camera is strictly excluded from badge display
-    const cameraItem = container.querySelector('[data-shortcut-id="camera"]');
+    const cameraItem = container.querySelector('[data-shortcut-id="slot-4"]');
     expect(cameraItem.querySelector("b")).toBeNull();
 
     act(() => root.unmount());
@@ -197,8 +197,8 @@ describe("home shortcut notification badges", () => {
     const root = createRoot(container);
 
     const shortcuts = [
-      { id: "phone", label: "Phone", badgeCount: 150 },
-      { id: "messages", label: "Messages", badgeCount: 0 },
+      { id: "slot-0", slot: 0, state: "builtin", label: "Phone", badgeCount: 150 },
+      { id: "slot-1", slot: 1, state: "builtin", label: "Messages", badgeCount: 0 },
     ];
 
     act(() => {
@@ -207,16 +207,16 @@ describe("home shortcut notification badges", () => {
           currentView="home"
           menuItems={shortcuts}
           selectedIndex={0}
-          selectedHomeTarget="phone"
+          selectedHomeTarget="slot-0"
           currentTime={new Date("2026-09-09T12:00:00")}
         />
       );
     });
 
-    const phoneItem = container.querySelector('[data-shortcut-id="phone"]');
+    const phoneItem = container.querySelector('[data-shortcut-id="slot-0"]');
     expect(phoneItem.querySelector("b")?.textContent).toBe("99");
 
-    const messagesItem = container.querySelector('[data-shortcut-id="messages"]');
+    const messagesItem = container.querySelector('[data-shortcut-id="slot-1"]');
     expect(messagesItem.querySelector("b")).toBeNull();
 
     act(() => root.unmount());

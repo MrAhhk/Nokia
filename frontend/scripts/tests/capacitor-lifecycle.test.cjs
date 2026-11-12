@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { patchBridgeActivity } = require('../patch-capacitor-lifecycle.cjs');
+const { patchBridgeActivity, patchDeferredResults } = require('../patch-capacitor-lifecycle.cjs');
 
 const original = [
   '        super.onSaveInstanceState(outState);',
@@ -37,4 +37,15 @@ test('refuses unreviewed dependency upgrades', () => {
 test('refuses changed or duplicated callback source before writing', () => {
   assert.throws(() => patchBridgeActivity(original.replace('this.bridge.onRestart();', ''), '6.2.1'), /source changed/);
   assert.throws(() => patchBridgeActivity(`${original}\n        this.bridge.onRestart();`, '6.2.1'), /source changed/);
+});
+
+test('deferred bridge result registration has a host-owned lifecycle seam and is idempotent', () => {
+  const activity = '    public Bridge getBridge() {\n        return this.bridge;\n    }';
+  const bridge = '            return context.registerForActivityResult(contract, callback);';
+  const once = patchDeferredResults(activity, bridge, '6.2.1');
+  assert.ok(once.activity.includes('registerForBridgeActivityResult('));
+  assert.ok(once.bridge.includes('((BridgeActivity) context).registerForBridgeActivityResult(contract, callback)'));
+  assert.deepEqual(patchDeferredResults(once.activity, once.bridge, '6.2.1'), once);
+  assert.throws(() => patchDeferredResults(activity, '', '6.2.1'), /source changed/);
+  assert.throws(() => patchDeferredResults(activity, bridge, '7.0.0'), /Review/);
 });

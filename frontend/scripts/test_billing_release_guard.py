@@ -26,8 +26,9 @@ def main():
         return result.stdout + result.stderr
 
     try:
-        run(True, ':app:verifyBillingReleaseConfiguration')
-        print('PASS disabled rollout requires no provider setup')
+        output = run(False, ':app:verifyBillingReleaseConfiguration')
+        assert 'Production billing must be enabled' in output
+        print('PASS production rejects absent/disabled billing instead of bypassing payment')
         owned = b'rolloutEnabled=true\n'
         with config.open('xb') as file:
             file.write(owned)

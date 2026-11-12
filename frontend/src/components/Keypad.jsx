@@ -1,4 +1,5 @@
-import { memo, useRef, useCallback, useEffect } from "react";
+import { memo, useRef, useCallback, useEffect, useLayoutEffect } from "react";
+import useKeyFeedback from './useKeyFeedback';
 import { SidephoneHandset, SidephoneAccessory } from "@/features/customization/SidephoneHardware";
 import { 
   Phone, 
@@ -13,7 +14,15 @@ import {
   Music2
 } from "lucide-react";
 
-const Keypad = ({ onKeypadPress, variant = "default", appearance = "nokia", callLabel = "Phone or Call" }) => {
+// Android can deliver compatibility clicks after several pointer presses have
+// already been handled. Their touch origin, rather than a timestamp/key token,
+// distinguishes them from keyboard and accessibility activation.
+const isTouchCompatibilityClick = event => {
+  const native = event?.nativeEvent || event;
+  return native?.sourceCapabilities?.firesTouchEvents === true || native?.pointerType === 'touch' || native?.pointerType === 'pen';
+};
+
+const Keypad = ({ onKeypadPress, variant = "default", appearance = "nokia", callLabel = "Phone or Call", dumbModeShortcutEnabled = false, holdSelectEnabled = false }) => {
   const lastPressRef = useRef({ key: null, time: 0 });
 
   const keys = [
@@ -58,9 +67,11 @@ const Keypad = ({ onKeypadPress, variant = "default", appearance = "nokia", call
   if (variant === "launcher") {
     return (
       <LauncherKeypad
-        onPress={handleKeyPress}
+        onPress={onKeypadPress}
         appearance={appearance}
         callLabel={callLabel}
+        dumbModeShortcutEnabled={dumbModeShortcutEnabled}
+        holdSelectEnabled={holdSelectEnabled}
       />
     );
   }
@@ -198,7 +209,8 @@ const HandsetLegend = ({ end = false }) => (
   </svg>
 );
 
-const LauncherKeypad = memo(({ onPress, appearance = "nokia", callLabel = "Phone or Call" }) => {
+const LauncherKeypad = memo(({ onPress, appearance = "nokia", callLabel = "Phone or Call", dumbModeShortcutEnabled = false, holdSelectEnabled = false }) => {
+  const feedback = useKeyFeedback();
   const isSidephone = appearance === "sidephone";
   const longPressTimersRef = useRef(new Map());
   const longPressFiredRef = useRef(new Map());
@@ -236,7 +248,14 @@ const LauncherKeypad = memo(({ onPress, appearance = "nokia", callLabel = "Phone
     onPress(key);
   }, [onPress]);
 
-  const handleClickKey = useCallback((key) => {
+  const handleClickKey = useCallback((key, event) => {
+    if (isTouchCompatibilityClick(event)) { recentPointerRef.current.delete(key); return; }
+    // Physical pointer presses already dispatch on pointerdown. Their matching
+    // click must never repeat the action, even after a hold or a stalled frame.
+    if (event?.detail > 0 && recentPointerRef.current.has(key)) {
+      recentPointerRef.current.delete(key);
+      return;
+    }
     const lastTime = recentPointerRef.current.get(key) || 0;
     if (Date.now() - lastTime < 450) {
       return;
@@ -275,9 +294,39 @@ const LauncherKeypad = memo(({ onPress, appearance = "nokia", callLabel = "Phone
     }
   }, []);
 
-  const handleClickLongPress = useCallback((key, shortKey) => {
+  useEffect(() => {
+    if (dumbModeShortcutEnabled) return;
+    if (longPressTimersRef.current.has('*') || longPressFiredRef.current.get('*') === true) {
+      cancelLongPress('*');
+      longPressFiredRef.current.delete('*');
+      // A route change can replace star's handlers before its finger lifts.
+      // Consume that gesture's eventual click in the new context as well.
+      recentPointerRef.current.set('*', Date.now());
+    }
+  }, [dumbModeShortcutEnabled, cancelLongPress]);
+
+  // Layout effect: cancel before paint so no frame can finish a hold under the old handlers.
+  useLayoutEffect(() => {
+    if (holdSelectEnabled) return;
+    if (longPressTimersRef.current.has('SELECT') || longPressFiredRef.current.get('SELECT') === true) {
+      cancelLongPress('SELECT');
+      longPressFiredRef.current.delete('SELECT');
+      // Opening the picker swaps Centre back to its plain handlers before the finger lifts.
+      // Consume that gesture's eventual click so a hold never also selects.
+      recentPointerRef.current.set('SELECT', Date.now());
+    }
+  }, [holdSelectEnabled, cancelLongPress]);
+
+  const handleClickLongPress = useCallback((key, shortKey, event) => {
+    if (isTouchCompatibilityClick(event)) {
+      longPressFiredRef.current.set(key, false); recentPointerRef.current.delete(key); return;
+    }
     if (longPressFiredRef.current.get(key)) {
       longPressFiredRef.current.set(key, false);
+      return;
+    }
+    if (event?.detail > 0 && recentPointerRef.current.has(key)) {
+      recentPointerRef.current.delete(key);
       return;
     }
     const lastTime = recentPointerRef.current.get(key) || 0;
@@ -288,12 +337,18 @@ const LauncherKeypad = memo(({ onPress, appearance = "nokia", callLabel = "Phone
   }, [onPress]);
 
   return (
-    <div className="physical-keypad" data-testid="keypad" onContextMenu={(e) => e.preventDefault()}>
+    <div className="physical-keypad" {...feedback} data-testid="keypad" onContextMenu={(e) => e.preventDefault()}
+      onPointerDownCapture={event => {
+        feedback.onPointerDownCapture?.(event);
+        // LCD navigation retains focus while the physical keypad dispatches.
+        // Keyboard/accessibility clicks continue to use the native buttons.
+        if (event.target.closest('button')) event.preventDefault();
+      }}>
       <div className="physical-controls">
         <button
           type="button"
           className="physical-key physical-soft-left"
-          onClick={() => handleClickLongPress("SOFT_LEFT", "SOFT_LEFT")}
+          onClick={(event) => handleClickLongPress("SOFT_LEFT", "SOFT_LEFT", event)}
           onPointerDown={() => startLongPress("SOFT_LEFT", "LONG_DELETE")}
           onPointerUp={() => finishLongPress("SOFT_LEFT", "SOFT_LEFT")}
           onPointerCancel={() => cancelLongPress("SOFT_LEFT")}
@@ -301,6 +356,7 @@ const LauncherKeypad = memo(({ onPress, appearance = "nokia", callLabel = "Phone
           aria-label="Go to or Delete"
         >
           <span className="physical-key__face">
+            <span className="physical-key__surface" aria-hidden="true" />
             <svg viewBox="0 0 70 38" aria-hidden="true">
               <path d="M7 19h56" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
             </svg>
@@ -311,10 +367,11 @@ const LauncherKeypad = memo(({ onPress, appearance = "nokia", callLabel = "Phone
           type="button"
           className="physical-key physical-soft-right"
           onPointerDown={() => handlePointerDownKey("SOFT_RIGHT")}
-          onClick={() => handleClickKey("SOFT_RIGHT")}
+          onClick={(event) => handleClickKey("SOFT_RIGHT", event)}
           aria-label="Settings or Back"
         >
           <span className="physical-key__face">
+            <span className="physical-key__surface" aria-hidden="true" />
             <svg viewBox="0 0 70 38" aria-hidden="true">
               <path d="M7 19h56" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
             </svg>
@@ -326,10 +383,11 @@ const LauncherKeypad = memo(({ onPress, appearance = "nokia", callLabel = "Phone
           className="physical-key physical-call"
           data-testid="keypad-btn-tab"
           onPointerDown={() => handlePointerDownKey("GREEN")}
-          onClick={() => handleClickKey("GREEN")}
+          onClick={(event) => handleClickKey("GREEN", event)}
           aria-label={callLabel}
         >
           <span className="physical-key__face">
+            <span className="physical-key__surface" aria-hidden="true" />
             {isSidephone ? <SidephoneHandset /> : <HandsetLegend />}
           </span>
         </button>
@@ -337,43 +395,47 @@ const LauncherKeypad = memo(({ onPress, appearance = "nokia", callLabel = "Phone
         <div className="physical-dpad" role="group" aria-label="Directional pad">
           <div className="physical-dpad__rocker" aria-hidden="true">
             <div className="physical-dpad__rim">
-              <div className="physical-dpad__cap" />
+              <div className="physical-dpad__well">
+                <div className="physical-dpad__cap" />
+              </div>
             </div>
           </div>
           <button
             type="button"
             className="physical-dpad__hit physical-dpad__hit--up"
             onPointerDown={() => handlePointerDownKey("UP")}
-            onClick={() => handleClickKey("UP")}
+            onClick={(event) => handleClickKey("UP", event)}
             aria-label="Up"
           />
           <button
             type="button"
             className="physical-dpad__hit physical-dpad__hit--left"
             onPointerDown={() => handlePointerDownKey("LEFT")}
-            onClick={() => handleClickKey("LEFT")}
+            onClick={(event) => handleClickKey("LEFT", event)}
             aria-label="Left"
           />
           <button
             type="button"
             className="physical-dpad__hit physical-dpad__hit--select"
             data-testid="keypad-btn-select"
-            onPointerDown={() => handlePointerDownKey("SELECT")}
-            onClick={() => handleClickKey("SELECT")}
+            onPointerDown={holdSelectEnabled ? () => startLongPress("SELECT", "LONG_SELECT") : () => handlePointerDownKey("SELECT")}
+            onPointerUp={holdSelectEnabled ? () => finishLongPress("SELECT", "SELECT") : undefined}
+            onPointerCancel={holdSelectEnabled ? () => cancelLongPress("SELECT") : undefined}
+            onClick={holdSelectEnabled ? (event) => handleClickLongPress("SELECT", "SELECT", event) : (event) => handleClickKey("SELECT", event)}
             aria-label="Select"
           />
           <button
             type="button"
             className="physical-dpad__hit physical-dpad__hit--right"
             onPointerDown={() => handlePointerDownKey("RIGHT")}
-            onClick={() => handleClickKey("RIGHT")}
+            onClick={(event) => handleClickKey("RIGHT", event)}
             aria-label="Right"
           />
           <button
             type="button"
             className="physical-dpad__hit physical-dpad__hit--down"
             onPointerDown={() => handlePointerDownKey("DOWN")}
-            onClick={() => handleClickKey("DOWN")}
+            onClick={(event) => handleClickKey("DOWN", event)}
             aria-label="Down"
           />
         </div>
@@ -382,7 +444,7 @@ const LauncherKeypad = memo(({ onPress, appearance = "nokia", callLabel = "Phone
           type="button"
           className="physical-key physical-end"
           data-testid="keypad-btn-end"
-          onClick={() => handleClickLongPress("END", "END")}
+          onClick={(event) => handleClickLongPress("END", "END", event)}
           onPointerDown={() => startLongPress("END", "LOCK_SCREEN")}
           onPointerUp={() => finishLongPress("END", "END")}
           onPointerCancel={() => cancelLongPress("END")}
@@ -390,6 +452,7 @@ const LauncherKeypad = memo(({ onPress, appearance = "nokia", callLabel = "Phone
           aria-label="Home"
         >
           <span className="physical-key__face">
+            <span className="physical-key__surface" aria-hidden="true" />
             {isSidephone ? <SidephoneHandset end /> : <HandsetLegend end />}
           </span>
         </button>
@@ -399,9 +462,10 @@ const LauncherKeypad = memo(({ onPress, appearance = "nokia", callLabel = "Phone
         {LAUNCHER_NUMBER_KEYS.map((key) => {
           const isZero = key.number === "0";
           const isHash = key.number === "#";
-          const isLongPress = isZero || isHash;
-          const longKey = isZero ? "FLASHLIGHT" : "NOTIFICATION_MODE";
-          const shortKey = isZero ? "0" : "HASH";
+          const isStarShortcut = key.number === "*" && dumbModeShortcutEnabled;
+          const isLongPress = isZero || isHash || isStarShortcut;
+          const longKey = isStarShortcut ? "DUMB_MODE" : isZero ? "FLASHLIGHT" : "NOTIFICATION_MODE";
+          const shortKey = isStarShortcut ? "*" : isZero ? "0" : "HASH";
 
           return (
             <button
@@ -409,7 +473,7 @@ const LauncherKeypad = memo(({ onPress, appearance = "nokia", callLabel = "Phone
               key={key.number}
               data-testid={`keypad-btn-${key.number === "*" ? "star" : isHash ? "hash" : key.number}`}
               className="physical-key physical-number"
-              onClick={isLongPress ? () => handleClickLongPress(key.number, shortKey) : () => handleClickKey(key.number)}
+              onClick={isLongPress ? (event) => handleClickLongPress(key.number, shortKey, event) : (event) => handleClickKey(key.number, event)}
               onPointerDown={isLongPress ? () => startLongPress(key.number, longKey) : () => handlePointerDownKey(key.number)}
               onPointerUp={isLongPress ? () => finishLongPress(key.number, shortKey) : undefined}
               onPointerCancel={isLongPress ? () => cancelLongPress(key.number) : undefined}
@@ -417,6 +481,7 @@ const LauncherKeypad = memo(({ onPress, appearance = "nokia", callLabel = "Phone
               aria-label={key.number}
             >
               <span className="physical-key__face">
+                <span className="physical-key__surface" aria-hidden="true" />
                 <strong>
                   {key.number === "*" ? (
                     <svg className="physical-star" viewBox="0 0 40 44" aria-hidden="true">

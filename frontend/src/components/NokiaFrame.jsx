@@ -1,4 +1,8 @@
+import { useEffect, useRef } from 'react';
 import Keypad from './Keypad';
+import { KEY_INTENTS } from '@/domain/keyGrammar';
+import useScreenEdgeFit from './useScreenEdgeFit';
+import { isNativeLauncher } from '@/lib/launcherApps';
 import { SidephoneShell } from '@/features/customization/SidephoneHardware';
 import './NokiaLauncher.css';
 import './CalmMiniscreen.css';
@@ -7,8 +11,18 @@ import '@/features/customization/keyboardColors.css';
 
 // The existing launcher frame, shared without mounting launcher data writers.
 // Geometry, artwork and the physical keypad remain owned by their existing CSS.
-export default function NokiaFrame({ children, appearance = 'nokia', phoneName = 'Nokia', font = 'classic', keyboardColor = 'black', guideId, onKeypadPress }) {
-  return <div className="nokia-launcher h-full w-full flex flex-col overflow-hidden select-none" data-testid="nokia-launcher" data-appearance={appearance} data-font={font} data-keyboard-color={keyboardColor} data-guide={guideId}>
+export default function NokiaFrame({ children, appearance = 'nokia', phoneName = 'Nokia', font = 'classic', keyboardColor = 'black', guideId, onKeypadPress, dumbModeShortcutEnabled = false, holdSelectEnabled = false }) {
+  const native = isNativeLauncher();
+  const screenEdgeRef=useScreenEdgeFit(appearance,native);
+  // Android's Back key or gesture arrives from MainActivity as an event and acts as the launcher's own BACK key.
+  // Left unhandled, Back finished the Home Activity and the whole launcher reloaded.
+  const keypadPress = useRef(onKeypadPress); keypadPress.current = onKeypadPress;
+  useEffect(() => {
+    const back = () => keypadPress.current?.(KEY_INTENTS.BACK);
+    window.addEventListener('nokia-back-request', back);
+    return () => window.removeEventListener('nokia-back-request', back);
+  }, []);
+  return <div ref={screenEdgeRef} className="nokia-launcher h-full w-full flex flex-col overflow-hidden select-none" data-testid="nokia-launcher" data-native-display={native ? 'true' : undefined} data-appearance={appearance} data-font={font} data-keyboard-color={keyboardColor} data-guide={guideId}>
     <div className="nokia-shell-rim" aria-hidden="true" />
     {appearance === 'sidephone' && <SidephoneShell />}
     <div className="nokia-launcher__screen h-1/2 w-full relative flex flex-col">{children}</div>
@@ -18,7 +32,7 @@ export default function NokiaFrame({ children, appearance = 'nokia', phoneName =
       </svg> : <span className="nokia-wordmark__name">{phoneName}</span>}
     </div>
     <div className="nokia-launcher__keypad h-1/2 w-full flex items-center justify-center">
-      <Keypad variant="launcher" appearance={appearance} onKeypadPress={onKeypadPress} />
+      <Keypad variant="launcher" appearance={appearance} onKeypadPress={onKeypadPress} dumbModeShortcutEnabled={dumbModeShortcutEnabled} holdSelectEnabled={holdSelectEnabled} />
     </div>
   </div>;
 }

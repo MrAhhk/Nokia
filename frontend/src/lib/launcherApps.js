@@ -290,6 +290,7 @@ export const getInstalledApps = async () => {
   return installedAppsRequest;
 };
 
+// Starts Android's uninstall confirmation for one app (settings page only when no uninstaller resolves).
 export const openAppRemovalSettings = async (app) => {
   const plugin = getLauncherAppsPlugin();
   if (!app?.packageName || typeof plugin?.openAppRemovalSettings !== 'function') throw new Error('app_removal_unavailable');

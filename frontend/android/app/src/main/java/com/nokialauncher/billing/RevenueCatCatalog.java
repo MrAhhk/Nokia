@@ -187,7 +187,8 @@ public final class RevenueCatCatalog {
                 revision = BillingCatalogRevision.bindSelection(revision, config.offering, match.getIdentifier());
                 Selection selection = new Selection(plan, match, product, option, oneTimeOption, revision);
                 selections.put(plan, selection);
-                items.add(new CatalogItem(plan, title(plan), price.getFormatted(), disclosure, true, revision));
+                items.add(new CatalogItem(plan, title(plan), price.getFormatted(), disclosure, true, revision,
+                        price.getCurrencyCode(), price.getAmountMicros()));
             } catch (IllegalArgumentException | NullPointerException invalid) {
                 selections.remove(plan); items.add(unavailableItem(plan));
             }

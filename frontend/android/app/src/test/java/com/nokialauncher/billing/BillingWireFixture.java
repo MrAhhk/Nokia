@@ -9,7 +9,7 @@ import static com.nokialauncher.billing.BillingSnapshot.*;
 public final class BillingWireFixture {
     public static void main(String[] args) {
         List<CatalogItem> catalog = Arrays.asList(
-            new CatalogItem(Plan.MONTHLY, "Synthetic monthly", "TEST 1.99", "month", true, "synthetic-v1"),
+            new CatalogItem(Plan.MONTHLY, "Synthetic monthly", "TEST 1.99", "month", true, "synthetic-v1", "USD", 1990000L),
             new CatalogItem(Plan.LIFETIME, "Synthetic unavailable", "", "", false, "synthetic-v1"));
         Store store = new Store(Verification.REMOTE, 100L, false, true, 200L, RenewState.OFF, Plan.MONTHLY, false, null);
         BillingPolicy.StoreRecord record = new BillingPolicy.StoreRecord(store, "synthetic-owner", 1,

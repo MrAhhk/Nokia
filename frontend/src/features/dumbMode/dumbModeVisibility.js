@@ -2,10 +2,10 @@
 export const isDumbModeBlocked = (app, snapshot) => {
   if (!app) return false;
   const target = app.app || app;
-  if (snapshot?.state === "LOADING") return Boolean(target.packageName || target.id === "snake");
+  if (target.id === "snake" || target.internalView === "snake") return false;
+  if (snapshot?.state === "LOADING") return Boolean(target.packageName);
   if (!snapshot?.active) return false;
-  return (snapshot.blockedIds || []).includes(target.packageName || target.id)
-    || (target.id === "snake" || target.internalView === "snake");
+  return (snapshot.blockedIds || []).includes(target.packageName || target.id);
 };
 
 export const visibleDumbModeApps = (apps, snapshot) =>

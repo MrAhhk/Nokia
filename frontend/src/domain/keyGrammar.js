@@ -28,6 +28,8 @@ export const KEY_INTENTS = Object.freeze({
   LOCK_SCREEN: "LOCK_SCREEN",
   RECENT_APPS: "RECENT_APPS",
   LONG_DELETE: "LONG_DELETE",
+  LONG_SELECT: "LONG_SELECT",
+  DUMB_MODE: "DUMB_MODE",
 });
 
 export const NOKIA_MULTI_TAP_CYCLES = Object.freeze({
@@ -60,6 +62,7 @@ const CONTEXTUAL_INTENTS = Object.freeze({
   }),
   [KEY_INTENTS.GREEN]: Object.freeze({
     dial: KEY_INTENTS.SEND,
+    contacts: KEY_INTENTS.SEND,
     ime: KEY_INTENTS.RECENT_APPS,
     default: KEY_INTENTS.PHONE,
   }),

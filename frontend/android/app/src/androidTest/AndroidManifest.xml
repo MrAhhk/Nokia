@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Synthetic editor exists only in the instrumentation APK, never the shipped app. -->
+        <activity android:name="com.nokialauncher.AuditEditorActivity"
+            android:exported="true" android:label="Nokia performance test editor"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            android:windowSoftInputMode="adjustResize|stateAlwaysVisible" />
+    </application>
+</manifest>

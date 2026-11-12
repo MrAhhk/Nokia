@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ owns its starting window. Do not add a logo or an app
+         loading route to it, or wait for billing/network before dismissing it. -->
+    <style name="AppTheme.NoActionBarLaunch" parent="AppTheme.NoActionBar">
+        <item name="android:windowSplashScreenBackground">#0D1011</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launcher_start_icon_empty</item>
+        <item name="android:windowSplashScreenAnimationDuration">0</item>
+    </style>
+</resources>

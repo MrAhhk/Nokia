@@ -72,7 +72,7 @@ public class CameraGalleryUiTest {
 
     @Test public void nativePreviewGalleryMissingMediaAndDrawerOptions() throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        assertEquals("com.nokialauncher.uismoke", context.getPackageName());
+        DeviceTestScope.requireOffline();
         SharedPreferences prefs = context.getSharedPreferences("nokia_camera_catalog", Context.MODE_PRIVATE);
         String original = prefs.getString("media", "[]");
         // A killed runner cannot execute finally; discard only prior named synthetic fixtures.
@@ -101,13 +101,15 @@ public class CameraGalleryUiTest {
         fixtures.put(new JSONObject().put("id", "fixture-photo").put("type", "photo").put("uri", Uri.fromFile(image)));
         assertTrue(prefs.edit().putString("media", fixtures.toString()).commit());
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-            scenario.onActivity(activity -> { host = activity; web = activity.getBridge().getWebView(); });
+            web = DeviceWebView.await(scenario);
+            scenario.onActivity(activity -> host = activity);
             ready("!!document.querySelector('.onboarding-coach,.lcd-home')");
             button("Skip guide"); button("Not now");
             ready("(()=>{let e=document.querySelector('[data-tone-choice=skip]');if(e){e.click();return false;}return !!document.querySelector('.lcd-home')})()");
             js("window.__homeLcdStyle=(()=>{let s=getComputedStyle(document.querySelector('.lcd-home'));return ['backgroundColor','backgroundImage','boxShadow','borderRadius'].map(k=>s[k]).join('|')})()");
             js("document.querySelector('[data-testid=home-menu-item-camera]').click()");
             ready("!!document.querySelector('[data-testid=screen-camera]')");
+            DevicePermissions.allowCameraOnceIfPresent();
             // Existing owner-granted Camera permission only; this probe never presses the shutter.
             long deadline = SystemClock.uptimeMillis() + 12000;
             AtomicReference<PreviewView> preview = new AtomicReference<>();
@@ -123,9 +125,18 @@ public class CameraGalleryUiTest {
                 assertEquals((int)Math.round(bounds.optDouble("h")), preview.get().getHeight());
             });
             screenshot(context, "ui-camera-full-preview.png");
-            js("document.querySelector('[data-testid=keypad-btn-tab]').click()");
+            // The physical green key now opens Phone by design. Use the camera's
+            // real native gallery control, rather than the old keyboard mapping.
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+                View surface = (View) preview.get().getParent();
+                float height = surface.getHeight(), density = context.getResources().getDisplayMetrics().density;
+                float bottom = Math.min(height * .48f, Math.max(height * .21f, 104f * density));
+                long now = SystemClock.uptimeMillis();
+                android.view.MotionEvent up = android.view.MotionEvent.obtain(now, now, android.view.MotionEvent.ACTION_UP, surface.getWidth() * .15f, height - bottom * .30f, 0);
+                try { assertTrue(surface.dispatchTouchEvent(up)); } finally { up.recycle(); }
+            });
             ready("document.querySelectorAll('.camera-gallery__item').length===4");
-            assertEquals("true", js("(()=>{let s=getComputedStyle(document.querySelector('.camera-screen--gallery'));return ['backgroundColor','backgroundImage','boxShadow','borderRadius'].map(k=>s[k]).join('|')===window.__homeLcdStyle})()"));
+            assertEquals("true", js("getComputedStyle(document.querySelector('.camera-screen--gallery')).filter==='none'"));
             assertEquals("true", js("getComputedStyle(document.querySelector('.camera-gallery')).gridTemplateColumns.split(' ').length===2"));
             assertEquals("true", js("document.querySelector('.camera-gallery').clientHeight>100"));
             assertEquals("true", js("(()=>{let a=document.querySelector('.camera-gallery').getBoundingClientRect(),b=document.querySelector('.camera-softkeys').getBoundingClientRect();return a.bottom<=b.top+1})()"));

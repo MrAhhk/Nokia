@@ -348,19 +348,9 @@
 .lcd-shortcut__icon svg {
   width: 88%;
   height: 88%;
-  fill: var(--ink);
-  stroke: var(--ink);
-  stroke-width: 2.8;
+  color: var(--ink);
 }
 
-.lcd-shortcut[data-shortcut-id="ai"] .lcd-shortcut__icon svg {
-  stroke: none;
-  fill: var(--ink);
-}
-
-.lcd-shortcut.is-selected .lcd-shortcut__icon svg {
-  filter: drop-shadow(1px 0 0 var(--ink));
-}
 
 .lcd-shortcut.is-selected .lcd-shortcut__icon {
   outline: 2px solid var(--ink);
@@ -513,6 +503,12 @@
   cursor: pointer;
   letter-spacing: -0.02em;
 }
+
+/* Off-screen rows skip style, layout and paint. Laying out all 147 Menu rows took 41-50 ms inside the key press on
+   OPPO CPH2237; only about five rows are visible. The placeholder is the row's own min-height (41px, border-box), and
+   `auto` keeps a row's real size once it has been rendered, so scroll length and alphabet jumps stay exact. */
+.lcd-list > .lcd-list-row { content-visibility: auto; contain-intrinsic-block-size: auto 1px; }
+.lcd-list > .alphabet-section-heading { content-visibility: auto; contain-intrinsic-block-size: auto 1.2em; }
 
 .lcd-list-row span {
   overflow: hidden;

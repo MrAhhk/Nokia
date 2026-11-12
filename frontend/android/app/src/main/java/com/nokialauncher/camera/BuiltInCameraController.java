@@ -119,6 +119,25 @@ public final class BuiltInCameraController {
     private int surfaceY;
     private int surfaceWidth;
     private int surfaceHeight;
+    private long videoPermissionGeneration;
+
+    public void prepareVideoPermission(PluginCall call) {
+        if (Looper.myLooper() != Looper.getMainLooper()) { activity.runOnUiThread(() -> prepareVideoPermission(call)); return; }
+        call.getData().put("videoPermissionGeneration", ++videoPermissionGeneration);
+    }
+
+    /** Permission dialogs pause the host and release its camera. Rebind before recording. */
+    public void startVideoAfterPermission(PluginCall call, boolean audioEnabled) {
+        if (Looper.myLooper() != Looper.getMainLooper()) { activity.runOnUiThread(() -> startVideoAfterPermission(call, audioEnabled)); return; }
+        if (!requirePaid(call)) return;
+        if (previewSession.isClosed() || call.getData().optLong("videoPermissionGeneration", -1) != videoPermissionGeneration
+                || !"video".equals(cameraMode) || !((LifecycleOwner) activity).getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+            call.reject("video_recording_cancelled"); return;
+        }
+        ++videoPermissionGeneration;
+        if (previewView == null || videoCapture == null) attachPreviewAndBind(call, () -> startVideo(call, audioEnabled));
+        else startVideo(call, audioEnabled);
+    }
 
     public BuiltInCameraController(Activity activity, CameraControlListener controlListener, java.util.function.BooleanSupplier paidAccess) {
         this.paidAccess = java.util.Objects.requireNonNull(paidAccess);
@@ -498,6 +517,7 @@ public final class BuiltInCameraController {
     public void stopCamera(PluginCall call) {
         if (Looper.myLooper() != Looper.getMainLooper()) { activity.runOnUiThread(() -> stopCamera(call)); return; }
         if (previewSession.isClosed()) { call.reject("camera_closed"); return; }
+        ++videoPermissionGeneration;
         activity.runOnUiThread(() -> {
             rejectPendingStop("video_recording_cancelled");
             if (activeRecording != null) activeRecording.stop();
@@ -522,6 +542,7 @@ public final class BuiltInCameraController {
 
     public void destroy() {
         activity.runOnUiThread(() -> {
+            ++videoPermissionGeneration;
             previewSession.close();
             rejectPendingStop("camera_closed");
             if (activeRecording != null) activeRecording.stop();
@@ -570,6 +591,10 @@ public final class BuiltInCameraController {
     }
 
     private void attachPreviewAndBind(PluginCall call) {
+        attachPreviewAndBind(call, null);
+    }
+
+    private void attachPreviewAndBind(PluginCall call, Runnable onBound) {
         if (!requirePaid(call)) return;
         final long generation = previewSession.next();
         removeMediaView();
@@ -612,7 +637,7 @@ public final class BuiltInCameraController {
             if (!requirePaid(call)) { removePreview(); return; }
             try {
                 cameraProvider = future.get();
-                bindUseCases(call);
+                bindUseCases(call, onBound);
             } catch (Exception exception) {
                 removePreview();
                 call.reject("camera_start_failed", exception);
@@ -621,6 +646,10 @@ public final class BuiltInCameraController {
     }
 
     private void bindUseCases(PluginCall call) {
+        bindUseCases(call, null);
+    }
+
+    private void bindUseCases(PluginCall call, Runnable onBound) {
         if (!requirePaid(call)) return;
         try {
             CameraSelector selector = new CameraSelector.Builder().requireLensFacing(lensFacing).build();
@@ -668,7 +697,8 @@ public final class BuiltInCameraController {
             result.put("lens", lensFacing == CameraSelector.LENS_FACING_FRONT ? "front" : "back");
             result.put("hasFlash", camera.getCameraInfo().hasFlashUnit());
             if (cameraChromeView != null) cameraChromeView.setHasFlash(camera.getCameraInfo().hasFlashUnit());
-            call.resolve(result);
+            if (onBound != null) onBound.run();
+            else call.resolve(result);
         } catch (Exception exception) {
             call.reject("camera_bind_failed", exception);
         }

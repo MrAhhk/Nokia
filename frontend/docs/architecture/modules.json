@@ -179,6 +179,7 @@
         "src/auditRegression.test.js",
         "android/app/src/androidTest/java/com/nokialauncher/LauncherUiPerformanceTest.java",
         "src/components/AlphabetRail.test.jsx",
+        "src/components/Screen.listPerformance.test.jsx",
         "src/domain/alphabetIndex.test.js",
         "src/components/Screen.alphabet.test.jsx"
       ]
@@ -626,7 +627,7 @@
         "perceived-startup",
         "splash"
       ],
-      "trace": "settled Home (useStartupSnapshot) -> launcherApps.updateStartupSnapshot -> LauncherAppsPlugin.updateStartupSnapshot -> page hides live LCD values for 3 frames -> MainActivity PixelCopy clean plate + measured time/date/battery layout (StartupSnapshot, no-backup storage) -> at show time native draws CURRENT time, date, battery in the same font/size/colour/position -> next cold start: native ImageView until the page reports first contentful paint + fonts + skin textures (revealWhenPainted), then WebView visual-state callback; 5 s native backstop; presentation only, never grants access",
+      "trace": "Retained snapshot bridge and diagnostics for compatibility. Launcher startup renders the live WebView without loading or capturing a Home image.",
       "files": [
         "src/features/startupSnapshot/snapshotPayload.js",
         "src/features/startupSnapshot/useStartupSnapshot.js",
@@ -643,6 +644,37 @@
         "src/features/startupSnapshot/revealWhenPainted.covered.test.js",
         "android/app/src/test/java/com/nokialauncher/home/StartupSnapshotTest.java",
         "src/startupSafety.test.js"
+      ]
+    },
+    {
+      "id": "home-pins",
+      "aliases": [
+        "pins",
+        "home-slots",
+        "shortcuts",
+        "icons",
+        "brand-icons"
+      ],
+      "trace": "NokiaLauncher -> homePinsState/homePinsStorage -> Screen HomeShortcut + PinIcon; picker = pin-picker list view",
+      "files": [
+        "src/features/homePins/homePinsState.js",
+        "src/features/homePins/homePinsStorage.js",
+        "src/features/homePins/pinIconMatch.js",
+        "src/features/homePins/PinIcon.jsx",
+        "src/features/homePins/brandIcons.generated.js",
+        "src/features/homePins/genericIcons.generated.js",
+        "scripts/generate-brand-icons.mjs",
+        "scripts/brand-icon-catalog.json"
+      ],
+      "tests": [
+        "src/features/homePins/homePinsState.test.js",
+        "src/features/homePins/homePinsStorage.test.js",
+        "src/features/homePins/pinIconMatch.test.js",
+        "src/features/homePins/PinIcon.test.jsx",
+        "src/components/NokiaLauncher.homePins.test.jsx",
+        "src/components/Keypad.holdSelect.test.jsx",
+        "src/components/Screen.drawer.test.jsx",
+        "src/components/appUninstall.source.test.js"
       ]
     }
   ],

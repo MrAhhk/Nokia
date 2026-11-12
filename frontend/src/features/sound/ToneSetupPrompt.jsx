@@ -1,49 +1,36 @@
+import { AlarmClock, MessageSquare, Phone } from "lucide-react";
 import "./toneSetup.css";
 
+const TONES = [[Phone, "Calls", "Ringtone"], [MessageSquare, "Messages", "Text alert"], [AlarmClock, "Alarms", "Wake-up"]];
+
+// A single card in the same family as the one-week check-in: ink header bar, one bold line, three tone rows, one
+// solid primary. Keys are unchanged (Centre/Green = Set, Back/Right softkey = Not now).
 const ToneSetupPrompt = ({ busy, message, onAccept, onSkip }) => (
   <section className="lcd-screen tone-setup" data-testid="tone-setup">
-    <header className="tone-setup__header">
-      <span>YOUR PHONE, YOUR SOUND</span>
-      <span>OPTIONAL</span>
-    </header>
-
-    <div className="tone-setup__body">
-      <div className="tone-setup__intro">
-        <span className="tone-setup__symbol" aria-hidden="true">♫</span>
-        <h2>A familiar sound.</h2>
-        <p>Bring Nokia tones to your calls, messages and alarms.</p>
+    <div className="tone-setup__card">
+      <header className="tone-setup__header">
+        <span><span aria-hidden="true">♫ </span>NOKIA TONES</span>
+        <span>OPTIONAL</span>
+      </header>
+      <div className="tone-setup__body">
+        <h2>Sound like a Nokia again.</h2>
+        <p>The tones you remember, on your calls, messages and alarms.</p>
+        <ul className="tone-setup__tones" aria-label="Phone sounds to set">
+          {TONES.map(([Icon, label, hint]) => <li key={label}><Icon aria-hidden="true" size={16} strokeWidth={2.4} /><b>{label}</b><small>{hint}</small></li>)}
+        </ul>
+        <p className="tone-setup__status" role="status">
+          {message || "Android asks once to allow sound changes. You can switch back anytime."}
+        </p>
       </div>
-
-    <div className="tone-setup__tones" aria-label="Phone sounds to set">
-      <span><i aria-hidden="true" />Calls</span>
-      <span><i aria-hidden="true" />Messages</span>
-      <span><i aria-hidden="true" />Alarms</span>
+      <div className="tone-setup__choices">
+        <button type="button" data-tone-choice="accept" disabled={busy} onClick={onAccept}>
+          {busy ? "Setting…" : "Set Nokia tones"}
+        </button>
+        <button type="button" data-tone-choice="skip" disabled={busy} onClick={onSkip}>
+          Not now
+        </button>
+      </div>
     </div>
-
-    <p className="tone-setup__status" role="status">
-      {message || "Android will ask for access to change system sounds. You can keep your current sounds instead."}
-    </p>
-    </div>
-
-    <div className="tone-setup__choices">
-      <button
-        type="button"
-        data-tone-choice="accept"
-        disabled={busy}
-        onClick={onAccept}
-      >
-        {busy ? "Setting…" : "Set Nokia tones"}
-      </button>
-      <button
-        type="button"
-        data-tone-choice="skip"
-        disabled={busy}
-        onClick={onSkip}
-      >
-        Not now
-      </button>
-    </div>
-
     <footer className="tone-setup__softkeys">
       <span>Set</span>
       <span>Not now</span>

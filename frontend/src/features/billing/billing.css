@@ -119,8 +119,13 @@
 }
 
 .billing-lcd .billing-lcd__plans .billing-lcd__amount[data-unavailable=true], .billing-lcd .billing-lcd__price[data-unavailable=true] { font-size: 15px; line-height: 1.3; letter-spacing: 0; overflow-wrap: normal; }
-.billing-lcd__trial { display: grid; gap: 4px; padding: 8px; margin: 0 0 8px; border: 1px solid var(--ink); border-radius: 8px; }
-.billing-lcd__trial strong { font: 700 14px/1.15 var(--billing-display); letter-spacing: -.02em; }
-.billing-lcd__trial span { font: 400 11px/1.3 var(--billing-body); }
-.nokia-launcher .billing-lcd__trial button { margin-top: 2px; }
-.nokia-launcher[data-appearance="sidephone"] .billing-lcd__trial { gap: 2px; padding: 6px 8px; margin-bottom: 4px; }
+/* Free-trial offer: a solid ink block that replaces the intro line, so the prices start no lower than before. */
+.billing-lcd__trial { display: grid; gap: 2px; padding: 9px 12px 10px; margin: 0 0 6px; border-radius: 10px; background: var(--ink); color: var(--lcd); box-shadow: 3px 3px 0 color-mix(in srgb, var(--ink) 35%, transparent); }
+.billing-lcd__trial em { font: 700 10px/1.2 monospace; font-style: normal; letter-spacing: .16em; text-transform: uppercase; opacity: .85; }
+.billing-lcd__trial strong { font: 800 22px/1.05 var(--billing-display); letter-spacing: -.03em; }
+.billing-lcd__trial span { font: 500 11px/1.3 var(--billing-body); opacity: .9; }
+.nokia-launcher .billing-lcd .billing-lcd__trial button { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 8px; min-height: 40px; border: 0; border-radius: 8px; background: var(--lcd); color: var(--ink); font-weight: 800; }
+.billing-lcd__intro[data-trial-ended] { font-weight: 700; }
+.nokia-launcher[data-appearance="sidephone"] .billing-lcd__trial { gap: 1px; padding: 7px 9px 9px; margin-bottom: 6px; }
+.nokia-launcher[data-appearance="sidephone"] .billing-lcd__trial strong { font-size: 18px; }
+.nokia-launcher[data-appearance="sidephone"] .billing-lcd .billing-lcd__trial button { min-height: 34px; margin-top: 5px; }

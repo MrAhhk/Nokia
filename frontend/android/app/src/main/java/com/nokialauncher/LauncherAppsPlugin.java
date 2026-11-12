@@ -981,6 +981,10 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         withPaidCommand(call, "shareApp", () -> paidShareApp(call));
     }
 
+    private static final String STORE_LINK = "https://play.google.com/store/apps/details?id=com.nokialauncher";
+    private static final String SHARE_FRIEND_TEXT = "hey — I turned my phone into basically an old Nokia with this launcher. sounds silly but I've barely been scrolling this week. if you want to try it:\n\n" + STORE_LINK;
+    private static final String SHARE_SOCIAL_TEXT = "a week ago I made my phone boring on purpose (it looks like an old Nokia now). didn't think it'd stick, but I pick it up way less. this is the one I use:\n\n" + STORE_LINK;
+
     private void paidShareApp(PluginCall call) {
         android.app.Activity activity = getActivity();
         if (activity == null) { call.reject("activity_unavailable"); return; }
@@ -989,7 +993,11 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
                 Intent send = new Intent(Intent.ACTION_SEND);
                 send.setType("text/plain");
                 send.putExtra(Intent.EXTRA_SUBJECT, "Nokia Launcher");
-                send.putExtra(Intent.EXTRA_TEXT, "Try Nokia Launcher — a calmer way to use your phone. Make more room for life beyond the screen.\n\nhttps://play.google.com/store/apps/details?id=com.nokialauncher");
+                String defaultText = "Try Nokia Launcher — a calmer way to use your phone. Make more room for life beyond the screen.\n\nhttps://play.google.com/store/apps/details?id=com.nokialauncher";
+                String requested = call.getString("text");
+                // Exact allowlist: only the check-in's own copy (mirrors CHECK_IN_SHARE_TEXT in launcherApps.js) is shared.
+                String text = SHARE_FRIEND_TEXT.equals(requested) || SHARE_SOCIAL_TEXT.equals(requested) ? requested : defaultText;
+                send.putExtra(Intent.EXTRA_TEXT, text);
                 activity.startActivity(Intent.createChooser(send, "Share Nokia Launcher"));
                 // Opening the chooser does not imply a message was sent.
                 call.resolve();

@@ -33,7 +33,7 @@ describe("first launch system-tone setup", () => {
     const plugin = createNativePlugin();
     const { container, root } = await mountLauncher(plugin);
 
-    expect(container.textContent).toContain("A familiar sound.");
+    expect(container.textContent).toContain("Sound like a Nokia again.");
     expect(container.textContent).toContain("Calls");
     expect(container.textContent).toContain("Messages");
     expect(container.textContent).toContain("Alarms");

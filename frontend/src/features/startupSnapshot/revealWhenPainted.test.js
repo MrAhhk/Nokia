@@ -35,3 +35,17 @@ test('an already recorded contentful paint reveals without waiting for an observ
   await flush();
   expect(updateStartupSnapshot).toHaveBeenCalledWith({ mode: 'reveal' });
 });
+
+test('the Home screen being in the page reveals without waiting for the paint event (keys answer as soon as Home exists)', async () => {
+  performance.getEntriesByName = jest.fn(() => []);
+  ({ updateStartupSnapshot } = require('@/lib/launcherApps'));
+  require('./revealWhenPainted').default();
+  await flush();
+  expect(updateStartupSnapshot).not.toHaveBeenCalled();
+  const root = document.createElement('div'); root.className = 'nokia-launcher';
+  const lcd = document.createElement('section'); lcd.className = 'lcd-screen lcd-home'; root.appendChild(lcd);
+  document.body.appendChild(root);
+  await flush();
+  expect(updateStartupSnapshot).toHaveBeenCalledWith({ mode: 'reveal' });
+  root.remove();
+});

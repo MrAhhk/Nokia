@@ -78,3 +78,23 @@ test('Settings uses the singular for exactly one remaining hour', async () => {
   await render({ access: { full: true, sources: ['trial'] }, trial: trial('active', 1) }, { initialPage: 'management' });
   expect(container.textContent).toContain('Free trial: about 1 hour of use left.');
 });
+
+test('the trial banner takes the intro line\'s place so the prices never move down', async () => {
+  await render({ trial: trial('eligible') });
+  expect(container.querySelector('.billing-lcd__trial')).not.toBeNull();
+  expect(container.querySelector('.billing-lcd__intro')).toBeNull();
+  expect(container.querySelector('.billing-lcd__trial').textContent).toContain('Try every feature');
+});
+
+test('after the trial ends the plans page says so in the same slots (title + one line), prices unchanged', async () => {
+  await render({ trial: trial('expired') });
+  expect(container.querySelector('.billing-lcd h2').textContent).toBe('Make it yours.');
+  expect(container.querySelector('.billing-lcd__intro').textContent).toBe('Your free trial has ended.');
+  expect(container.textContent).toContain('Lifetime');
+});
+
+test('without an ended trial the plans page keeps its usual title and line', async () => {
+  await render({ trial: trial('used') });
+  expect(container.querySelector('.billing-lcd h2').textContent).toBe('Keep the calm.');
+  expect(container.querySelector('.billing-lcd__intro').textContent).toBe('Every plan includes all features.');
+});

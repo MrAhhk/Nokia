@@ -210,7 +210,7 @@ test("the Camera slot never shows a badge, even when a camera package has notifi
 });
 
 test("holding Centre while the one-week check-in is open acts as a plain select, never the pin picker", async () => {
-  localStorage.setItem(CHECK_IN_KEY, JSON.stringify({ startedAt: Date.now() - ONE_WEEK_MS, shown: false }));
+  localStorage.setItem(CHECK_IN_KEY, JSON.stringify({ version: 1, shown: false, paidSeenAt: Date.now() - ONE_WEEK_MS }));
   await mount();
   expect(container.querySelector('[data-testid="week-check-in"]')).not.toBeNull();
   jest.useFakeTimers();
@@ -220,7 +220,8 @@ test("holding Centre while the one-week check-in is open acts as a plain select,
   act(() => { select.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 })); select.click(); });
   jest.useRealTimers(); await act(async () => {});
   expect(container.querySelector('[data-testid="screen-pin-picker"]')).toBeNull();
-  expect(container.querySelector('[data-testid="week-check-in"]')).toBeNull();
+  // The select acted on the popup (it advanced past the first question) and never opened the picker.
+  expect(container.querySelector('[data-check-in-step]').dataset.checkInStep).not.toBe("feel");
 });
 
 test("a game whose name contains 'map' never becomes the derived Maps default; the real Maps app does", async () => {

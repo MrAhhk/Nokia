@@ -1,43 +1,78 @@
 import { useCallback, useEffect, useRef } from 'react';
 
 // Per-pointer visual ownership. No React render, native call, layout read or timer per key.
+
+// One stroke per tap, matching the key that was pressed: a number key sinks, the D-pad ring tilts toward the pressed
+// direction (same angles as the held CSS state), and Centre sinks only the centre key. Each spec lists press / small
+// overshoot / rest with identical transform functions so the browser interpolates them cleanly.
+const PRESS_MS = 90;
+const RETURN_MS = 230;
+const DPAD_TILT = Object.freeze({
+  up: ['rotateX(8deg) translateY(1px)', 'rotateX(-1.2deg) translateY(0px)', 'rotateX(0deg) translateY(0px)'],
+  down: ['rotateX(-8deg) translateY(1px)', 'rotateX(1.2deg) translateY(0px)', 'rotateX(0deg) translateY(0px)'],
+  left: ['rotateY(-8deg) translateY(1px)', 'rotateY(1.2deg) translateY(0px)', 'rotateY(0deg) translateY(0px)'],
+  right: ['rotateY(8deg) translateY(1px)', 'rotateY(-1.2deg) translateY(0px)', 'rotateY(0deg) translateY(0px)'],
+});
+function strokeFor(key) {
+  const sidephone = key.closest('[data-appearance]')?.dataset.appearance === 'sidephone';
+  const pad = key.closest('.physical-dpad');
+  if (!pad) {
+    const press = sidephone ? 'translateY(2px) scaleY(.98)' : 'translateY(3px) scaleY(.95)';
+    return { target: key.querySelector('.physical-key__face'), frames: [press, 'translateY(-.45px) scaleY(1.005)', 'translateY(0) scaleY(1)'] };
+  }
+  const direction = ['up', 'down', 'left', 'right', 'select'].find(name => key.classList.contains(`physical-dpad__hit--${name}`));
+  if (direction === 'select') {
+    // Sidephone centres its cap with a translate; keep that offset in every frame.
+    const base = sidephone ? 'translate(-50%,-50%) ' : '';
+    return { target: pad.querySelector('.physical-dpad__cap'),
+      frames: [`${base}translateY(2px) scale(.97)`, `${base}translateY(-.4px) scale(1.004)`, `${base}translateY(0px) scale(1)`] };
+  }
+  const tilt = DPAD_TILT[direction];
+  if (!tilt) return { target: null, frames: [] };
+  const depth = sidephone ? 'perspective(220px) ' : '';
+  return { target: pad.querySelector('.physical-dpad__rocker'), frames: tilt.map(value => depth + value) };
+}
 export default function useKeyFeedback() {
   const pointers = useRef(new Map());
-  const pressTimes = useRef(new WeakMap());
   const pulses = useRef(new Map());
+  // One motion per press, driven only here (CSS no longer moves keys, so nothing can fight it): down smoothly on
+  // press and hold there; on release, finish the way down if a quick tap has not reached the bottom yet, then spring
+  // back once with a small overshoot. A new press cancels whatever is running; there is never an animation queue.
   const paint = useCallback((key, held) => {
     if (key.hasAttribute('data-pressed') === held) return;
-    const pad = key.closest('.physical-dpad');
-    const target = key.querySelector('.physical-key__face') || pad?.querySelector('.physical-dpad__rocker');
-    pulses.current.get(target)?.cancel();pulses.current.delete(target);
+    const stroke = strokeFor(key);
+    const target = stroke.target;
+    const still = !target?.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
     if (held) {
       key.setAttribute('data-pressed', 'true');
-      pressTimes.current.set(key, performance.now());
+      if (still) return;
+      pulses.current.get(target)?.cancel();
+      try {
+        const down = target.animate([{ transform: stroke.frames[2] }, { transform: stroke.frames[0] }],
+          { duration: PRESS_MS, easing: 'cubic-bezier(.3,0,.25,1)', fill: 'forwards' });
+        pulses.current.set(target, down);
+      } catch (_) { /* Older providers simply show no travel. */ }
       return;
     }
     key.removeAttribute('data-pressed');
-    const started = pressTimes.current.get(key);
-    pressTimes.current.delete(key);
-    // A short tap can cross a frame boundary without reaching visible travel.
-    // Complete one full stroke rather than reversing a barely-started press.
-    // A new press cancels this pulse; there is never an animation queue.
-    if (!Number.isFinite(started) || performance.now() - started >= 100 || !target?.animate ||
-        pad?.querySelector('[data-pressed=true]') || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
-    try {
-      const press = key.closest('[data-appearance]')?.dataset.appearance === 'sidephone'
-        ? 'translateY(2px) scaleY(.98)' : 'translateY(3px) scaleY(.95)';
-      // Segment easing preserves ~91ms of downward travel. Applying the old
-      // fast easing to the whole timeline compressed that stroke to ~30ms.
-      const animation = target.animate([
-        { offset: 0, easing: 'cubic-bezier(.25,.1,.25,1)' },
-        { transform: press, offset: .35, easing: 'cubic-bezier(.3,0,.25,1)' },
-        { transform: 'translateY(-.45px) scaleY(1.005)', offset: .8, easing: 'ease-out' },
-        { transform: 'translateY(0) scaleY(1)' },
-      ], { duration: 260, easing: 'linear' });
-      pulses.current.set(target, animation);
-      const finish = () => { if (pulses.current.get(target) === animation) pulses.current.delete(target); };
-      animation.onfinish = finish;animation.oncancel = finish;
-    } catch (_) { /* Older providers retain ordinary transform feedback. */ }
+    const down = pulses.current.get(target);
+    if (still || !down) return;
+    const springBack = () => {
+      if (pulses.current.get(target) !== down) return; // a newer press owns this target
+      const [press, overshoot, rest] = stroke.frames;
+      try {
+        const up = target.animate([
+          { transform: press },
+          { transform: overshoot, offset: .62, easing: 'ease-out' },
+          { transform: rest },
+        ], { duration: RETURN_MS, easing: 'cubic-bezier(.2,.7,.3,1)' });
+        down.cancel();
+        pulses.current.set(target, up);
+        const finish = () => { if (pulses.current.get(target) === up) pulses.current.delete(target); };
+        up.onfinish = finish; up.oncancel = finish;
+      } catch (_) { down.cancel(); pulses.current.delete(target); }
+    };
+    if (down.playState === 'finished') springBack(); else down.onfinish = springBack;
   }, []);
   const release = useCallback(event => {
     const id = `${event.pointerType === 'touch' ? 'touch-pointer' : 'pointer'}:${event.pointerId}`;

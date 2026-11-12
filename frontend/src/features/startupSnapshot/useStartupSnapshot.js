@@ -139,12 +139,13 @@ async function capture(root, lcd, skin) {
 }
 
 /** Under the startup picture the user cannot see the page, so the plate can be taken without any visible change. */
-export async function captureCovered() {
+export async function captureCovered({ waitForSettle = true } = {}) {
   if (inFlight) return false;
   const root = document.querySelector('.nokia-launcher');
   const lcd = root?.querySelector('.lcd-screen.lcd-home');
   if (!root || !lcd || root.dataset.guide) return false;
   if (!homeSettledNow) {
+    if (!waitForSettle) return false;
     let timer;
     await Promise.race([settledPromise, new Promise(resolve => { timer = setTimeout(resolve, SETTLE_WAIT_MS); })]);
     clearTimeout(timer);

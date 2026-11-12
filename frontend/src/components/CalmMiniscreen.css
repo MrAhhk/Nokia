@@ -219,7 +219,6 @@
 .nokia-launcher .camera-unavailable button { flex: 1; min-height: 48px; border: 1px solid var(--ink); border-radius: var(--control-radius); background: transparent; color: inherit; font: 600 15px/1.3 var(--ui-body); }
 .nokia-launcher .camera-unavailable button:first-child { background: var(--ink); color: var(--lcd); }
 .nokia-launcher .browser-native-slot__fallback { padding: 16px; background: var(--lcd); color: var(--ink); font: 15px/1.45 var(--ui-body); }
-.nokia-launcher .week-check-in button { min-height: 48px; border-radius: var(--control-radius); font-size: 14px; }
 
 /* Home is the single visual contract for every physical softkey label.
  * Reserve the existing footer row; anchor labels to the LCD, not its content padding. */

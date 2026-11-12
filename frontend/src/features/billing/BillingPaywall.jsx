@@ -28,6 +28,10 @@ const BillingPaywall = forwardRef(function BillingPaywall({ billingView, onBilli
   const lifetime = view?.access.sources.includes('storeLifetime');
   const trialPhase = view?.trial?.phase;
   const trialSource = Boolean(view?.access.sources.includes('trial'));
+  // The trial banner takes the intro line's slot, and the ended-trial message reuses the title and that line,
+  // so neither ever pushes the prices down.
+  const trialOffer = trialPhase === 'eligible' && !view?.access.full;
+  const trialEnded = trialPhase === 'expired' && !view?.access.full;
   const [page, setPage] = useState(() => initialPage === 'management' || gift || lifetime ? 'management' : 'plans');
   const [selection, setSelection] = useState(null);
   const [accepted, setAccepted] = useState(false);
@@ -262,15 +266,15 @@ const BillingPaywall = forwardRef(function BillingPaywall({ billingView, onBilli
     } }}>
     <header className="billing-lcd__header"><span>Nokia Launcher</span><span><ShieldCheck size={13} aria-hidden="true" />Google Play</span></header>
     <div className="billing-lcd__body">
-      <h2 ref={heading} tabIndex={-1}>{effectivePage === 'plans' ? 'Keep the calm.' : effectivePage === 'details' ? `${LABELS[selection?.plan]} plan` : effectivePage === 'status' ? statusTitle : effectivePage === 'support' ? 'Support' : effectivePage === 'recovery' ? 'Android recovery' : effectivePage === 'help' ? 'A little help?' : effectivePage === 'gift' ? 'Your tester gift.' : view?.access.full ? 'You’re all set.' : 'Your access'}</h2>
+      <h2 ref={heading} tabIndex={-1}>{effectivePage === 'plans' ? (trialEnded ? 'Make it yours.' : 'Keep the calm.') : effectivePage === 'details' ? `${LABELS[selection?.plan]} plan` : effectivePage === 'status' ? statusTitle : effectivePage === 'support' ? 'Support' : effectivePage === 'recovery' ? 'Android recovery' : effectivePage === 'help' ? 'A little help?' : effectivePage === 'gift' ? 'Your tester gift.' : view?.access.full ? 'You’re all set.' : 'Your access'}</h2>
       {view?.issue === 'product_unavailable' && <p role="alert" className="billing-lcd__notice">Google Play could not offer this plan. Check your Play account and availability.</p>}
       {effectivePage === 'plans' && <>
-        {trialPhase === 'eligible' && !view.access.full && <div className="billing-lcd__trial" role="group" aria-label="Free trial offer">
+        {trialOffer ? <div className="billing-lcd__trial" role="group" aria-label="Free trial offer">
+          <em>Try every feature</em>
           <strong>3-day free trial</strong>
           <span>No card required. No auto-renewal.</span>
-          <button data-primary disabled={busy} onClick={startFreeTrial}>Start free trial</button>
-        </div>}
-        <p className="billing-lcd__intro">Every plan includes all features.</p>
+          <button data-primary disabled={busy} onClick={startFreeTrial}>Start free trial<ArrowUpRight aria-hidden="true" size={16} /></button>
+        </div> : <p className="billing-lcd__intro" data-trial-ended={trialEnded || undefined}>{trialEnded ? 'Your free trial has ended.' : 'Every plan includes all features.'}</p>}
         <div className="billing-lcd__plans">{PLANS.map(plan => {
           const row = view?.catalog.find(item => item.key === plan);
           const deal = billingOffer(row);

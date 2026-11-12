@@ -1,29 +1,55 @@
+/* One-week check-in: a small card over Home (Home stays visible and inert behind it).
+   Monochrome LCD ink only; no filters, blur, blend or animated shadows. */
+.nokia-launcher .week-check-in-backdrop {
+  position: absolute; inset: 0; z-index: 31; display: grid; place-items: center;
+  padding: 0 6%; background: color-mix(in srgb, var(--lcd) 55%, transparent);
+}
 .nokia-launcher .week-check-in {
-  position: absolute; z-index: 31; top: 3.2cqh; bottom: 0; left: 4.7%; right: 4.7%;
-  width: auto; height: auto; padding: clamp(16px, 5vw, 24px);
-  display: flex; flex-direction: column; gap: 12px; color: var(--ink);
-  font-family: "Inter", system-ui, sans-serif;
+  position: relative; width: 100%; max-height: 94%; display: flex; flex-direction: column; overflow: hidden;
+  border: 2px solid var(--ink); border-radius: var(--card-radius, 10px); background: var(--lcd); color: var(--ink);
+  box-shadow: 4px 4px 0 var(--ink); font-family: var(--ui-body, "Inter", system-ui, sans-serif);
 }
-.week-check-in__header { display: flex; align-items: center; justify-content: space-between; font: 10px monospace; letter-spacing: .1em; border-bottom: 1px solid var(--ink); padding-bottom: 8px; }
-.week-check-in__body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; justify-content: safe center; }
-.week-check-in h2 { margin: 0 0 14px; font: 700 clamp(23px, 6vw, 30px)/1.1 Consolas, monospace; letter-spacing: -.04em; }
-.week-check-in p { margin: 0 0 14px; font-size: 14px; line-height: 1.5; }
-.week-check-in .week-check-in__note { margin: 12px 0 0; font-size: 11px; }
-.week-check-in button { min-height: 38px; padding: 8px 12px; border: 1px solid var(--ink); border-radius: 2px; background: transparent; color: inherit; font: 600 12px/1.25 "Inter", system-ui, sans-serif; }
-.week-check-in button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.week-check-in button:disabled { opacity: .5; }
-.week-check-in__answers { display: flex; gap: 8px; }
-.week-check-in__answers button { flex: 1; }
-.week-check-in__actions { display: grid; gap: 7px; flex-shrink: 0; }
-.week-check-in__actions button:first-child { color: var(--lcd); background: var(--ink); }
-.week-check-in footer { font: 10px/1.4 monospace; }
+.week-check-in__header {
+  display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px;
+  background: var(--ink); color: var(--lcd); font: 700 11px/1 monospace; letter-spacing: .14em;
+}
+.week-check-in__header > span:first-child { flex: 1; }
+.week-check-in__dots { display: flex; gap: 4px; }
+.week-check-in__dots i { width: 6px; height: 6px; border: 1px solid var(--lcd); border-radius: 50%; }
+.week-check-in__dots i[data-on] { background: var(--lcd); }
+.nokia-launcher .week-check-in .week-check-in__header button {
+  min-height: 26px; min-width: 26px; padding: 0 6px; border: 0; background: transparent; color: var(--lcd);
+  font: 700 14px/1 monospace;
+}
+.week-check-in__body { min-height: 0; overflow-y: auto; padding: 12px 12px 4px; }
+.week-check-in h2 { margin: 0 0 10px; font: 800 clamp(19px, 5.4vw, 24px)/1.12 Consolas, monospace; letter-spacing: -.03em; }
+.week-check-in p { margin: 0 0 10px; font-size: 13px; line-height: 1.38; }
+.week-check-in__stars { margin: 0 0 6px; font: 400 22px/1 monospace; letter-spacing: .18em; }
+.week-check-in .week-check-in__note { margin: 8px 0 0; font: 600 11px/1.3 var(--ui-body, sans-serif); }
 
-@media (max-height: 700px) {
-  .nokia-launcher .week-check-in { padding: 14px; gap: 7px; }
-  .week-check-in__header { padding-bottom: 4px; }
-  .week-check-in__header button { min-height: 28px; padding: 4px 8px; }
-  .week-check-in h2 { font-size: 21px; margin-bottom: 8px; }
-  .week-check-in p { font-size: 12px; line-height: 1.4; margin-bottom: 8px; }
-  .week-check-in .week-check-in__note { font-size: 10px; margin-top: 8px; }
-  .week-check-in button { min-height: 34px; }
+/* Answers: list rows with a trailing arrow, like the launcher menus. */
+.week-check-in__options { display: grid; gap: 2px; }
+.nokia-launcher .week-check-in .week-check-in__options button {
+  display: flex; align-items: center; justify-content: space-between; min-height: 38px; padding: 6px 10px;
+  border: 0; border-bottom: 1px solid color-mix(in srgb, var(--ink) 25%, transparent); border-radius: var(--control-radius, 6px);
+  background: transparent; color: inherit; font: 800 15px/1.2 var(--ui-body, sans-serif); text-align: left;
 }
+.week-check-in__options button::after { content: "›"; font: 700 20px/1 monospace; }
+
+/* Result actions: one solid primary, the rest compact outlined rows. */
+.week-check-in__actions { display: grid; gap: 6px; }
+.nokia-launcher .week-check-in .week-check-in__actions button {
+  min-height: 34px; padding: 5px 10px; border: 1.5px solid var(--ink); border-radius: var(--control-radius, 6px);
+  background: transparent; color: inherit; font: 700 13px/1.2 var(--ui-body, sans-serif);
+}
+.nokia-launcher .week-check-in .week-check-in__actions button:first-child {
+  min-height: 44px; background: var(--ink); color: var(--lcd); font-size: 15px; font-weight: 800;
+}
+
+.nokia-launcher .week-check-in button:focus, .nokia-launcher .week-check-in button:focus-visible { outline: none; }
+.nokia-launcher .week-check-in .week-check-in__options button:focus { background: var(--ink); color: var(--lcd); }
+.nokia-launcher .week-check-in .week-check-in__actions button:focus { outline: 2px solid var(--ink); outline-offset: 2px; }
+.nokia-launcher .week-check-in button:disabled { opacity: .5; }
+@media (hover: hover) { .nokia-launcher .week-check-in .week-check-in__options button:hover { background: var(--ink); color: var(--lcd); } }
+
+.week-check-in footer { padding: 4px 12px 10px; font: 10px/1.4 monospace; opacity: .8; }

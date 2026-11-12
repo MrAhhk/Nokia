@@ -495,6 +495,7 @@
         "week",
         "feedback"
       ],
+      "summary": "One-week check-in after payment: once-only 3-step popup (feel, screen time, rate/share/suggest)",
       "trace": "Home eligibility -> useWeekCheckIn/checkInState -> WeekCheckIn -> launcherApps -> existing LauncherAppsPlugin -> Play listing / Android Sharesheet",
       "files": [
         "src/features/checkIn/checkInState.js",

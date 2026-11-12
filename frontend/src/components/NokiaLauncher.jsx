@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from "react";
 import useWeekCheckIn from "@/features/checkIn/useWeekCheckIn";
+import { hasPaidAccess } from "@/features/checkIn/checkInState";
 import Screen from "./Screen";
 import useDumbMode from "@/features/dumbMode/useDumbMode";
 import { olderDumbModeSnapshot } from '@/features/dumbMode/snapshot';
@@ -355,16 +356,38 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   const defaultLauncherNoticeVisible = currentView === "home" && !onboarding.active && !homeNoticeDismissed
     && dumbMode.defaultLauncherAvailable === false && dumbMode.state !== "LOADING" && dumbMode.state !== "ERROR"
     && !searchActive && !dialActive && !dialNumber;
+  // Home prompts form one queue, each shown only while no earlier one is on screen:
+  // accessibility → "Make Nokia your Home" → Dumb Mode handoff → Nokia tones → one-week check-in.
+  // No session-long flags: answering or leaving a prompt lets the next one appear.
+  const handoffVisible = currentView === "home" && !onboarding.active && !accessibilityNotice && !defaultLauncherNoticeVisible
+    && onboarding.finishedThisSession && !handoffDismissed && !dumbMode.active
+    && dumbMode.state !== "LOADING" && dumbMode.state !== "ERROR" && !searchActive && !dialActive && !dialNumber;
   const toneSetupVisible = nativeToneSetupAvailable
+    && currentView === "home"
     && !accessibilityNotice
     && !onboarding.active
-    && !onboarding.finishedThisSession
+    && !handoffVisible
     && dumbMode.state !== "LOADING"
-    && !defaultLauncherNoticeVisible && !homeNoticeDismissed && !homeSetupAttempted
+    && !defaultLauncherNoticeVisible && !homeSetupAttempted
     && toneSetupState !== TONE_SETUP_STATES.APPLIED
     && toneSetupState !== TONE_SETUP_STATES.SKIPPED;
 
-  const { visible: weekCheckInVisible, dismiss: dismissWeekCheckIn } = useWeekCheckIn(currentView === "home" && dumbMode.state !== "LOADING" && !onboarding.active && !onboarding.finishedThisSession && !defaultLauncherNoticeVisible && !homeNoticeDismissed && !homeSetupAttempted && !toneSetupVisible && !dialActive && !dialNumber && !searchActive);
+  // "Set as Home app" pauses Home prompts only while the user is in Android Settings: cleared when they come back
+  // or when Android reports Nokia as the Home app.
+  useEffect(() => {
+    if (!homeSetupAttempted) return undefined;
+    if (dumbMode.defaultLauncherAvailable === true) { setHomeSetupAttempted(false); return undefined; }
+    let left = false;
+    const onVisibility = () => { if (document.hidden) left = true; else if (left) setHomeSetupAttempted(false); };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [homeSetupAttempted, dumbMode.defaultLauncherAvailable]);
+  // A pending Dumb Mode invitation is moot once Dumb Mode is already on; clear it so it never blocks later prompts.
+  const { finishedThisSession: handoffPending, acknowledgeHandoff } = onboarding;
+  useEffect(() => { if (handoffPending && dumbMode.active) acknowledgeHandoff(); }, [handoffPending, dumbMode.active, acknowledgeHandoff]);
+
+  const checkInPaid = hasPaidAccess(billing);
+  const { visible: weekCheckInVisible, final: weekCheckInFinal, dismiss: dismissWeekCheckIn, engage: engageWeekCheckIn } = useWeekCheckIn(currentView === "home" && dumbMode.state !== "LOADING" && !onboarding.active && !handoffVisible && !homeSetupAttempted && !toneSetupVisible && !dialActive && !dialNumber && !searchActive, checkInPaid);
   const checkInRef = useRef(null);
 
   // Shared multi-tap module keeps timing/cycling out of the launcher controller.
@@ -597,7 +620,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   // The cold-start picture is refreshed when anything that decides the resting Home LCD changes: skin, which Home notice shows
   // (same conditions as the homeNotice prop), the carrier name and the shortcut ids. Never the clock, battery or focus.
   const startupHomeNotice = accessibilityNotice ? "accessibility" : defaultLauncherNoticeVisible ? "default-launcher"
-    : onboarding.finishedThisSession && !handoffDismissed && !dumbMode.active && dumbMode.state !== "LOADING" && dumbMode.state !== "ERROR" && !searchActive && !dialActive && !dialNumber ? "dumb-handoff" : "";
+    : handoffVisible ? "dumb-handoff" : "";
   useStartupSnapshot(currentView === "home" && !onboarding.active, [
     appearance, phoneName, font, keyboardColor, startupHomeNotice, deviceStatus?.carrierName || "", homeShortcuts.map((item) => `${item.state}:${item.label}`).join(","),
   ].join("|"), deviceStatus !== null && dumbMode.state !== "LOADING" && dumbMode.state !== "ERROR");
@@ -1677,15 +1700,8 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <NokiaFrame appearance={appearance} phoneName={phoneName} font={font} keyboardColor={keyboardColor} guideId={onboarding.active ? onboarding.step.id : undefined} onKeypadPress={stableKeypadPress} dumbModeShortcutEnabled={dumbShortcutEnabled} holdSelectEnabled={currentView === "home" && !onboarding.active && !toneSetupVisible && !weekCheckInVisible && !dialActive && !dialNumber && !searchActive}>
-        <div className="h-full w-full min-h-0" inert={(onboarding.active && !onboarding.choosing) || weekCheckInVisible ? true : undefined}>
-        {toneSetupVisible ? (
-          <ToneSetupPrompt
-            busy={toneSetupBusy}
-            message={toneSetupMessage}
-            onAccept={acceptToneSetup}
-            onSkip={skipToneSetup}
-          />
-        ) : currentView === 'billing' && billing ? (
+        <div className="h-full w-full min-h-0" inert={(onboarding.active && !onboarding.choosing) || weekCheckInVisible || toneSetupVisible ? true : undefined}>
+        {currentView === 'billing' && billing ? (
           <BillingUiBoundary fallback={<section className="lcd-screen"><p>Payments could not open.</p><button onClick={() => setCurrentView('settings')}>Back to Settings</button></section>}>
           <Suspense fallback={<section className="lcd-screen"><p>Loading payments…</p><button onClick={() => setCurrentView('settings')}>Back to Settings</button></section>}>
             <BillingPaywall ref={billingFeatureRef} {...billing} initialPage="management" keypadFeedback={false}
@@ -1741,7 +1757,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
           homeNotice={accessibilityNotice ?
             <AccessibilityHomeNotice onDismiss={() => setAccessibilityNotice(false)} /> : defaultLauncherNoticeVisible ?
             <DefaultLauncherNotice onDismiss={() => setHomeNoticeDismissed(true)} onSetup={() => setHomeSetupAttempted(true)} /> :
-            onboarding.finishedThisSession && !handoffDismissed && !dumbMode.active && dumbMode.state !== "LOADING" && dumbMode.state !== "ERROR" && !searchActive && !dialActive && !dialNumber ?
+            handoffVisible ?
             <DumbModeHandoffNotice onStart={() => { onboarding.acknowledgeHandoff(); setHandoffDismissed(true); openDumbMode(); }} onDismiss={() => { onboarding.acknowledgeHandoff(); setHandoffDismissed(true); }} /> : null}
           menuItems={visibleMenuItems}
           selectedIndex={selectedIndex}
@@ -1781,7 +1797,9 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
           onStatusIconClick={(type) => { triggerHaptic(65); openSystemSetting(type); }}
         />}
         </div>
-        {weekCheckInVisible && <Suspense fallback={null}><WeekCheckIn ref={checkInRef} onClose={dismissWeekCheckIn} /></Suspense>}
+        {/* Overlay, never a replacement: Home stays mounted, so showing or answering it costs no Home rebuild. */}
+        {toneSetupVisible && <ToneSetupPrompt busy={toneSetupBusy} message={toneSetupMessage} onAccept={acceptToneSetup} onSkip={skipToneSetup} />}
+        {weekCheckInVisible && <Suspense fallback={null}><WeekCheckIn ref={checkInRef} onClose={dismissWeekCheckIn} onEngaged={engageWeekCheckIn} final={weekCheckInFinal} /></Suspense>}
         {onboarding.active && <OnboardingGuide ref={onboardingGuideRef} tour={onboarding}
           onChoose={() => { handleAppLongPress({ id: "messages" }); onboarding.setChoosing(true); }}
           onFinish={() => { restoreHome(); onboarding.finish(); }}

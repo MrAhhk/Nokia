@@ -157,10 +157,16 @@ export const openAppReview = async () => {
   window.open(APP_STORE_URL, "_blank", "noopener,noreferrer");
 };
 
-export const shareLauncherApp = async () => {
+export const CHECK_IN_SHARE_TEXT = Object.freeze({
+  friend: "hey — I turned my phone into basically an old Nokia with this launcher. sounds silly but I've barely been scrolling this week. if you want to try it:",
+  social: "a week ago I made my phone boring on purpose (it looks like an old Nokia now). didn't think it'd stick, but I pick it up way less. this is the one I use:",
+});
+
+export const shareLauncherApp = async (kind = "friend") => {
+  const copy = CHECK_IN_SHARE_TEXT[kind] || CHECK_IN_SHARE_TEXT.friend;
   const plugin = getLauncherAppsPlugin();
-  if (plugin?.shareApp) return plugin.shareApp();
-  if (navigator.share) return navigator.share({ title: "Nokia Launcher", text: APP_SHARE_TEXT, url: APP_STORE_URL });
+  if (plugin?.shareApp) return plugin.shareApp({ text: `${copy}\n\n${APP_STORE_URL}` });
+  if (navigator.share) return navigator.share({ title: "Nokia Launcher", text: copy, url: APP_STORE_URL });
   throw new Error("Sharing is unavailable on this device");
 };
 export { requestPlayIntegrityCheck } from "./playIntegrity";

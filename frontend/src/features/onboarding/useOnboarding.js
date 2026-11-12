@@ -17,7 +17,8 @@ export default function useOnboarding() {
     setChoosing(false);
   }, []);
   const finish = useCallback(() => { saveHandoffPending(storage(), true); setFinishedThisSession(true); change({ completed: true, index: 0 }); }, [change]);
-  const acknowledgeHandoff = useCallback(() => saveHandoffPending(storage(), false), []);
+  // Clear both the stored flag and the in-memory one, so later Home prompts are not blocked for the rest of the session.
+  const acknowledgeHandoff = useCallback(() => { saveHandoffPending(storage(), false); setFinishedThisSession(false); }, []);
   const next = useCallback(() => state.index === TOUR_STEPS.length - 1
     ? finish() : change({ completed: false, index: state.index + 1 }), [state.index, change, finish]);
   const back = useCallback(() => change({ completed: false, index: Math.max(0, state.index - 1) }), [state.index, change]);

@@ -1,13 +1,17 @@
-# One-week check-in
+# One-week check-in after payment
 
-First run with this feature records one local timestamp, including existing users after update. On a subsequent Home visit/focus/visibility event after seven elapsed days, show once, after onboarding and tone setup, outside dialing/search. No timer, background work, network, usage permission, analytics, or stored answer.
+A once-only, three-step popup (feel, screen time, then rate/share/suggest) shown one week after the user is first seen as paid.
 
-`checkInState` persists `shown: true` before opening. Keep `nokia-launcher.week-check-in.v1` stable across app updates. Closing, answering, cancelling sharing or leaving for Play must never reset it. Malformed/blocked storage suppresses the optional prompt. Clearing app data is a new local installation state. This measures elapsed time, not seven active-use days.
+- Storage key `nokia-launcher.paid-check-in.v1`, value `{ version: 1, shown, paidSeenAt }`. `shown: true` is persisted before the popup opens. Corrupt or blocked storage suppresses the popup. Clearing app data is a new local installation state.
+- Paid means `billingView.access.full` with a source in `storeLifetime`, `subscription` or `legacyDevice`, never `trial`. When billing is disabled (no `BillingContext` value) everything is unlocked, so the user counts as paid. See `hasPaidAccess`.
+- Seven days (`ONE_WEEK_MS`) are measured from `paidSeenAt`, the first time paid access is observed.
+- Legacy key `nokia-launcher.week-check-in.v1` is read only, never written or deleted. A finite `startedAt` between 0 and now anchors an already-installed user after update.
+- Eligibility is the existing Home gating expression in `NokiaLauncher.jsx` plus `paid`: Home view, onboarding finished, no notices, tone setup done, not dialing or searching.
+- No timer, background work, network call, analytics, stored answers or new permission. Checks run on mount and on window focus/visibility events only.
+- Copy follows section 3 of `docs/superpowers/specs/2026-11-12-paid-week-check-in-design.md`. Footer: "Just this once. No reminders."
+- Rate is offered for every answer (no review gating). Suggest opens `https://insigh.to/b/nokia-launcher` through `openWebUrl`. A positive result leads with Rate; otherwise Suggest leads.
 
-`useWeekCheckIn` owns eligibility subscriptions; `WeekCheckIn` lazily renders inside the existing LCD and receives semantic keypad intents. Keep both Review and Share available regardless of answer, including before answering. The existing Settings action router exposes those actions permanently.
+Files: `checkInState` (pure rules), `useWeekCheckIn` (eligibility subscriptions), `WeekCheckIn` (popup, receives semantic keypad intents via `ref.handleKey`). `launcherApps` is the only bridge owner; do not add another Activity, WebView, review SDK, key interpreter or reminder. Sharing and Play are handoffs: neither guarantees a review or a sent message. Real chooser/store availability and physical performance need device checks.
 
-`launcherApps` is the only frontend bridge owner. Native `openAppReview` opens the official Play listing with a browser fallback; Play controls whether/how the user can write a review. It does not guarantee a review composer. `shareApp` opens Android's text chooser with a public app link; it never sends a message or claims sharing completed.
 
-Do not add another Activity, WebView, review SDK, parallel key interpreter, or repeating reminder. Preserve all unrelated LauncherAppsPlugin messaging/lifecycle methods. Tests cover week boundary, once-only persistence, corrupt storage, onboarding deferral, blocked underlying keypad, equal actions, and bridge routing. Real chooser/store availability and physical performance require device checks.
-
-Reference: https://developer.android.com/distribute/marketing-tools/linking-to-google-play
+Reminder rule (owner, 2026-11-12): closed or ignored without tapping an action means one final showing 3 days after the first (`REMINDER_MS`), then never again. `markCheckInEngaged` (called by `WeekCheckIn` when any action is tapped) prevents it. Stored value: `{ version: 1, shown, paidSeenAt, shownAt, engaged, final }`.

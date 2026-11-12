@@ -167,6 +167,7 @@ public class MainActivity extends BridgeActivity {
     /** Called once the page reports its first contentful paint, fonts and skin textures are ready. The picture stays
      * until Android confirms that state is drawn; the timeout set when it was shown remains the backstop. */
     public void revealStartupSnapshot(WebView webView) {
+        startupStage("snapshot-reveal-requested");
         shellShown = true;
         if (snapshotView == null) return;
         if (webView != null && WebViewFeature.isFeatureSupported(WebViewFeature.VISUAL_STATE_CALLBACK)) {

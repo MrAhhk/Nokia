@@ -3,13 +3,39 @@ import { createRoot } from "react-dom/client";
 import fs from "fs";
 import Keypad from "./Keypad";
 
-test('sub-frame taps produce one bounded pulse, restart without a queue and honor reduced motion',()=>{
-  const previousTimeline=Object.getOwnPropertyDescriptor(document,'timeline');
+test('quick D-pad taps animate the matching motion: the ring tilts toward Up/Down/Left/Right, Centre sinks only the centre key',()=>{
   const previousAnimate=Object.getOwnPropertyDescriptor(Element.prototype,'animate');
   const previousMedia=Object.getOwnPropertyDescriptor(window,'matchMedia');
-  Object.defineProperty(document,'timeline',{configurable:true,value:{currentTime:42}});
-  const active=new Set();let reduce=false;
-  const animate=jest.fn(()=>{const animation={cancel:jest.fn(()=>active.delete(animation))};active.add(animation);return animation;});
+  const calls=[];
+  Object.defineProperty(Element.prototype,'animate',{configurable:true,value:function(frames,timing){calls.push({el:this,frames,timing});return {cancel(){}}; }});
+  Object.defineProperty(window,'matchMedia',{configurable:true,value:()=>({matches:false})});
+  const host=document.createElement('div');document.body.appendChild(host);const root=createRoot(host);
+  const send=(key,type)=>act(()=>{const event=new Event(type,{bubbles:true});Object.defineProperties(event,{pointerId:{value:1},pointerType:{value:'mouse'}});key.dispatchEvent(event);});
+  try {
+    act(()=>root.render(<Keypad variant="launcher" onKeypadPress={()=>{}}/>));
+    const tap=label=>{const key=host.querySelector(`[aria-label="${label}"]`);send(key,'pointerdown');send(key,'pointerup');return calls[calls.length-1];};
+    const expected={Up:'rotateX(8deg)',Down:'rotateX(-8deg)',Left:'rotateY(-8deg)',Right:'rotateY(8deg)'};
+    for(const [label,tilt] of Object.entries(expected)){
+      const call=tap(label);
+      expect(call.el.classList.contains('physical-dpad__rocker')).toBe(true);
+      expect(call.frames[1].transform).toContain(tilt);
+    }
+    const select=tap('Select');
+    expect(select.el.classList.contains('physical-dpad__cap')).toBe(true);
+    expect(select.frames[1].transform).toContain('translateY(2px)');
+  } finally {
+    act(()=>root.unmount());host.remove();
+    if(previousAnimate)Object.defineProperty(Element.prototype,'animate',previousAnimate);else delete Element.prototype.animate;
+    if(previousMedia)Object.defineProperty(window,'matchMedia',previousMedia);else delete window.matchMedia;
+  }
+});
+
+test('one continuous stroke per tap: down on press, spring back on release, never two motions or a queue; reduced motion is still',()=>{
+  const previousAnimate=Object.getOwnPropertyDescriptor(Element.prototype,'animate');
+  const previousMedia=Object.getOwnPropertyDescriptor(window,'matchMedia');
+  const active=new Set();let reduce=false;const calls=[];
+  const animate=jest.fn(function(frames,timing){const animation={frames,timing,playState:'running',onfinish:null,cancel:jest.fn(()=>{active.delete(animation);animation.playState='idle';}),
+    finish(){this.playState='finished';active.delete(this);this.onfinish?.();}};active.add(animation);calls.push(animation);return animation;});
   Object.defineProperty(Element.prototype,'animate',{configurable:true,value:animate});
   Object.defineProperty(window,'matchMedia',{configurable:true,value:()=>({matches:reduce})});
   const host=document.createElement('div');document.body.appendChild(host);const root=createRoot(host);
@@ -18,23 +44,26 @@ test('sub-frame taps produce one bounded pulse, restart without a queue and hono
     act(()=>root.render(<Keypad variant="launcher" onKeypadPress={()=>{}}/>));
     const key=host.querySelector('[data-testid=keypad-btn-2]');
     for(let i=0;i<20;i++) {
-      document.timeline.currentTime=i*32;
-      send(key,'pointerdown');expect(active.size).toBe(0);
-      // A real short tap commonly spans different rendering frames. It must
-      // still complete a visible stroke instead of reversing almost at rest.
-      document.timeline.currentTime+=16;
-      send(key,'pointerup');expect(active.size).toBe(1);
+      send(key,'pointerdown');
+      const down=calls[calls.length-1];
+      expect(active.size).toBe(1);
+      expect(down.timing).toMatchObject({duration:90,fill:'forwards'});
+      expect(down.frames[1].transform).toBe('translateY(3px) scaleY(.95)');
+      // A quick tap released before the bottom keeps going down first: no spring until the press finishes.
+      send(key,'pointerup');
+      expect(calls[calls.length-1]).toBe(down);
+      act(()=>down.finish());
+      const up=calls[calls.length-1];
+      expect(up).not.toBe(down);
+      expect(up.timing.duration).toBe(230);
+      expect(up.frames[0].transform).toBe('translateY(3px) scaleY(.95)');
+      expect(up.frames[2].transform).toBe('translateY(0) scaleY(1)');
+      expect(active.size).toBe(1);
     }
-    expect(animate).toHaveBeenLastCalledWith(expect.any(Array),expect.objectContaining({duration:260}));
-    const [frames, timing]=animate.mock.calls[animate.mock.calls.length-1];
-    expect(timing.easing).toBe('linear');
-    expect(frames[1]).toMatchObject({offset:.35,transform:'translateY(3px) scaleY(.95)'});
-    expect(frames[2].offset).toBe(.8);
     act(()=>window.dispatchEvent(new Event('blur')));expect(active.size).toBe(0);
     reduce=true;const count=animate.mock.calls.length;send(key,'pointerdown');send(key,'pointerup');expect(animate).toHaveBeenCalledTimes(count);
   } finally {
     act(()=>root.unmount());host.remove();
-    if(previousTimeline)Object.defineProperty(document,'timeline',previousTimeline);else delete document.timeline;
     if(previousAnimate)Object.defineProperty(Element.prototype,'animate',previousAnimate);else delete Element.prototype.animate;
     if(previousMedia)Object.defineProperty(window,'matchMedia',previousMedia);else delete window.matchMedia;
   }

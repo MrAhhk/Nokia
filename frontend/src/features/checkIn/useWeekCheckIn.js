@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { isNativeLauncher } from "@/lib/launcherApps";
-import { claimWeekCheckIn } from "./checkInState";
+import { claimPaidCheckIn, markCheckInEngaged } from "./checkInState";
 
-export default function useWeekCheckIn(eligible) {
+export default function useWeekCheckIn(eligible, paid) {
   const [visible, setVisible] = useState(false);
+  const [final, setFinal] = useState(false);
+  const engage = useCallback(() => { try { markCheckInEngaged(window.localStorage); } catch { /* Storage may be disabled. */ } }, []);
   const dismiss = useCallback(() => setVisible(false), []);
   useEffect(() => {
     if (!visible) return;
@@ -14,17 +16,18 @@ export default function useWeekCheckIn(eligible) {
     if (!isNativeLauncher()) return;
     const check = () => {
       try {
-        if (claimWeekCheckIn(window.localStorage, Date.now(), eligible && !document.hidden)) setVisible(true);
+        const shown = claimPaidCheckIn(window.localStorage, Date.now(), { paid, eligible: eligible && !document.hidden });
+        if (shown) { setFinal(shown === "final"); setVisible(true); }
       } catch { /* Storage may be disabled by the host. */ }
     };
     check();
-    if (!eligible) return;
+    if (!eligible || !paid) return;
     window.addEventListener("focus", check);
     document.addEventListener("visibilitychange", check);
     return () => {
       window.removeEventListener("focus", check);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [eligible]);
-  return { visible, dismiss };
+  }, [eligible, paid]);
+  return { visible, final, dismiss, engage };
 }

@@ -163,12 +163,12 @@ test("native setting return verifies once and unsubscribes when the screen exits
 
 test("finishing defers eligible optional prompts without changing their saved choices", async () => {
   window.Capacitor.Plugins = { LauncherApps: {} };
-  const checkIn = { startedAt: Date.now() - 8 * 86400000, shown: false };
-  localStorage.setItem('nokia-launcher.week-check-in.v1', JSON.stringify(checkIn));
+  const checkIn = { version: 1, shown: false, paidSeenAt: Date.now() - 8 * 86400000 };
+  localStorage.setItem('nokia-launcher.paid-check-in.v1', JSON.stringify(checkIn));
   await mount(); await click('.onboarding-coach__skip');
   expect(container.querySelector('[data-testid="tone-setup"]')).toBeNull();
   expect(container.querySelector('[data-testid="week-check-in"]')).toBeNull();
-  expect(JSON.parse(localStorage.getItem('nokia-launcher.week-check-in.v1'))).toEqual(checkIn);
+  expect(JSON.parse(localStorage.getItem('nokia-launcher.paid-check-in.v1'))).toEqual(checkIn);
   expect(localStorage.getItem('nokia-launcher-system-tone-setup.v1')).toBeNull();
 });
 
@@ -189,7 +189,8 @@ test("completed users see a default-Home notice only for confirmed false role st
   expect(container.querySelector('[data-testid="tone-setup"]')).toBeNull();
   await act(async () => emit({ ...off, defaultLauncherAvailable: true }));
   expect(container.querySelector('[data-testid="default-launcher-notice"]')).toBeNull();
-  expect(container.querySelector('[data-testid="tone-setup"]')).toBeNull();
+  // Once Nokia is Home, the next prompt in the queue (Nokia tones) appears in the same session; nothing is applied yet.
+  expect(container.querySelector('[data-testid="tone-setup"]')).not.toBeNull();
   expect(localStorage.getItem('nokia-launcher-system-tone-setup.v1')).toBeNull();
 });
 
@@ -212,4 +213,34 @@ test("failed opening remains actionable and red can dismiss the Home notice", as
   expect(container.querySelector('[data-testid="default-launcher-notice"] button').disabled).toBe(false);
   await click('[aria-label="Home"]');
   expect(container.querySelector('[data-testid="default-launcher-notice"]')).toBeNull();
+});
+
+test("after the guide: 'Make Nokia your Home' → (set as Home) → Dumb Mode card → (Not now) → Nokia tones, all in one session", async () => {
+  window.Capacitor.Plugins = { LauncherApps: {} };
+  let emit;
+  jest.spyOn(native, 'subscribeToDumbModeUpdates').mockImplementation(callback => { emit = callback; return jest.fn(); });
+  const off = { state: 'OFF', active: false, revision: 1, blockedIds: [], mandatoryIds: [] };
+  native.getDumbModeState.mockResolvedValue({ ...off, defaultLauncherAvailable: false });
+  await mount(); await click('.onboarding-coach__skip');
+  expect(container.querySelector('[data-testid="default-launcher-notice"]')).not.toBeNull();
+  expect(container.querySelector('[data-testid="onboarding-handoff"]')).toBeNull();
+  await act(async () => [...container.querySelectorAll('[data-testid="default-launcher-notice"] button')].find(b => /set as home/i.test(b.textContent)).click());
+  await act(async () => emit({ ...off, defaultLauncherAvailable: true }));
+  expect(container.querySelector('[data-testid="default-launcher-notice"]')).toBeNull();
+  expect(container.querySelector('[data-testid="onboarding-handoff"]')).not.toBeNull();
+  expect(container.querySelector('[data-testid="tone-setup"]')).toBeNull();
+  await click('[data-testid="onboarding-handoff"] [data-notice-dismiss]');
+  expect(container.querySelector('[data-testid="onboarding-handoff"]')).toBeNull();
+  expect(container.querySelector('[data-testid="tone-setup"]')).not.toBeNull();
+});
+
+test("a stale Dumb Mode invitation (Dumb Mode already on) is cleared and never hides Nokia tones", async () => {
+  window.Capacitor.Plugins = { LauncherApps: {} };
+  localStorage.setItem(ONBOARDING_KEY, JSON.stringify({ completed: true }));
+  localStorage.setItem('nokia-launcher.handoff-pending', '1');
+  native.getDumbModeState.mockResolvedValue({ state: 'ACTIVE', active: true, revision: 1, blockedIds: [], mandatoryIds: [], defaultLauncherAvailable: true });
+  await mount();
+  expect(container.querySelector('[data-testid="onboarding-handoff"]')).toBeNull();
+  expect(container.querySelector('[data-testid="tone-setup"]')).not.toBeNull();
+  expect(localStorage.getItem('nokia-launcher.handoff-pending')).toBeNull();
 });

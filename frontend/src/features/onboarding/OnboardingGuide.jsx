@@ -133,9 +133,13 @@ const OnboardingGuide = forwardRef(function OnboardingGuide({ tour, onChoose, on
       {/* The guide's last screen is the one place Nokia tones are offered: optional, one tap, never a Home pop-up. */}
       {step.kind === "home-setup" && toneSetup && <div className="onboarding-coach__tones" data-testid="onboarding-tones">
         {toneSetup.state === "applied"
-          ? <p role="status"><span aria-hidden="true">♫ </span>Nokia tones are set.</p>
-          : <button disabled={toneSetup.busy} onClick={onToneSetup} aria-describedby="onboarding-tones-note"><span aria-hidden="true">♫ </span>{toneSetup.busy ? "Setting…" : "Set Nokia tones"}<small> · optional</small></button>}
-        {toneSetup.state !== "applied" && <small id="onboarding-tones-note">{toneSetup.message || "Calls, messages and alarms."}</small>}
+          ? <p className="tones-card tones-card--done" role="status"><span className="tones-card__icon" aria-hidden="true">✓</span><span className="tones-card__text"><b>Nokia tones are set.</b><small>Calls · Messages · Alarms</small></span></p>
+          : <button className="tones-card" disabled={toneSetup.busy} onClick={onToneSetup}>
+            <span className="tones-card__icon" aria-hidden="true">♫</span>
+            <span className="tones-card__text"><b>{toneSetup.busy ? "Setting…" : "Set Nokia tones"}</b><small>Calls · Messages · Alarms</small></span>
+            <span className="tones-card__side" aria-hidden="true"><em>Optional</em><span className="tones-card__wave"><i /><i /><i /><i /><i /></span></span>
+          </button>}
+        {toneSetup.state !== "applied" && toneSetup.message && <small role="status">{toneSetup.message}</small>}
       </div>}
     </div>
     <footer className="onboarding-coach__footer">

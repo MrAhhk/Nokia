@@ -39,7 +39,7 @@ describe("Nokia tones on the last onboarding screen", () => {
     const plugin = createNativePlugin();
     const { container, root } = await mountLauncher(plugin);
 
-    expect(container.querySelector('[data-testid="onboarding-tones"]').textContent).toContain("Calls, messages and alarms");
+    expect(container.querySelector('[data-testid="onboarding-tones"]').textContent).toContain("Calls · Messages · Alarms");
     expect(plugin.requestSystemToneAccess).not.toHaveBeenCalled();
 
     await act(async () => tonesButton(container).click());

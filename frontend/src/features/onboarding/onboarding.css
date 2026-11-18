@@ -104,8 +104,29 @@
    decorative preview and the subtitle step aside while tones are offered; the title and all choices stay. */
 .onboarding-coach[data-tones] .onboarding-coach__copy { gap: 8px; }
 .onboarding-coach[data-tones] .onboarding-preview, .onboarding-coach[data-tones] .onboarding-coach__text { display: none; }
-.onboarding-coach__tones { display: grid; gap: 2px; padding-top: 8px; border-top: 1px dashed var(--ink); }
-.nokia-launcher .onboarding-coach__tones button { font-weight: 700; }
-.nokia-launcher .onboarding-coach__tones button small { font-size: .8em; font-weight: 400; }
+.onboarding-coach__tones { display: grid; gap: 4px; padding-top: 8px; border-top: 1px dashed var(--ink); }
 .onboarding-coach__tones > small { font-size: 10px; line-height: 1.3; opacity: .85; }
-.nokia-launcher .onboarding-coach__tones p { margin: 0; font-weight: 700; }
+/* A lit ink card like the Lifetime offer: note badge, two lines, a static sound wave. No motion. */
+.nokia-launcher .onboarding-coach .tones-card {
+  position: relative; display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 10px;
+  width: 100%; min-height: 56px; margin: 0; padding: 8px 12px 8px 8px; border: 0; border-radius: 12px; text-align: left;
+  color: var(--lcd); background: radial-gradient(130% 120% at 100% 0%, color-mix(in srgb, var(--lcd) 24%, var(--ink)) 0%, var(--ink) 60%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lcd) 45%, transparent), inset 0 0 0 4px var(--ink),
+    inset 0 0 0 5px color-mix(in srgb, var(--lcd) 16%, transparent), 3px 3px 0 color-mix(in srgb, var(--ink) 35%, transparent);
+}
+.nokia-launcher .onboarding-coach .tones-card:disabled { opacity: .8; }
+.nokia-launcher .onboarding-coach .tones-card:focus-visible { outline: 2px solid var(--lcd); outline-offset: -5px; }
+.tones-card__icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%;
+  background: var(--lcd); color: var(--ink); font-size: 22px; line-height: 1; font-weight: 800; }
+.tones-card__text { display: grid; gap: 1px; min-width: 0; }
+.nokia-launcher .onboarding-coach .tones-card__text b { font-size: 16px; line-height: 1.15; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nokia-launcher .onboarding-coach .tones-card__text small { font-size: 11px; line-height: 1.2; opacity: .85; white-space: nowrap; }
+.tones-card__side { display: grid; justify-items: end; gap: 5px; }
+.nokia-launcher .onboarding-coach .tones-card__side em { padding: 2px 6px; border-radius: 999px; background: var(--lcd); color: var(--ink);
+  font: 800 8px/1.2 var(--ui-body, sans-serif); font-style: normal; letter-spacing: .12em; text-transform: uppercase; }
+.tones-card__wave { display: flex; align-items: flex-end; gap: 2px; height: 14px; }
+.tones-card__wave i { display: block; width: 3px; border-radius: 1px; background: var(--lcd); }
+.tones-card__wave i:nth-child(1) { height: 5px; } .tones-card__wave i:nth-child(2) { height: 11px; }
+.tones-card__wave i:nth-child(3) { height: 14px; } .tones-card__wave i:nth-child(4) { height: 8px; }
+.tones-card__wave i:nth-child(5) { height: 4px; }
+.nokia-launcher .onboarding-coach p.tones-card--done { margin: 0; }

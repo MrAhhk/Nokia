@@ -103,7 +103,10 @@ public class BillingCommandPolicyTest {
         assertTrue(entitlement.contains("legacy != LegacyStatus.INELIGIBLE"));
         assertTrue(entitlement.contains("verification != Verification.REMOTE"));
         String body = plugin.substring(show, plugin.indexOf("public void hideLauncherBanner", show));
-        int refuse = body.indexOf("if (!freeBannerEligible())");
+        // A rewarded 1-day pass also suppresses every placement.
+        assertTrue(gate.contains("return freeBannerEligible() && host != null"));
+        assertTrue(gate.contains("RewardedAdFreeController.activePassExpiry(host) == 0"));
+        int refuse = body.indexOf("if (!adsAllowedNow())");
         assertTrue(refuse >= 0 && refuse < body.indexOf(".bind("));
         // Before billing is known, only a session last confirmed free with stored consent may request a banner.
         String banner = source("ads/BannerAdsController.java");

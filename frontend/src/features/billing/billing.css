@@ -257,3 +257,7 @@
 }
 /* Each subscription card keeps its full "Auto-renews" term on one line. */
 .nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) small { white-space: nowrap; font-size: min(11px, 2.85cqw); }
+/* Rewarded "Ad-free for 1 day": the same quiet full-width control, title over a short how-to line. */
+.nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__continue-free { flex-direction: column; gap: 1px; }
+.nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__continue-free small { font: 600 11px/1.2 var(--billing-body); opacity: .8; }
+.nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__pass-active { display: flex; align-items: center; justify-content: center; margin: 0 0 6px; font-size: 15px; }

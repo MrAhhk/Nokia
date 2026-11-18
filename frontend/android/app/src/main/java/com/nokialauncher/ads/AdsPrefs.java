@@ -23,6 +23,19 @@ final class AdsPrefs {
         get(context).edit().putBoolean(KEY_FREE_LAST_SESSION, free).apply();
     }
 
+    private static final String KEY_PASS_GRANTED = "pass_granted_at";
+    private static final String KEY_PASS_EXPIRES = "pass_expires_at";
+
+    /** {grantedAtMs, expiresAtMs} of the rewarded ad-free pass (zeros when none). */
+    static long[] adFreePass(Context context) {
+        SharedPreferences p = get(context);
+        return new long[] { p.getLong(KEY_PASS_GRANTED, 0), p.getLong(KEY_PASS_EXPIRES, 0) };
+    }
+
+    static void setAdFreePass(Context context, long grantedAtMs, long expiresAtMs) {
+        get(context).edit().putLong(KEY_PASS_GRANTED, grantedAtMs).putLong(KEY_PASS_EXPIRES, expiresAtMs).commit();
+    }
+
     /** Last bound banner slot size in px, or null. */
     static int[] bannerSlot(Context context) {
         SharedPreferences p = get(context);

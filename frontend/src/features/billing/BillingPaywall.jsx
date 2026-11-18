@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { getBillingSnapshot, purchaseBillingPlan, restoreBillingPurchases, reconcileBillingPurchase, refreshBillingCatalog, refreshBilling, openBillingManagement, getBillingSupportSummary, openBillingRecovery } from '@/lib/launcherApps';
+import { prepareRewardedAdFree, showRewardedAdFree, getBillingSnapshot, purchaseBillingPlan, restoreBillingPurchases, reconcileBillingPurchase, refreshBillingCatalog, refreshBilling, openBillingManagement, getBillingSupportSummary, openBillingRecovery } from '@/lib/launcherApps';
 import { KEY_INTENTS } from '@/domain/keyGrammar';
 import { playKeypadTone } from '@/features/sound/nokiaAudioEngine';
 import { loadSoundSettings } from '@/features/sound/soundStorage';
@@ -7,6 +7,7 @@ import { validateBillingView } from './billingContract';
 import './billing.css';
 import { ArrowUpRight, Check, ShieldCheck, CircleHelp, KeyRound, Phone, Settings, Home, Keyboard, RotateCcw } from 'lucide-react';
 import { billingOffer, DUMBPHONE_COMPARISON } from './billingOffer';
+import useAdFreePass, { publishAdFreePass } from '@/features/ads/useAdFreePass';
 
 const PLANS = ['lifetime', 'monthly', 'yearly'];
 const LABELS = { monthly: 'Monthly', yearly: 'Yearly', lifetime: 'Lifetime' };
@@ -155,8 +156,32 @@ const BillingPaywall = forwardRef(function BillingPaywall({ billingView, onBilli
     }
   };
   const refreshPrices = () => run(async () => { publish(await refreshBillingCatalog()); }, 'Prices could not be loaded. Check your connection, then retry.');
-  // Declining is a complete answer: the launcher stays fully usable with ads.
-  const continueFree = () => { if (onExit) onExit(); else go('recovery'); };
+  // "Ad-free for 1 day": the user opts in to one rewarded video; only a completed video grants the pass.
+  const adFreePass = useAdFreePass();
+  const [rewardBusy, setRewardBusy] = useState(false);
+  const rewardLock = useRef(false);
+  useEffect(() => {
+    if (effectivePage !== 'plans') return;
+    prepareRewardedAdFree().then(publishAdFreePass).catch(() => {});
+  }, [effectivePage]);
+  const watchForAdFreeDay = async () => {
+    if (rewardLock.current) return;
+    rewardLock.current = true; setRewardBusy(true); setError(''); setMessage('');
+    try {
+      const result = await showRewardedAdFree();
+      if (!alive.current) return;
+      // The answer is computed as the video closes, before the launcher is back in front; keep the last
+      // known offer and re-ask native once it has resumed.
+      publishAdFreePass(result.granted ? result : { ...result, offered: adFreePass.offered });
+      setTimeout(() => { if (alive.current) prepareRewardedAdFree().then(publishAdFreePass).catch(() => {}); }, 800);
+      setMessage(result.granted ? 'Thanks for watching. Ads are off for the next 24 hours.'
+        : result.reason === 'closed_early' ? 'Watch the video to the end to turn ads off for a day.'
+        : result.reason === 'not_ready' ? 'The video is still loading. Try again in a moment.'
+        : 'No video is available right now. Try again later.');
+    } catch (_) { if (alive.current) setError('The video could not open. Try again later.'); }
+    finally { rewardLock.current = false; if (alive.current) setRewardBusy(false); }
+  };
+  const passUntil = adFreePass.active ? new Date(adFreePass.expiresAtMs).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '';
   const choose = plan => {
     const current = latest.current?.catalog.find(item => item.key === plan);
     setSelection({ plan, revision: current?.catalogRevision || null }); setAccepted(false); setMessage(''); go('details');
@@ -260,7 +285,11 @@ const BillingPaywall = forwardRef(function BillingPaywall({ billingView, onBilli
       {view?.issue === 'product_unavailable' && <p role="alert" className="billing-lcd__notice">Google Play could not offer this plan. Check your Play account and availability.</p>}
       {effectivePage === 'plans' && <>
         <p className="billing-lcd__intro">Every feature stays free. Pay once, no ads ever.</p>
-        <button className="billing-lcd__continue-free" onClick={continueFree}>Continue for free</button>
+        {adFreePass.active
+          ? <p className="billing-lcd__continue-free billing-lcd__pass-active" role="status">Ad-free until {passUntil}</p>
+          : <button className="billing-lcd__continue-free" disabled={rewardBusy || !adFreePass.offered} onClick={watchForAdFreeDay}>
+            <span>{rewardBusy ? 'Opening video…' : 'Ad-free for 1 day'}</span><small>{adFreePass.offered ? 'Watch one video' : 'Not available right now'}</small>
+          </button>}
         {lifetimeOffer && <p className="billing-lcd__comparison">{DUMBPHONE_COMPARISON.text}</p>}
         <div className="billing-lcd__plans">{PLANS.map(plan => {
           const row = view?.catalog.find(item => item.key === plan);

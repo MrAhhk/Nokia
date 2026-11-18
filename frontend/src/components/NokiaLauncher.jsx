@@ -17,6 +17,7 @@ import { loadPhoneName, normalizePhoneName, savePhoneName } from "@/features/cus
 import NokiaFrame from "./NokiaFrame";
 import { useBilling } from '@/features/billing/BillingContext';
 import { selectAdsEligible } from '@/features/billing/billingContract';
+import useAdFreePass from '@/features/ads/useAdFreePass';
 import useHomeReturnAds from '@/features/ads/useHomeReturnAds';
 import useFullScreenAdsAllowed from '@/features/ads/useFullScreenAdsAllowed';
 import BillingUiBoundary from '@/features/billing/BillingUiBoundary';
@@ -824,7 +825,10 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     setSelectedIndex(HOME_FOCUS_TARGETS.indexOf("slot-0"));
   }, [clearPending, setOnboardingChoosing]);
 
-  const fullScreenAdsEnabled = selectAdsEligible(billing?.billingView) && !onboardingActive && !dumbMode?.active;
+  const adFreePass = useAdFreePass();
+  // A rewarded 1-day pass suppresses every placement, like a purchase; native enforces it too.
+  const adsEligible = selectAdsEligible(billing?.billingView) && !adFreePass.active;
+  const fullScreenAdsEnabled = adsEligible && !onboardingActive && !dumbMode?.active;
   useHomeReturnAds(currentView, fullScreenAdsEnabled);
   useFullScreenAdsAllowed(fullScreenAdsEnabled);
 
@@ -1813,7 +1817,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
           onBack={() => { triggerHaptic(65); if (onboardingChoosing) restoreHome(); else handleBack(); }}
           dialActive={dialActive}
           dialNumber={dialNumber}
-          adsEligible={selectAdsEligible(billing?.billingView)}
+          adsEligible={adsEligible}
           isCalling={isCalling}
           onCall={(num) => { handleUniversalSend(); triggerHaptic(65); }}
           onDelete={() => { handleUniversalDelete(); triggerHaptic(65); }}

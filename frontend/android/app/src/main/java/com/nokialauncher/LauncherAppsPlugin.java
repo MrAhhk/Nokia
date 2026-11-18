@@ -76,6 +76,7 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
     private com.nokialauncher.ads.AppOpenAdsController appOpenAds;
     /** The page allows full-screen ads (free session, not onboarding or Dumb Mode). */
     private volatile boolean fullScreenAdsAllowedByUi;
+    private com.nokialauncher.ads.RewardedAdFreeController rewardedAds;
     private com.nokialauncher.ads.AdsConsent adsConsent;
     private com.nokialauncher.billing.BillingRuntime.Handle billingUiHandle;
     private boolean billingUiForeground = true;
@@ -581,20 +582,20 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
 
     private com.nokialauncher.ads.InterstitialAdsController interstitialAds() {
         if (interstitialAds == null) interstitialAds = new com.nokialauncher.ads.InterstitialAdsController(getActivity(),
-                this::freeBannerEligible, adsConsent(getActivity()));
+                this::adsAllowedNow, adsConsent(getActivity()));
         return interstitialAds;
     }
 
     private com.nokialauncher.ads.BannerAdsController bannerAds() {
         if (bannerAds == null) bannerAds = new com.nokialauncher.ads.BannerAdsController(getActivity(),
                 () -> getBridge() == null ? null : getBridge().getWebView(),
-                this::freeBannerEligible, adsConsent(getActivity()));
+                this::adsAllowedNow, adsConsent(getActivity()));
         return bannerAds;
     }
 
     private com.nokialauncher.ads.AppOpenAdsController appOpenAds() {
         if (appOpenAds == null) appOpenAds = new com.nokialauncher.ads.AppOpenAdsController(getActivity(),
-                this::freeBannerEligible, () -> fullScreenAdsAllowedByUi, adsConsent(getActivity()));
+                this::adsAllowedNow, () -> fullScreenAdsAllowedByUi, adsConsent(getActivity()));
         return appOpenAds;
     }
 
@@ -684,6 +685,7 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         if (bannerAds != null) { bannerAds.destroy(); bannerAds = null; }
         if (interstitialAds != null) { interstitialAds.destroy(); interstitialAds = null; }
         if (appOpenAds != null) { appOpenAds.destroy(); appOpenAds = null; }
+        if (rewardedAds != null) { rewardedAds.destroy(); rewardedAds = null; }
         if (adsConsent != null) { adsConsent.cancel(); adsConsent = null; }
         destroyed = true;
         paidHomeAuthority = false;
@@ -774,6 +776,70 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         return state != null && state.writersMayStart() && com.nokialauncher.ads.AdEntitlement.confirmedFree(state.snapshot);
     }
 
+    /** Ads may be requested and shown: a confirmed free session without an active rewarded ad-free pass. */
+    private boolean adsAllowedNow() {
+        android.app.Activity host = getActivity();
+        return freeBannerEligible() && host != null
+                && com.nokialauncher.ads.RewardedAdFreeController.activePassExpiry(host) == 0;
+    }
+
+    private com.nokialauncher.ads.RewardedAdFreeController rewardedAds() {
+        if (rewardedAds == null) rewardedAds = new com.nokialauncher.ads.RewardedAdFreeController(getActivity(),
+                this::adsAllowedNow, adsConsent(getActivity()));
+        return rewardedAds;
+    }
+
+    private JSObject adFreePassJson(android.app.Activity host) {
+        long expires = com.nokialauncher.ads.RewardedAdFreeController.activePassExpiry(host);
+        JSObject result = new JSObject();
+        result.put("active", expires > 0);
+        result.put("expiresAtMs", expires);
+        result.put("offered", expires == 0 && freeBannerEligible());
+        result.put("ready", expires == 0 && rewardedAds != null && rewardedAds.ready());
+        return result;
+    }
+
+    /** Remove Ads screen: is the 1-day pass active, and can it be offered to this (confirmed free) user? */
+    @PluginMethod
+    public void getAdFreePass(PluginCall call) {
+        android.app.Activity host = getActivity();
+        if (host == null || destroyed) { call.reject("ads_unavailable"); return; }
+        host.runOnUiThread(() -> call.resolve(adFreePassJson(host)));
+    }
+
+    /** The offer is on screen: preload one rewarded video for a confirmed free user. */
+    @PluginMethod
+    public void prepareRewardedAdFree(PluginCall call) {
+        android.app.Activity host = getActivity();
+        if (host == null || destroyed) { call.reject("ads_unavailable"); return; }
+        host.runOnUiThread(() -> {
+            if (adsAllowedNow()) rewardedAds().prepare();
+            call.resolve(adFreePassJson(host));
+        });
+    }
+
+    /** The user chose "Ads free for 1 day": show the video; only a completed video grants the pass. */
+    @PluginMethod
+    public void showRewardedAdFree(PluginCall call) {
+        android.app.Activity host = getActivity();
+        if (host == null || destroyed) { call.reject("ads_unavailable"); return; }
+        host.runOnUiThread(() -> {
+            if (!adsAllowedNow()) { JSObject r = adFreePassJson(host); r.put("granted", false); r.put("reason", "not_eligible"); call.resolve(r); return; }
+            rewardedAds().show((granted, expiresAtMs, reason) -> {
+                if (granted) {
+                    // The pass now suppresses every placement at once, as a purchase would.
+                    if (bannerAds != null) bannerAds.onEntitlementChanged(true);
+                    if (interstitialAds != null) interstitialAds.onEntitlementChanged();
+                    if (appOpenAds != null) appOpenAds.onEntitlementChanged(true);
+                    if (rewardedAds != null) rewardedAds.release();
+                }
+                JSObject r = adFreePassJson(host);
+                r.put("granted", granted); r.put("reason", reason);
+                call.resolve(r);
+            });
+        });
+    }
+
     /** The four owner-chosen free placements; anything else is rejected at the bridge. */
     private static final java.util.Set<String> BANNER_PLACEMENTS =
             new java.util.HashSet<>(java.util.Arrays.asList("menu", "contacts", "settings", "dial"));
@@ -790,7 +856,7 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
             String id = call.getString("slotId", "");
             if (!BANNER_PLACEMENTS.contains(call.getString("placement", ""))
                     || id.isEmpty() || id.length() > 80) { call.reject("invalid_banner_slot"); return; }
-            if (!freeBannerEligible()) { call.resolve(flag("shown", false)); return; }
+            if (!adsAllowedNow()) { call.resolve(flag("shown", false)); return; }
             call.resolve(flag("shown", bannerAds().bind(id, call.getInt("x", 0), call.getInt("y", 0),
                     call.getInt("width", 0), call.getInt("height", 0))));
         });
@@ -808,7 +874,7 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         android.app.Activity host = getActivity();
         if (host == null || destroyed) { call.resolve(flag("shown", false)); return; }
         host.runOnUiThread(() -> {
-            if (!freeBannerEligible()) { call.resolve(flag("shown", false)); return; }
+            if (!adsAllowedNow()) { call.resolve(flag("shown", false)); return; }
             call.resolve(flag("shown", interstitialAds().onHomeReturn(call.getBoolean("systemHomeOnHome", false))));
         });
     }
@@ -820,7 +886,7 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         if (host == null || destroyed) { call.resolve(flag("allowed", false)); return; }
         host.runOnUiThread(() -> {
             fullScreenAdsAllowedByUi = call.getBoolean("allowed", false);
-            if (fullScreenAdsAllowedByUi && freeBannerEligible()) {
+            if (fullScreenAdsAllowedByUi && adsAllowedNow()) {
                 interstitialAds().prewarm(); // fill the buffers now so the first due ad is instant
                 appOpenAds().onUiAllowed();
             }

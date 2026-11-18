@@ -24,6 +24,23 @@ export const reportHomeReturn = async ({ systemHomeOnHome = false } = {}) => {
   if (!isNativeLauncher() || typeof plugin?.reportHomeReturn !== 'function') return { shown: false };
   return plugin.reportHomeReturn({ systemHomeOnHome: systemHomeOnHome === true });
 };
+const NO_PASS = Object.freeze({ active: false, expiresAtMs: 0, offered: false, ready: false });
+// Rewarded "Ad-free for 1 day": native owns eligibility (confirmed free only), the video and the pass.
+export const getAdFreePass = async () => {
+  const plugin = getLauncherAppsPlugin();
+  if (!isNativeLauncher() || typeof plugin?.getAdFreePass !== 'function') return NO_PASS;
+  return plugin.getAdFreePass();
+};
+export const prepareRewardedAdFree = async () => {
+  const plugin = getLauncherAppsPlugin();
+  if (!isNativeLauncher() || typeof plugin?.prepareRewardedAdFree !== 'function') return NO_PASS;
+  return plugin.prepareRewardedAdFree();
+};
+export const showRewardedAdFree = async () => {
+  const plugin = getLauncherAppsPlugin();
+  if (!isNativeLauncher() || typeof plugin?.showRewardedAdFree !== 'function') return { ...NO_PASS, granted: false, reason: 'not_eligible' };
+  return plugin.showRewardedAdFree();
+};
 export const getAdPrivacyOptionsStatus = async () => {
   const plugin = getLauncherAppsPlugin();
   if (!isNativeLauncher() || typeof plugin?.getAdPrivacyOptionsStatus !== 'function') return { required: false };

@@ -4,8 +4,9 @@ import BillingPaywall from './BillingPaywall';
 import fixture from './__fixtures__/billing-v1.json';
 import * as api from '@/lib/launcherApps';
 import { playKeypadTone } from '@/features/sound/nokiaAudioEngine';
+import { resetAdFreePassForTests } from '@/features/ads/useAdFreePass';
 
-jest.mock('@/lib/launcherApps', () => ({ purchaseBillingPlan: jest.fn(), restoreBillingPurchases: jest.fn(), reconcileBillingPurchase: jest.fn(), refreshBillingCatalog: jest.fn(), getBillingSnapshot: jest.fn(), refreshBilling: jest.fn(), openBillingManagement: jest.fn(), getBillingSupportSummary: jest.fn(), openBillingRecovery: jest.fn() }));
+jest.mock('@/lib/launcherApps', () => ({ getAdFreePass: jest.fn(), prepareRewardedAdFree: jest.fn(), showRewardedAdFree: jest.fn(), purchaseBillingPlan: jest.fn(), restoreBillingPurchases: jest.fn(), reconcileBillingPurchase: jest.fn(), refreshBillingCatalog: jest.fn(), getBillingSnapshot: jest.fn(), refreshBilling: jest.fn(), openBillingManagement: jest.fn(), getBillingSupportSummary: jest.fn(), openBillingRecovery: jest.fn() }));
 jest.mock('@/features/sound/nokiaAudioEngine', () => ({ playKeypadTone: jest.fn() }));
 global.IS_REACT_ACT_ENVIRONMENT = true;
 test('Settings starts at subscription management without checkout and retains paid-until after cancellation', async () => {
@@ -71,7 +72,10 @@ test('idle uncertain journal offers recovery without claiming an active backgrou
   expect(api.purchaseBillingPlan).not.toHaveBeenCalled();
 });
 beforeEach(() => {
-  jest.clearAllMocks(); container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container); ref = createRef(); publish = jest.fn();
+  jest.clearAllMocks(); resetAdFreePassForTests();
+  const offered = { active: false, expiresAtMs: 0, offered: true, ready: true };
+  api.getAdFreePass.mockResolvedValue(offered); api.prepareRewardedAdFree.mockResolvedValue(offered);
+  container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container); ref = createRef(); publish = jest.fn();
   api.purchaseBillingPlan.mockResolvedValue({ operationId: 'buy-1' }); api.restoreBillingPurchases.mockResolvedValue({ operationId: 'restore-1' }); api.getBillingSnapshot.mockResolvedValue(view()); api.refreshBillingCatalog.mockResolvedValue(view()); api.refreshBilling.mockResolvedValue(view()); api.openBillingManagement.mockResolvedValue({ opened: true }); api.reconcileBillingPurchase.mockResolvedValue({ requested: true }); api.openBillingRecovery.mockResolvedValue({ opened: true });
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); });
@@ -262,14 +266,38 @@ test('USD offer is prominent without changing catalog price, and annual comparis
   expect(api.purchaseBillingPlan).not.toHaveBeenCalled();
 });
 
-test('free users opened from Settings see Remove ads forever with prices, and Continue for free returns without charging', async () => {
-  const onExit = jest.fn();
-  await act(async () => root.render(<BillingPaywall ref={ref} billingView={view()} onBillingView={publish} initialPage="management" onExit={onExit} keypadFeedback={false} />));
+test('free users opened from Settings see Remove ads forever with prices and an Ad-free for 1 day video offer', async () => {
+  await act(async () => root.render(<BillingPaywall ref={ref} billingView={view()} onBillingView={publish} initialPage="management" onExit={jest.fn()} keypadFeedback={false} />));
   expect(container.querySelector('h2').textContent).toBe('Remove ads forever');
   expect(container.textContent).toContain('TEST 5.55'); expect(container.textContent).toContain('TEST 1.99'); expect(container.textContent).toContain('TEST 4.99');
-  expect(container.textContent).not.toMatch(/trial/i);
-  await click('Continue for free');
-  expect(onExit).toHaveBeenCalledTimes(1); expect(api.purchaseBillingPlan).not.toHaveBeenCalled();
+  expect(container.textContent).not.toMatch(/trial|Continue for free/i);
+  expect(api.prepareRewardedAdFree).toHaveBeenCalled();
+  expect(button('Ad-free for 1 day').disabled).toBe(false);
+});
+
+test('only a video watched to the end grants the day; closing early grants nothing and never charges', async () => {
+  const until = Date.now() + 86400000;
+  api.showRewardedAdFree.mockResolvedValueOnce({ granted: false, reason: 'closed_early', active: false, expiresAtMs: 0, offered: true, ready: false });
+  await render(view());
+  expect(container.textContent).toContain('Watch one video');
+  await click('Ad-free for 1 day');
+  expect(container.textContent).toContain('Watch the video to the end');
+  expect(container.textContent).not.toContain('Ad-free until');
+  expect(button('Ad-free for 1 day').disabled).toBe(false); // still offered while native resumes
+  api.showRewardedAdFree.mockResolvedValueOnce({ granted: true, reason: 'granted', active: true, expiresAtMs: until, offered: false, ready: false });
+  await click('Ad-free for 1 day');
+  expect(container.textContent).toContain('Ad-free until');
+  expect(container.textContent).toContain('Ads are off for the next 24 hours');
+  expect(button('Ad-free for 1 day')).toBeUndefined();
+  expect(api.purchaseBillingPlan).not.toHaveBeenCalled();
+});
+
+test('the video offer is disabled when native does not offer it (buyer, early installer, Play not read)', async () => {
+  const none = { active: false, expiresAtMs: 0, offered: false, ready: false };
+  api.getAdFreePass.mockResolvedValue(none); api.prepareRewardedAdFree.mockResolvedValue(none);
+  await render(view());
+  expect(button('Ad-free for 1 day').disabled).toBe(true);
+  expect(container.textContent).toContain('Not available right now');
 });
 
 test('the centre key opens Lifetime by default without styling its card as a centred primary button', async () => {

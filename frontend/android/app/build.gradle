@@ -115,6 +115,7 @@ android {
         buildConfigField 'String', 'ADS_BANNER_UNIT', '"ca-app-pub-5441692529715561/4000262552"'
         buildConfigField 'String', 'ADS_INTERSTITIAL_UNIT', '"ca-app-pub-5441692529715561/6312912773"'
         buildConfigField 'String', 'ADS_APP_OPEN_UNIT', '"ca-app-pub-5441692529715561/6466538591"'
+        buildConfigField 'String', 'ADS_REWARDED_UNIT', '"ca-app-pub-5441692529715561/1750851233"'
         buildConfigField 'long', 'TRIAL_DURATION_MS', '259200000L'
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

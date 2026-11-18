@@ -253,11 +253,11 @@ test('compact plans keep Restore visible and expose secondary actions through He
 });
 
 test('USD offer is prominent without changing catalog price, and annual comparison is explicit before purchase', async () => {
-  const amounts={monthly:1990000,yearly:4990000,lifetime:5550000};
-  const catalog=fixture.catalog.map(row=>({...row,priceText:({monthly:'$1.99',yearly:'$4.99',lifetime:'$5.55'})[row.key],currencyCode:'USD',priceAmountMicros:amounts[row.key]}));
+  const amounts={monthly:1990000,yearly:4990000,lifetime:5490000};
+  const catalog=fixture.catalog.map(row=>({...row,priceText:({monthly:'$1.99',yearly:'$4.99',lifetime:'$5.49'})[row.key],currencyCode:'USD',priceAmountMicros:amounts[row.key]}));
   await render(view({catalog}));
   expect(container.querySelector('.billing-lcd__plans button').dataset.plan).toBe('lifetime');
-  expect(container.textContent).toContain('81.5% off');
+  expect(container.textContent).toContain('81.7% off');
   expect(container.textContent).toContain('Limited time');
   await click('Yearly');
   expect(container.querySelector('.billing-lcd__price').textContent).toBe('$4.99');

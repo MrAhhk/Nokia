@@ -3,7 +3,8 @@
 const CAMPAIGN = Object.freeze({
   monthly: Object.freeze({ referenceCents: 399, priceCents: 199, basis: 'Regular Monthly price' }),
   yearly: Object.freeze({ referenceCents: 399 * 12, priceCents: 499, basis: 'Compared with 12 × $3.99 Monthly' }),
-  lifetime: Object.freeze({ referenceCents: 3000, priceCents: 555, basis: 'Regular Lifetime price' }),
+  // Play Console lists 5.55; Google's US price conventions charge 5.49 (RevenueCat, 2026-11-18). Match what Play charges.
+  lifetime: Object.freeze({ referenceCents: 3000, priceCents: 549, basis: 'Regular Lifetime price' }),
 });
 const usd = cents => `$${(cents / 100).toFixed(2)}`;
 

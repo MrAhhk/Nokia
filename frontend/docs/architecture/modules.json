@@ -408,7 +408,6 @@
         "src/features/sound/soundConfig.js",
         "src/features/sound/soundStorage.js",
         "src/features/sound/nokiaAudioEngine.js",
-        "src/features/sound/ToneSetupPrompt.jsx",
         "src/features/sound/toneSetupState.js",
         "android/app/src/main/java/com/nokialauncher/KeypadAudio.java"
       ],

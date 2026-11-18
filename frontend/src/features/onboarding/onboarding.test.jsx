@@ -189,8 +189,8 @@ test("completed users see a default-Home notice only for confirmed false role st
   expect(container.querySelector('[data-testid="tone-setup"]')).toBeNull();
   await act(async () => emit({ ...off, defaultLauncherAvailable: true }));
   expect(container.querySelector('[data-testid="default-launcher-notice"]')).toBeNull();
-  // Once Nokia is Home, the next prompt in the queue (Nokia tones) appears in the same session; nothing is applied yet.
-  expect(container.querySelector('[data-testid="tone-setup"]')).not.toBeNull();
+  // Nokia tones are never a Home pop-up; they live on the guide's last screen.
+  expect(container.querySelector('[data-testid="tone-setup"]')).toBeNull();
   expect(localStorage.getItem('nokia-launcher-system-tone-setup.v1')).toBeNull();
 });
 
@@ -215,7 +215,7 @@ test("failed opening remains actionable and red can dismiss the Home notice", as
   expect(container.querySelector('[data-testid="default-launcher-notice"]')).toBeNull();
 });
 
-test("after the guide: 'Make Nokia your Home' → (set as Home) → Dumb Mode card → (Not now) → Nokia tones, all in one session", async () => {
+test("after the guide: 'Make Nokia your Home' → (set as Home) → Dumb Mode card → (Not now) → nothing else, all in one session", async () => {
   window.Capacitor.Plugins = { LauncherApps: {} };
   let emit;
   jest.spyOn(native, 'subscribeToDumbModeUpdates').mockImplementation(callback => { emit = callback; return jest.fn(); });
@@ -231,16 +231,47 @@ test("after the guide: 'Make Nokia your Home' → (set as Home) → Dumb Mode ca
   expect(container.querySelector('[data-testid="tone-setup"]')).toBeNull();
   await click('[data-testid="onboarding-handoff"] [data-notice-dismiss]');
   expect(container.querySelector('[data-testid="onboarding-handoff"]')).toBeNull();
-  expect(container.querySelector('[data-testid="tone-setup"]')).not.toBeNull();
+  expect(container.querySelector('[data-testid="tone-setup"]')).toBeNull();
 });
 
-test("a stale Dumb Mode invitation (Dumb Mode already on) is cleared and never hides Nokia tones", async () => {
+test("the Dumb Mode card waits for a known Home role, so 'Make Nokia your Home' never replaces it (no flicker)", async () => {
+  window.Capacitor.Plugins = { LauncherApps: {} };
+  let emit;
+  jest.spyOn(native, 'subscribeToDumbModeUpdates').mockImplementation(callback => { emit = callback; return jest.fn(); });
+  const off = { state: 'OFF', active: false, revision: 1, blockedIds: [], mandatoryIds: [] };
+  native.getDumbModeState.mockResolvedValue(off); // Home role not reported yet
+  await mount(); await click('.onboarding-coach__skip');
+  expect(container.querySelector('[data-testid="onboarding-handoff"]')).toBeNull();
+  expect(container.querySelector('[data-testid="default-launcher-notice"]')).toBeNull();
+  await act(async () => emit({ ...off, defaultLauncherAvailable: false }));
+  expect(container.querySelector('[data-testid="default-launcher-notice"]')).not.toBeNull();
+  expect(container.querySelector('[data-testid="onboarding-handoff"]')).toBeNull();
+});
+
+test("the guide's last screen offers Nokia tones once; tapping asks Android and the Home never pops it up", async () => {
+  const plugin = { getSystemToneAccess: jest.fn().mockResolvedValue({ supported: true, granted: false }),
+    requestSystemToneAccess: jest.fn().mockResolvedValue({ opened: true, supported: true }),
+    applySystemTone: jest.fn().mockResolvedValue({ success: true }) };
+  window.Capacitor.Plugins = { LauncherApps: plugin };
+  localStorage.setItem(ONBOARDING_KEY, JSON.stringify({ schema: 2, stepId: 'setup' }));
+  await mount();
+  const tones = container.querySelector('[data-testid="onboarding-tones"]');
+  expect(tones).not.toBeNull();
+  await act(async () => [...tones.querySelectorAll('button')].find(b => b.textContent.includes('Set Nokia tones')).click());
+  expect(plugin.requestSystemToneAccess).toHaveBeenCalledTimes(1);
+  expect(localStorage.getItem('nokia-launcher-system-tone-setup.v1')).toBe('awaiting-access');
+  await click('.onboarding-coach__next');
+  expect(container.querySelector('[data-testid="onboarding-guide"]')).toBeNull();
+  expect(container.querySelector('[data-testid="tone-setup"]')).toBeNull();
+});
+
+test("a stale Dumb Mode invitation (Dumb Mode already on) is cleared and shows nothing", async () => {
   window.Capacitor.Plugins = { LauncherApps: {} };
   localStorage.setItem(ONBOARDING_KEY, JSON.stringify({ completed: true }));
   localStorage.setItem('nokia-launcher.handoff-pending', '1');
   native.getDumbModeState.mockResolvedValue({ state: 'ACTIVE', active: true, revision: 1, blockedIds: [], mandatoryIds: [], defaultLauncherAvailable: true });
   await mount();
   expect(container.querySelector('[data-testid="onboarding-handoff"]')).toBeNull();
-  expect(container.querySelector('[data-testid="tone-setup"]')).not.toBeNull();
+  expect(container.querySelector('[data-testid="tone-setup"]')).toBeNull();
   expect(localStorage.getItem('nokia-launcher.handoff-pending')).toBeNull();
 });

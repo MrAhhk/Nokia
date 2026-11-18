@@ -9,7 +9,7 @@ import { acceptAccessibilityDisclosure } from "@/lib/launcherApps";
 import { ACCESSIBILITY_DISCLOSURE, ACCESSIBILITY_DISCLOSURE_VERSION } from "./accessibilityDisclosure";
 import "./onboarding.css";
 
-const OnboardingGuide = forwardRef(function OnboardingGuide({ tour, onChoose, onFinish, onBack, onNext, steps = TOUR_STEPS, headingText = "GET STARTED", regionLabel = "First-time guide", onRequestHome, homeState, completionLabel, className = "" }, ref) {
+const OnboardingGuide = forwardRef(function OnboardingGuide({ tour, onChoose, onFinish, onBack, onNext, steps = TOUR_STEPS, headingText = "GET STARTED", regionLabel = "First-time guide", onRequestHome, homeState, completionLabel, className = "", toneSetup = null, onToneSetup }, ref) {
   const section = useRef(null);
   const heading = useRef(null);
   const alive = useRef(true);
@@ -101,12 +101,12 @@ const OnboardingGuide = forwardRef(function OnboardingGuide({ tour, onChoose, on
   };
   if (tour.choosing) return null;
   return <section ref={section} className={`lcd-screen onboarding-coach ${className}`} onClickCapture={playFeedback}
-    role="region" aria-label={regionLabel} data-step={step.kind} data-testid="onboarding-guide">
+    role="region" aria-label={regionLabel} data-step={step.kind} data-tones={step.kind === "home-setup" && toneSetup ? "" : undefined} data-testid="onboarding-guide">
     <header className="onboarding-coach__eyebrow"><span aria-label={`${headingText}: step ${tour.index + 1} of ${steps.length}`}>{tour.index + 1} of {steps.length}</span><button onClick={onFinish} className="onboarding-coach__skip" aria-label="Skip guide">Skip</button></header>
     <div className="onboarding-coach__progress" aria-hidden="true">{steps.map((s, i) => <i key={s.id} className={i <= tour.index ? "is-done" : ""} />)}</div>
     <div className="onboarding-coach__copy">
       <h2 ref={heading} tabIndex={-1}>{step.title}</h2>
-      {step.text && <p>{step.text}</p>}
+      {step.text && <p className="onboarding-coach__text">{step.text}</p>}
       {step.kind === "accessibility" && <div className="onboarding-coach__disclosure" aria-label="Accessibility disclosure">
         {ACCESSIBILITY_DISCLOSURE.map(paragraph => <p key={paragraph}>{paragraph}</p>)}
       </div>}
@@ -129,6 +129,13 @@ const OnboardingGuide = forwardRef(function OnboardingGuide({ tour, onChoose, on
         <button disabled={busy} onClick={() => open(() => openSystemSetting("default-launcher"))}>Set Home app ↗</button>
         <button disabled={busy} onClick={() => open(showKeyboardSettings)}>1. Enable keyboard ↗</button>
         <button disabled={busy} onClick={() => open(showKeyboardPicker)}>2. Select keyboard ↗</button>
+      </div>}
+      {/* The guide's last screen is the one place Nokia tones are offered: optional, one tap, never a Home pop-up. */}
+      {step.kind === "home-setup" && toneSetup && <div className="onboarding-coach__tones" data-testid="onboarding-tones">
+        {toneSetup.state === "applied"
+          ? <p role="status"><span aria-hidden="true">♫ </span>Nokia tones are set.</p>
+          : <button disabled={toneSetup.busy} onClick={onToneSetup} aria-describedby="onboarding-tones-note"><span aria-hidden="true">♫ </span>{toneSetup.busy ? "Setting…" : "Set Nokia tones"}<small> · optional</small></button>}
+        {toneSetup.state !== "applied" && <small id="onboarding-tones-note">{toneSetup.message || "Calls, messages and alarms."}</small>}
       </div>}
     </div>
     <footer className="onboarding-coach__footer">

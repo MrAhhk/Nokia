@@ -118,22 +118,6 @@ test("holding Centre on a filled Home slot opens the picker for that slot", asyn
   expect(container.querySelector('[data-testid="screen-pin-picker"] .lcd-list-row').textContent).toBe("Remove from Home");
 });
 
-test("holding Centre while the tone-setup prompt is visible does not open the pin picker, even after the prompt is skipped", async () => {
-  const plugin = { getDeviceStatus: jest.fn().mockResolvedValue({}), getSystemToneAccess: jest.fn().mockResolvedValue({ supported: true, granted: false }), requestSystemToneAccess: jest.fn().mockResolvedValue({ opened: true, supported: true }), applySystemTone: jest.fn().mockResolvedValue({ success: true }), vibrate: jest.fn().mockResolvedValue({}) };
-  window.Capacitor = { isNativePlatform: () => true, Plugins: { LauncherApps: plugin } };
-  await mount();
-  expect(container.querySelector('[data-tone-choice="accept"]')).not.toBeNull();
-  jest.useFakeTimers();
-  const select = container.querySelector('[data-testid="keypad-btn-select"]');
-  act(() => select.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 })));
-  act(() => jest.advanceTimersByTime(450));
-  act(() => { select.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 })); select.click(); });
-  jest.useRealTimers(); await act(async () => {});
-  await act(async () => container.querySelector('[data-tone-choice="skip"]').click());
-  expect(container.querySelector('[data-testid="screen-pin-picker"]')).toBeNull();
-  expect(container.querySelector('[data-testid="screen-home"]')).not.toBeNull();
-});
-
 const dumbOn = (blockedIds) => ({ state: "ACTIVE", active: true, revision: 1, blockedIds, mandatoryIds: [], enforcementAvailable: true, defaultLauncherAvailable: true });
 const WHATSAPP = "com.whatsapp", ZALO = "com.zing.zalo", AI = "com.openai.chatgpt";
 

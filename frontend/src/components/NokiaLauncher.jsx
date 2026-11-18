@@ -27,7 +27,6 @@ import BrowserFeature from "@/features/browser/BrowserFeature";
 import ClockFeature from "@/features/clock/ClockFeature";
 import SnakeFeature from "@/features/snake/SnakeFeature";
 import SoundFeature from "@/features/sound/SoundFeature";
-import ToneSetupPrompt from "@/features/sound/ToneSetupPrompt";
 import OnboardingGuide from "@/features/onboarding/OnboardingGuide";
 import useOnboarding from "@/features/onboarding/useOnboarding";
 import DumbModeHandoffNotice from "@/features/onboarding/DumbModeHandoffNotice";
@@ -377,20 +376,15 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     && dumbMode.defaultLauncherAvailable === false && dumbMode.state !== "LOADING" && dumbMode.state !== "ERROR"
     && !searchActive && !dialActive && !dialNumber;
   // Home prompts form one queue, each shown only while no earlier one is on screen:
-  // accessibility → "Make Nokia your Home" → Dumb Mode handoff → Nokia tones → one-week check-in.
-  // No session-long flags: answering or leaving a prompt lets the next one appear.
+  // accessibility → "Make Nokia your Home" → Dumb Mode handoff → one-week check-in.
+  // No session-long flags: answering or leaving a prompt lets the next one appear. A prompt waits until the
+  // native Home-role answer is known (a boolean), so a later "Make Nokia your Home" never replaces one already
+  // on screen (that swap was the visible flicker). Nokia tones are offered on the guide's last screen instead.
+  const homeRoleKnown = typeof dumbMode.defaultLauncherAvailable === "boolean";
   const handoffVisible = currentView === "home" && !onboarding.active && !accessibilityNotice && !defaultLauncherNoticeVisible
-    && onboarding.finishedThisSession && !handoffDismissed && !dumbMode.active
+    && homeRoleKnown && onboarding.finishedThisSession && !handoffDismissed && !dumbMode.active
     && dumbMode.state !== "LOADING" && dumbMode.state !== "ERROR" && !searchActive && !dialActive && !dialNumber;
-  const toneSetupVisible = nativeToneSetupAvailable
-    && currentView === "home"
-    && !accessibilityNotice
-    && !onboarding.active
-    && !handoffVisible
-    && dumbMode.state !== "LOADING"
-    && !defaultLauncherNoticeVisible && !homeSetupAttempted
-    && toneSetupState !== TONE_SETUP_STATES.APPLIED
-    && toneSetupState !== TONE_SETUP_STATES.SKIPPED;
+  const toneSetup = nativeToneSetupAvailable ? { state: toneSetupState, busy: toneSetupBusy, message: toneSetupMessage } : null;
 
   // "Set as Home app" pauses Home prompts only while the user is in Android Settings: cleared when they come back
   // or when Android reports Nokia as the Home app.
@@ -407,7 +401,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   useEffect(() => { if (handoffPending && dumbMode.active) acknowledgeHandoff(); }, [handoffPending, dumbMode.active, acknowledgeHandoff]);
 
   const checkInPaid = hasPaidAccess(billing);
-  const { visible: weekCheckInVisible, final: weekCheckInFinal, dismiss: dismissWeekCheckIn, engage: engageWeekCheckIn } = useWeekCheckIn(currentView === "home" && dumbMode.state !== "LOADING" && !onboarding.active && !handoffVisible && !homeSetupAttempted && !toneSetupVisible && !dialActive && !dialNumber && !searchActive, checkInPaid);
+  const { visible: weekCheckInVisible, final: weekCheckInFinal, dismiss: dismissWeekCheckIn, engage: engageWeekCheckIn } = useWeekCheckIn(currentView === "home" && dumbMode.state !== "LOADING" && !onboarding.active && !handoffVisible && !homeSetupAttempted && !dialActive && !dialNumber && !searchActive, checkInPaid);
   const checkInRef = useRef(null);
 
   // Shared multi-tap module keeps timing/cycling out of the launcher controller.
@@ -497,12 +491,6 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       setToneSetupBusy(false);
     }
   }, [applyInitialSystemTones, toneSetupBusy]);
-
-  const skipToneSetup = useCallback(() => {
-    if (toneSetupBusy) return;
-    saveToneSetupState(TONE_SETUP_STATES.SKIPPED);
-    setToneSetupState(TONE_SETUP_STATES.SKIPPED);
-  }, [toneSetupBusy]);
 
   useEffect(() => {
     if (toneSetupState !== TONE_SETUP_STATES.AWAITING_ACCESS) return undefined;
@@ -1340,12 +1328,8 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   }), []);
 
   const returnHome = useCallback(() => {
-    if (toneSetupVisible) {
-      skipToneSetup();
-      return;
-    }
     restoreHome();
-  }, [restoreHome, skipToneSetup, toneSetupVisible]);
+  }, [restoreHome]);
 
   const handleUniversalDelete = useCallback(() => {
     if (dialActive || dialActiveRef.current || dialNumber) {
@@ -1360,10 +1344,6 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   }, [currentView, dialActive, dialNumber, featureRefsByView, handleMultiTapDelete]);
 
   const handleUniversalBack = useCallback(() => {
-    if (toneSetupVisible) {
-      skipToneSetup();
-      return;
-    }
     if (dialActive || dialActiveRef.current) {
       handleUniversalDelete();
       return;
@@ -1377,7 +1357,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       return;
     }
     handleBack();
-  }, [currentView, dialActive, featureRefsByView, handleBack, handleUniversalDelete, skipToneSetup, toneSetupVisible]);
+  }, [currentView, dialActive, featureRefsByView, handleBack, handleUniversalDelete]);
 
   const handleUniversalRecentApps = useCallback(() => {
     triggerHaptic([0, 30, 20, 30]);
@@ -1385,10 +1365,6 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   }, []);
 
   const handleUniversalSelect = useCallback(() => {
-    if (toneSetupVisible) {
-      acceptToneSetup();
-      return;
-    }
     const featureRef = featureRefsByView[currentView];
     if (featureRef) {
       featureRef.current?.handleKey("SELECT");
@@ -1402,7 +1378,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     }
 
     handleSelect();
-  }, [acceptToneSetup, currentView, dialActive, dialNumber, featureRefsByView, handleSelect, toneSetupVisible, handleMakeCall]);
+  }, [currentView, dialActive, dialNumber, featureRefsByView, handleSelect, handleMakeCall]);
 
   const handleUniversalDirection = useCallback((key) => {
     const featureRef = featureRefsByView[currentView];
@@ -1497,7 +1473,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   }, [searchActive, clearPending]);
 
   // ── Main keypad dispatcher ─────────────────────────────────────────────────
-  const dumbShortcutEnabled = currentView === 'home' && !dialActive && !dialNumber && !searchActive && !onboardingActive && !toneSetupVisible && !weekCheckInVisible;
+  const dumbShortcutEnabled = currentView === 'home' && !dialActive && !dialNumber && !searchActive && !onboardingActive && !weekCheckInVisible;
   const quickDumbMode = useCallback(async () => {
     if (!dumbShortcutEnabled || quickDumbWorking.current || dumbMode.state === 'LOADING') return;
     if (dumbMode.active || dumbMode.storageUnavailableBlock) { openDumbMode(); return; }
@@ -1604,10 +1580,6 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
         return;
       }
 
-      if (toneSetupVisible) {
-        return;
-      }
-
       const featureRef = featureRefsByView[currentView];
       if (dispatchKey(semanticKey, featureRef && {
         [semanticKey]: () => featureRef.current?.handleKey(semanticKey),
@@ -1703,7 +1675,6 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       handleNavigation,
       handleSelect,
       openSettings,
-      toneSetupVisible,
       openBuiltInBrowser,
       featureRefsByView,
       handleUniversalBack,
@@ -1730,8 +1701,8 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <NokiaFrame appearance={appearance} phoneName={phoneName} font={font} keyboardColor={keyboardColor} guideId={onboarding.active ? onboarding.step.id : undefined} onKeypadPress={stableKeypadPress} dumbModeShortcutEnabled={dumbShortcutEnabled} holdSelectEnabled={currentView === "home" && !onboarding.active && !toneSetupVisible && !weekCheckInVisible && !dialActive && !dialNumber && !searchActive}>
-        <div className="h-full w-full min-h-0" inert={(onboarding.active && !onboarding.choosing) || weekCheckInVisible || toneSetupVisible ? true : undefined}>
+    <NokiaFrame appearance={appearance} phoneName={phoneName} font={font} keyboardColor={keyboardColor} guideId={onboarding.active ? onboarding.step.id : undefined} onKeypadPress={stableKeypadPress} dumbModeShortcutEnabled={dumbShortcutEnabled} holdSelectEnabled={currentView === "home" && !onboarding.active && !weekCheckInVisible && !dialActive && !dialNumber && !searchActive}>
+        <div className="h-full w-full min-h-0" inert={(onboarding.active && !onboarding.choosing) || weekCheckInVisible ? true : undefined}>
         {currentView === 'billing' && billing ? (
           <BillingUiBoundary fallback={<section className="lcd-screen"><p>Payments could not open.</p><button onClick={() => setCurrentView('settings')}>Back to Settings</button></section>}>
           <Suspense fallback={<section className="lcd-screen"><p>Loading payments…</p><button onClick={() => setCurrentView('settings')}>Back to Settings</button></section>}>
@@ -1830,9 +1801,8 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
         />}
         </div>
         {/* Overlay, never a replacement: Home stays mounted, so showing or answering it costs no Home rebuild. */}
-        {toneSetupVisible && <ToneSetupPrompt busy={toneSetupBusy} message={toneSetupMessage} onAccept={acceptToneSetup} onSkip={skipToneSetup} />}
         {weekCheckInVisible && <Suspense fallback={null}><WeekCheckIn ref={checkInRef} onClose={dismissWeekCheckIn} onEngaged={engageWeekCheckIn} final={weekCheckInFinal} /></Suspense>}
-        {onboarding.active && <OnboardingGuide ref={onboardingGuideRef} tour={onboarding}
+        {onboarding.active && <OnboardingGuide ref={onboardingGuideRef} tour={onboarding} toneSetup={toneSetup} onToneSetup={acceptToneSetup}
           onChoose={() => { handleAppLongPress({ id: "messages" }); onboarding.setChoosing(true); }}
           onFinish={() => { restoreHome(); onboarding.finish(); }}
           onNext={() => { if (onboarding.choosing) restoreHome(); onboarding.next(); }}

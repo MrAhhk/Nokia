@@ -17,9 +17,20 @@ def billingRollout = billingProperties.getProperty('rolloutEnabled', 'false')
 if (!(billingRollout in ['true', 'false'])) {
     throw new GradleException('Invalid public billing configuration: rolloutEnabled')
 }
-def billingTrial = billingProperties.getProperty('trialEnabled', 'true')
+// The no-card trial was retired 2026-11-18 (owner decision); a build can only re-enable it explicitly.
+def billingTrial = billingProperties.getProperty('trialEnabled', 'false')
 if (!(billingTrial in ['true', 'false'])) {
     throw new GradleException('Invalid public billing configuration: trialEnabled')
+}
+// The release flag is explicit; debug builds always use Google's test unit.
+def adsProperties = new Properties()
+def adsPropertiesFile = rootProject.file('ads.properties')
+if (adsPropertiesFile.exists()) {
+    adsPropertiesFile.withInputStream { adsProperties.load(it) }
+}
+def adsRollout = adsProperties.getProperty('rolloutEnabled', 'false')
+if (!(adsRollout in ['true', 'false'])) {
+    throw new GradleException('Invalid public ads configuration: rolloutEnabled')
 }
 
 // A disabled rollout remains buildable without provider setup. An enabled release
@@ -86,8 +97,8 @@ android {
         applicationId "com.nokialauncher"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 27
-        versionName "1.2.15"
+        versionCode 28
+        versionName "1.2.16"
         testInstrumentationRunner project.hasProperty('nokiaOptimizedDeviceTest') ? 'com.nokialauncher.OptimizedSmokeRunner' : 'androidx.test.runner.AndroidJUnitRunner'
         buildConfigField 'String', 'BILLING_PUBLIC_KEY', billingString('publicSdkKey')
         buildConfigField 'String', 'BILLING_SUBSCRIPTION_PRODUCT', billingString('subscriptionProductId')
@@ -97,6 +108,13 @@ android {
         buildConfigField 'String', 'BILLING_OFFERING', billingString('offeringId')
         buildConfigField 'boolean', 'BILLING_ROLLOUT_ENABLED', billingRollout
         buildConfigField 'boolean', 'TRIAL_ENABLED', billingTrial
+        buildConfigField 'boolean', 'ADS_ROLLOUT_ENABLED', adsRollout
+        // Only the providerless adSmoke device build may treat "no Play provider" as a confirmed free user.
+        buildConfigField 'boolean', 'ADS_SMOKE_PROVIDERLESS_FREE', 'false'
+        // Live unit for release only; debuggable builds always request Google's demo unit (BannerAdsController).
+        buildConfigField 'String', 'ADS_BANNER_UNIT', '"ca-app-pub-5441692529715561/4000262552"'
+        buildConfigField 'String', 'ADS_INTERSTITIAL_UNIT', '"ca-app-pub-5441692529715561/6312912773"'
+        buildConfigField 'String', 'ADS_APP_OPEN_UNIT', '"ca-app-pub-5441692529715561/6466538591"'
         buildConfigField 'long', 'TRIAL_DURATION_MS', '259200000L'
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -130,6 +148,7 @@ android {
             buildConfigField 'String', 'BILLING_LIFETIME_PRODUCT', '""'
             buildConfigField 'String', 'BILLING_OFFERING', '""'
             buildConfigField 'boolean', 'TRIAL_ENABLED', 'false'
+            buildConfigField 'boolean', 'ADS_ROLLOUT_ENABLED', 'false'
             // Opt-in verification of the same optimizer, in an isolated offline package.
             if (project.hasProperty('nokiaOptimizedDeviceTest')) {
                 minifyEnabled true
@@ -151,6 +170,14 @@ android {
             buildConfigField 'String', 'BILLING_LIFETIME_PRODUCT', '""'
             buildConfigField 'String', 'BILLING_OFFERING', '""'
             buildConfigField 'boolean', 'TRIAL_ENABLED', 'false'
+        }
+        adSmoke {
+            // Separate device package: free local seal, no checkout, demo banner only.
+            initWith billingSmoke
+            applicationIdSuffix '.adsmoke'
+            matchingFallbacks = ['debug']
+            buildConfigField 'boolean', 'ADS_ROLLOUT_ENABLED', 'true'
+            buildConfigField 'boolean', 'ADS_SMOKE_PROVIDERLESS_FREE', 'true'
         }
         debug {
             // Optional isolated device test; preserves an installed Play-signed app and its data.
@@ -192,6 +219,11 @@ repositories {
 dependencies {
     // Direct native owner; do not add a second Capacitor purchases SDK/BillingClient.
     implementation 'com.revenuecat.purchases:purchases:10.24.0'
+    implementation 'com.google.android.gms:play-services-ads:25.5.0'
+    implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
+    // CameraX's public API uses ListenableFuture; the ads graph selects the
+    // empty compatibility artifact unless a real Guava variant is present.
+    implementation 'com.google.guava:guava:33.4.8-android'
     // Strict streaming cache parser; actual JVM tests exercise the same implementation.
     implementation 'com.google.code.gson:gson:2.11.0'
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'

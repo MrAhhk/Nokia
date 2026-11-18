@@ -1,7 +1,7 @@
 import { Fragment, memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import MiniscreenClock from './MiniscreenClock';
 import AlphabetRail, { consumeAlphabetJump } from './AlphabetRail';
 import PinIcon from '@/features/homePins/PinIcon';
+import BannerSlot from '@/features/ads/BannerSlot';
 import { getAlphabetSection } from '../domain/alphabetIndex';
 import {
   BatteryCharging,
@@ -80,6 +80,7 @@ const Screen = ({
   onBack,
   dialActive,
   dialNumber,
+  adsEligible = false,
   isCalling = false,
   onCall,
   onDelete,
@@ -136,9 +137,9 @@ const Screen = ({
   // Render Direct Dialing Screen
   if (dialActive) {
     return (
-      <div className="lcd-screen lcd-dial-screen" data-testid="screen-dial">
+      <div className={`lcd-screen lcd-dial-screen ${adsEligible ? 'lcd-dial-screen--ad' : ''}`.trim()} data-testid="screen-dial">
         <LcdStatus status={deviceStatus} onNotificationsClick={onNotificationModeCycle} onNotificationsLongPress={onNotificationStatusClick} onSirenToggle={onSirenToggle} onStatusClick={onStatusIconClick} />
-        <MiniscreenClock currentTime={currentTime} />
+        {adsEligible ? <BannerSlot placement="dial"><div className="lcd-list-time">{formattedTime}</div></BannerSlot> : <div className="lcd-list-time">{formattedTime}</div>}
         <div className="lcd-dial-label">{isCalling ? "Calling..." : "Enter number"}</div>
         <div className="lcd-dial-number" aria-live="polite">{dialNumber}</div>
         <div className="lcd-dial-rule" aria-hidden="true" />
@@ -227,12 +228,13 @@ const Screen = ({
     const isCameras = currentView === "cameras";
     const isMessagesPicker = currentView === "messages-picker";
     const isPinPicker = currentView === "pin-picker";
+    const showBanner = adsEligible && (currentView === 'menu' || isSettings || isContacts);
     const screenTitle = isSettings ? "Settings" : isContacts ? "Contacts" : isMessagesPicker ? "Messages" : isAi ? "AI" : isMaps ? "Maps" : isPhone ? "Phone" : isCameras ? "Camera" : isPinPicker ? "Add to Home" : "Menu";
 
     return (
-      <div className={`lcd-screen lcd-list-screen ${isContacts ? "lcd-list-screen--contacts" : ""}`} data-testid={isContacts ? "screen-contacts" : isSettings ? "screen-settings" : isMessagesPicker ? "screen-messages-picker" : isAi ? "screen-ai" : isMaps ? "screen-maps" : isPhone ? "screen-phone" : isCameras ? "screen-cameras" : isPinPicker ? "screen-pin-picker" : "screen-menu"}>
+      <div className={`lcd-screen lcd-list-screen ${isContacts ? "lcd-list-screen--contacts" : ""} ${showBanner ? 'lcd-list-screen--ad' : ''}`.trim()} data-testid={isContacts ? "screen-contacts" : isSettings ? "screen-settings" : isMessagesPicker ? "screen-messages-picker" : isAi ? "screen-ai" : isMaps ? "screen-maps" : isPhone ? "screen-phone" : isCameras ? "screen-cameras" : isPinPicker ? "screen-pin-picker" : "screen-menu"}>
         <LcdStatus status={deviceStatus} onNotificationsClick={onNotificationModeCycle} onNotificationsLongPress={onNotificationStatusClick} onSirenToggle={onSirenToggle} onStatusClick={onStatusIconClick} />
-        <div className="lcd-list-time">{formattedTime}</div>
+        {showBanner ? <BannerSlot placement={currentView} suspended={Boolean(drawerApp)}><div className="lcd-list-time">{formattedTime}</div></BannerSlot> : <div className="lcd-list-time">{formattedTime}</div>}
         <div className="lcd-list-header">
           <div className="lcd-list-title">{screenTitle}</div>
           <button
@@ -493,6 +495,7 @@ ListRow.displayName = "ListRow";
 
 const areScreenPropsEqual = (previous, next) => {
   if (previous.homeDumbLock !== next.homeDumbLock || previous.homeNotice !== next.homeNotice) return false;
+  if (previous.adsEligible !== next.adsEligible) return false;
   // Every LCD now exposes the current clock. Stable rows/callbacks must not
   // freeze it; seconds within the same displayed minute need no repaint.
   if (Math.floor(previous.currentTime?.getTime() / 60000) !== Math.floor(next.currentTime?.getTime() / 60000)) return false;

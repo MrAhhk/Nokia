@@ -32,7 +32,7 @@ public class BillingCommandPolicyTest {
                 < plugin.indexOf("call.resolve(billingJson(snapshot))", read));
         int start = plugin.indexOf("private void retireRevokedResources(");
         String cleanup = plugin.substring(start, plugin.indexOf("\n    }", start));
-        assertTrue(cleanup.contains("snapshot.access.full"));
+        assertTrue(cleanup.contains("state.writersMayStart()"));
         assertTrue(cleanup.contains("cameraController.pauseForBackground()"));
         assertTrue(cleanup.contains("browserController.stop()"));
         assertFalse(cleanup.contains("DumbMode"));
@@ -78,22 +78,46 @@ public class BillingCommandPolicyTest {
                     permits(false, command, () -> { throw new AssertionError("No runtime read"); }));
         }
     }
-    @Test public void fullAccessRequiresActualHomeAndEstablishedLocalDecision() {
+    @Test public void freeFeaturesRequireActualHomeAndEstablishedLocalDecision() {
         Command start = Command.startCamera;
         assertFalse(permits(true, start, () -> null));
         assertFalse(permits(true, start, () -> new Access(false, true, true, true)));
         assertFalse(permits(true, start, () -> new Access(true, false, true, true)));
         assertFalse(permits(true, start, () -> new Access(true, true, false, true)));
-        assertFalse(permits(true, start, () -> new Access(true, true, true, false)));
+        assertTrue(permits(true, start, () -> new Access(true, true, true, false)));
         assertTrue(permits(true, start, () -> new Access(true, true, true, true)));
         assertFalse(permits(true, command("futureUnauditedExport"), () -> new Access(true, true, true, true)));
+    }
+    @Test public void bannerUsesNativePaidAndHostGateBeforeCreatingAdController() throws Exception {
+        String plugin = source("LauncherAppsPlugin.java");
+        int eligible = plugin.indexOf("private boolean freeBannerEligible()");
+        int show = plugin.indexOf("public void showLauncherBanner(PluginCall call)");
+        assertTrue(eligible >= 0 && show > eligible);
+        String gate = plugin.substring(eligible, show);
+        assertTrue(gate.contains("!billingHomeEligible()"));
+        assertTrue(gate.contains("state.writersMayStart()"));
+        // Confirmed free only (AdEntitlement): ad-free access, early installers and unread Play state all refuse.
+        assertTrue(gate.contains("AdEntitlement.confirmedFree(state.snapshot)"));
+        String entitlement = source("ads/AdEntitlement.java");
+        assertTrue(entitlement.contains("if (adFreeAccess) return false;"));
+        assertTrue(entitlement.contains("legacy != LegacyStatus.INELIGIBLE"));
+        assertTrue(entitlement.contains("verification != Verification.REMOTE"));
+        String body = plugin.substring(show, plugin.indexOf("public void hideLauncherBanner", show));
+        int refuse = body.indexOf("if (!freeBannerEligible())");
+        assertTrue(refuse >= 0 && refuse < body.indexOf(".bind("));
+        // Before billing is known, only a session last confirmed free with stored consent may request a banner.
+        String banner = source("ads/BannerAdsController.java");
+        int prewarm = banner.indexOf("public void prewarm()");
+        String prewarmBody = banner.substring(prewarm, banner.indexOf("public void onEntitlementChanged", prewarm));
+        assertTrue(prewarmBody.indexOf("AdsPrefs.freeLastSession(activity)") < prewarmBody.indexOf("load();"));
+        assertTrue(prewarmBody.indexOf("consent.canRequestAds()") < prewarmBody.indexOf("load();"));
     }
     @Test public void queuedPermissionAndOwnerWorkReReadsRevokedRightsInsteadOfHoldingOldSuccess() {
         AtomicReference<Access> latest = new AtomicReference<>(new Access(true, true, true, true));
         AtomicInteger starts = new AtomicInteger();
         assertTrue(permits(true, Command.activateDumbMode, latest::get));
         Runnable deferredOwner = () -> { if (permits(true, Command.activateDumbMode, latest::get)) starts.incrementAndGet(); };
-        latest.set(new Access(true, true, true, false)); deferredOwner.run(); assertEquals(0, starts.get());
+        latest.set(new Access(true, false, false, false)); deferredOwner.run(); assertEquals(0, starts.get());
         assertTrue(permits(true, Command.unlockDumbMode, latest::get));
         assertTrue(permits(true, Command.stopVideo, latest::get));
         assertTrue(permits(true, Command.verifyDumbModeUnlockChallenge, latest::get));
@@ -119,7 +143,7 @@ public class BillingCommandPolicyTest {
             assertEquals(1, seals.get()); assertFalse(runtime.read().sdkAvailable);
         }
     }
-    @Test public void recoveryAndCleanupDoNotReadRightsWhileNewLocksStayPaid() {
+    @Test public void recoveryAndCleanupDoNotReadRightsWhileFreeFeaturesRequireLocalSeal() {
         for (Command command : Arrays.asList(Command.stopCamera, Command.stopBrowser, Command.stopVideo,
                 Command.beginDumbModeUnlockChallenge, Command.verifyDumbModeUnlockChallenge, Command.cancelDumbModeUnlockChallenge,
                 Command.cancelDumbModeSetup, Command.unlockDumbMode, Command.getDumbModeState,
@@ -132,7 +156,7 @@ public class BillingCommandPolicyTest {
                 Command.activateDumbMode, Command.startBrowser,
                 Command.startVideo, Command.capturePhoto, Command.launchApp)) {
             assertEquals(command.name(), Category.PAID_FEATURE, command.category);
-            assertFalse(permits(true, command, () -> new Access(true, true, true, false)));
+            assertTrue(permits(true, command, () -> new Access(true, true, true, false)));
         }
     }
     @Test public void friendQrAndClipboardCodeCommandsHaveNoCallableClassificationOrExport() throws Exception {

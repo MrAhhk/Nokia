@@ -1,0 +1,3 @@
+# Copy to ads.properties only when preparing a production ad build.
+# Verify publisher readiness, privacy declarations and paid entitlements first.
+rolloutEnabled=false

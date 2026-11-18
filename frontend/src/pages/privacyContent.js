@@ -25,6 +25,10 @@ export const privacySections = [
     "If you enable notification access, Nokia Launcher uses the active notification count and application identity for its status indicator. Although Android's notification-access setting grants broader access, this feature does not extract or store sender names, message bodies, images, conversation history or reply actions. It does not use notification access to obtain SMS or call-log data. Notification status information is not uploaded to the developer. You can revoke notification access in Android Settings."
   ],
   [
+    "Advertising in the free version",
+    "The free version may show Google AdMob banner ads in the app drawer, Contacts, Settings and dialing screens, and full-screen ads with a skip or close control: an interstitial after some returns to Home and an app-open ad after some unlocks that land on the launcher. No ad is shown on the lock screen. A verified paid or gifted ad-free entitlement suppresses ad requests, and no ad is requested until Google Play has confirmed that no purchase applies. Google Mobile Ads and Google's User Messaging Platform (UMP) process ad delivery and applicable privacy choices. When an ad is requested, the Google Mobile Ads SDK automatically collects and shares IP address (which may indicate general location), app and ad interactions, diagnostic information, and device or account identifiers such as the Android advertising ID or app set ID when available. Google uses this information for advertising, analytics and fraud prevention. We do not send your contact names or numbers, dialed number, keyboard input, installed-app inventory or Accessibility screen content as ad-targeting data. Privacy choices are presented when required, and a privacy-options entry appears in Settings when available. See https://policies.google.com/privacy and https://support.google.com/admob/answer/6128543."
+  ],
+  [
     "Purchases and service providers",
     "When billing is enabled, Google Play processes payments and RevenueCat validates purchase tokens and transaction information, manages subscription or Lifetime access and restores purchases. RevenueCat uses an SDK-generated anonymous app-user identifier, purchase history and status, and technical information such as app/SDK and operating-system information. Network requests also expose normal connection information to the receiving service. Nokia Launcher does not ask you to enter card details and does not send contact lists, SMS text, keyboard input or Accessibility screen content to RevenueCat. Purchase records can be available to the developer through RevenueCat for access management and support. See https://www.revenuecat.com/privacy and https://policies.google.com/privacy."
   ],
@@ -38,11 +42,11 @@ export const privacySections = [
   ],
   [
     "Sharing and security",
-    "We do not sell personal information or use keyboard input, installed-app inventory or Accessibility content for advertising. Purchase validation and optional security checks involve the providers described above; the app is not entirely offline. On-device data is protected by Android's security controls. Provider requests use their secure service connections. No storage or transmission method is perfectly secure."
+    "We do not sell personal information or use keyboard input, installed-app inventory or Accessibility content for advertising. The free version uses Google's ad services as described above; Google receives data from its SDK for ad delivery, analytics and fraud prevention. Purchase validation and optional security checks involve the providers described above; the app is not entirely offline. On-device data is protected by Android's security controls. Provider requests use their secure service connections. No storage or transmission method is perfectly secure."
   ],
   [
     "Changes to this policy",
-    "We update this policy when data practices change. Changes to Accessibility use require an updated disclosure and renewed consent. Last updated: 27 October 2026. Policy version: 2.2."
+    "We update this policy when data practices change. Changes to Accessibility use require an updated disclosure and renewed consent. Last updated: 18 November 2026. Policy version: 2.3."
   ]
 ];
 

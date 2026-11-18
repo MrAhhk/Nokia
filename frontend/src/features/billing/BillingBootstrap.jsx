@@ -7,7 +7,6 @@ import { BillingContext } from './BillingContext';
 import BillingUiBoundary from './BillingUiBoundary';
 import BillingRecoveryFrame from './BillingRecoveryFrame';
 export { default as BillingUiBoundary } from './BillingUiBoundary';
-const BillingEntry = lazy(() => import('./BillingEntry'));
 const BillingDumbModeRecovery = lazy(() => import('./BillingDumbModeRecovery'));
 
 // Keep the original evidence across retries, StrictMode and subsequent Home remounts.
@@ -16,11 +15,6 @@ const originalEvidence = new WeakMap();
 function captureOnce(root) {
   if (!originalEvidence.has(root)) originalEvidence.set(root, serializeBillingLegacyEvidence(root));
   return originalEvidence.get(root);
-}
-
-function CommittedSurface({ children, onReady }) {
-  useLayoutEffect(onReady, [onReady]);
-  return children;
 }
 
 export default function BillingBootstrap({ children }) {
@@ -41,9 +35,7 @@ export default function BillingBootstrap({ children }) {
   const supportLock = useRef(false);
   const [supportText, setSupportText] = useState(null);
   const [supportFailed, setSupportFailed] = useState(false);
-  const [onboardingFinished, setOnboardingFinished] = useState(false);
   const [dumbModeRecovery, setDumbModeRecovery] = useState(false);
-  const finishOnboarding = useCallback(() => setOnboardingFinished(true), []);
   const healthySignaled = useRef(false);
   const signalHealthy = useCallback(() => {
     if (healthySignaled.current) return;
@@ -52,10 +44,9 @@ export default function BillingBootstrap({ children }) {
     // an entire expensive first hardware-frame paint before native can reveal it.
     Promise.resolve().then(() => billingShellReady()).catch(() => {});
   }, []);
-  const entryPending = surface === 'recovery' && billingView?.legacy.status === 'ineligible' && billingView.legacy.persisted;
   useLayoutEffect(() => {
-    if (surface !== 'loading' && !entryPending) signalHealthy();
-  }, [surface, entryPending, signalHealthy]);
+    if (surface !== 'loading') signalHealthy();
+  }, [surface, signalHealthy]);
 
   useLayoutEffect(() => {
     let active = true;
@@ -68,7 +59,7 @@ export default function BillingBootstrap({ children }) {
     restoreLock.current = false; setRestoring(false);
     const recovery = () => {
       // Failed transport is not a revocation; native access/expiry checks remain.
-      if (active && !initializedView.current?.access.full) setSurface('recovery');
+      if (active && !initializedView.current?.legacy.persisted && initializedView.current?.legacy.status !== 'eligible') setSurface('recovery');
     };
     const apply = (raw, authoritative = false) => {
       if (!active) return;
@@ -96,10 +87,8 @@ export default function BillingBootstrap({ children }) {
       initializedView.current = view;
       setBillingView(view);
       clearTimeout(deadline);
-      // Paid access does not authorize startup writers before the local decision
-      // is sealed. Established legacy evidence alone may allow a full session
-      // when the native eligible seal could not be persisted.
-      setSurface(view.access.full && (view.legacy.persisted || view.legacy.status === 'eligible') ? 'launcher' : 'recovery');
+      // Both free and ad-free launch after the local decision is sealed.
+      setSurface(view.legacy.persisted || view.legacy.status === 'eligible' ? 'launcher' : 'recovery');
     };
     applyLatest.current = apply;
     const readSnapshot = async () => {
@@ -211,15 +200,6 @@ export default function BillingBootstrap({ children }) {
     return <BillingUiBoundary fallback={framedRecovery}><Suspense fallback={framedRecovery}>
       <BillingDumbModeRecovery onExit={() => setDumbModeRecovery(false)} />
     </Suspense></BillingUiBoundary>;
-  }
-  // A persisted first native decision precedes any onboarding preference writer.
-  // Disabled/paid/legacy/IME paths never load the payment frame feature.
-  if (surface === 'recovery' && billingView?.legacy.status === 'ineligible' && billingView.legacy.persisted) {
-    return <BillingUiBoundary fallback={framedRecovery}><Suspense fallback={null}><CommittedSurface onReady={signalHealthy}><BillingEntry billingView={billingView}
-      onboardingFinished={onboardingFinished} onCompleteOnboarding={finishOnboarding}
-      onDumbModeRecovery={() => setDumbModeRecovery(true)}
-      onBillingView={raw => applyLatest.current?.(raw, true)}
-      onRetryInitialization={() => setAttempt(value => value + 1)} /></CommittedSurface></Suspense></BillingUiBoundary>;
   }
   return framedRecovery;
 }

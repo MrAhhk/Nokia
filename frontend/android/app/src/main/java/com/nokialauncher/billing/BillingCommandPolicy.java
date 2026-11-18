@@ -2,8 +2,9 @@ package com.nokialauncher.billing;
 
 import java.util.function.Supplier;
 
-/** Audited launcher bridge classification. These exemptions are narrow operations, not
- * a second full-access grant. Billing recovery retains its existing host/input guards.
+/** Audited launcher bridge classification. PAID_FEATURE is the historical enum name;
+ * launcher features are now available on both free and ad-free sealed sessions.
+ * Billing recovery retains its existing host/input guards.
  * New bridge exports must be classified explicitly; the source coverage test enforces it.
  * Settings/Home/dialer/flashlight remain system escape/utility operations.
  * Native Dumb Mode exit retains its owner/session-bound challenge even after paid access ends.
@@ -11,7 +12,7 @@ import java.util.function.Supplier;
 public final class BillingCommandPolicy {
     private BillingCommandPolicy() { }
     public enum Category { BILLING_RECOVERY, DUMB_MODE_RECOVERY, CLEANUP,
-        SYSTEM_SAFETY, PREPAYMENT_SETUP, IME_AND_FEEDBACK, PAID_FEATURE, RETIRED }
+        SYSTEM_SAFETY, PREPAYMENT_SETUP, IME_AND_FEEDBACK, ADVERTISING, PAID_FEATURE, RETIRED }
     public enum Command {
         getBillingBootstrapPolicy(Category.BILLING_RECOVERY),
         initializeBilling(Category.BILLING_RECOVERY),
@@ -26,6 +27,12 @@ public final class BillingCommandPolicy {
         trialStart(Category.BILLING_RECOVERY),
         openBillingManagement(Category.BILLING_RECOVERY),
         openBillingRecovery(Category.BILLING_RECOVERY),
+        showLauncherBanner(Category.ADVERTISING),
+        hideLauncherBanner(Category.ADVERTISING),
+        reportHomeReturn(Category.ADVERTISING),
+        setFullScreenAdsAllowed(Category.ADVERTISING),
+        getAdPrivacyOptionsStatus(Category.ADVERTISING),
+        showAdPrivacyOptions(Category.ADVERTISING),
         getDumbModeState(Category.DUMB_MODE_RECOVERY),
         getDumbModeApps(Category.PAID_FEATURE),
         prepareDumbMode(Category.PAID_FEATURE),
@@ -131,6 +138,6 @@ public final class BillingCommandPolicy {
         if (command.category != Category.PAID_FEATURE) return true;
         Access access = latest.get();
         return access != null && access.packagedHome && access.localDecisionSealed
-                && access.legacyPersistedOrEligible && access.full;
+                && access.legacyPersistedOrEligible;
     }
 }

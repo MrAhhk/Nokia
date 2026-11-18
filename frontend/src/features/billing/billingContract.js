@@ -93,5 +93,19 @@ export function selectBillingUi(value) {
   const validated = validateBillingView(value);
   if (!validated.ok) return Object.freeze({ surface: 'recovery', checkout: false, restore: false, manage: false, existingFriendRecovery: true, nativeRecovery: true });
   const v = validated.value;
-  return Object.freeze({ surface: v.access.full ? 'launcher' : 'billing', ...v.capabilities });
+  return Object.freeze({ surface: v.legacy.persisted || v.legacy.status === 'eligible' ? 'launcher' : 'recovery', ...v.capabilities });
+}
+
+const AD_BLOCKING_ISSUES = Object.freeze(['pending', 'uncertain', 'unknown_subscription', 'verification', 'storage']);
+/** Presentation gate: reserve ad slots / allow full-screen ads only for a possibly-free user. Never a buyer
+ * (Lifetime, subscription, billing problem), an early installer (legacy gift or unresolved install history) or a
+ * pending/uncertain purchase. Native AdEntitlement is the authority and additionally requires a completed
+ * Google Play read before any ad request or display; until then a reserved slot shows the web fallback. */
+export function selectAdsEligible(view) {
+  if (!view?.access || !view?.legacy || !view?.store) return false;
+  if (view.access.full) return false;
+  if (view.legacy.status !== 'ineligible' || view.legacy.persisted !== true) return false;
+  if (view.store.lifetimeActive || view.store.subscriptionActive || view.store.billingProblem) return false;
+  if (view.unresolvedPurchase) return false;
+  return !AD_BLOCKING_ISSUES.includes(view.issue);
 }

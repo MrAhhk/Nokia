@@ -92,3 +92,4 @@ frontend/node_modules/.cache/default-development/6.pack
 **/.test-temp/
 frontend/sc_tmp.png
 worker/node_modules/@cloudflare/workerd-windows-64/bin/workerd.exe
+frontend/android/app/build/intermediates/intermediary_bundle/release/packageReleaseBundle/intermediary-bundle.aab

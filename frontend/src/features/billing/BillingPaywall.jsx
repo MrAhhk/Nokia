@@ -7,7 +7,6 @@ import { validateBillingView } from './billingContract';
 import './billing.css';
 import { ArrowUpRight, Check, ShieldCheck, CircleHelp, KeyRound, Phone, Settings, Home, Keyboard, RotateCcw } from 'lucide-react';
 import { billingOffer, DUMBPHONE_COMPARISON } from './billingOffer';
-import { startTrial } from './trialFlow';
 
 const PLANS = ['lifetime', 'monthly', 'yearly'];
 const LABELS = { monthly: 'Monthly', yearly: 'Yearly', lifetime: 'Lifetime' };
@@ -26,13 +25,8 @@ const BillingPaywall = forwardRef(function BillingPaywall({ billingView, onBilli
   const view = checked.ok ? checked.value : null;
   const gift = view?.access.sources.includes('legacyDevice');
   const lifetime = view?.access.sources.includes('storeLifetime');
-  const trialPhase = view?.trial?.phase;
-  const trialSource = Boolean(view?.access.sources.includes('trial'));
-  // The trial banner takes the intro line's slot, and the ended-trial message reuses the title and that line,
-  // so neither ever pushes the prices down.
-  const trialOffer = trialPhase === 'eligible' && !view?.access.full;
-  const trialEnded = trialPhase === 'expired' && !view?.access.full;
-  const [page, setPage] = useState(() => initialPage === 'management' || gift || lifetime ? 'management' : 'plans');
+  // A free user always lands on the offer; only confirmed ad-free access opens its management page.
+  const [page, setPage] = useState(() => gift || lifetime || (initialPage === 'management' && view?.access.full) ? 'management' : 'plans');
   const [selection, setSelection] = useState(null);
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -161,12 +155,8 @@ const BillingPaywall = forwardRef(function BillingPaywall({ billingView, onBilli
     }
   };
   const refreshPrices = () => run(async () => { publish(await refreshBillingCatalog()); }, 'Prices could not be loaded. Check your connection, then retry.');
-  const startFreeTrial = () => run(async () => {
-    const result = await startTrial();
-    if (!alive.current) return;
-    publish(result.view);
-    if (result.outcome !== 'started') setMessage('Free trial is not available on this device. Choose a plan to continue.');
-  }, 'The free trial could not start. Please try again.');
+  // Declining is a complete answer: the launcher stays fully usable with ads.
+  const continueFree = () => { if (onExit) onExit(); else go('recovery'); };
   const choose = plan => {
     const current = latest.current?.catalog.find(item => item.key === plan);
     setSelection({ plan, revision: current?.catalogRevision || null }); setAccepted(false); setMessage(''); go('details');
@@ -238,7 +228,7 @@ const BillingPaywall = forwardRef(function BillingPaywall({ billingView, onBilli
       // The shared keypad emits logical presses rather than browser repeat flags.
       // A fast repeated centre press may select, but must never also charge.
       const now = Date.now(); if (now - lastSelect.current < 450) return true; lastSelect.current = now;
-      const target = controls.includes(document.activeElement) ? document.activeElement : controls.includes(focusTarget.current) ? focusTarget.current : controls.find(node => node.dataset.primary) || controls[0];
+      const target = controls.includes(document.activeElement) ? document.activeElement : controls.includes(focusTarget.current) ? focusTarget.current : controls.find(node => node.dataset.primary || node.dataset.keyDefault) || controls[0];
       keyActivating.current = true;
       try { target?.click(); } finally { keyActivating.current = false; }
       return true;
@@ -266,28 +256,24 @@ const BillingPaywall = forwardRef(function BillingPaywall({ billingView, onBilli
     } }}>
     <header className="billing-lcd__header"><span>Nokia Launcher</span><span><ShieldCheck size={13} aria-hidden="true" />Google Play</span></header>
     <div className="billing-lcd__body">
-      <h2 ref={heading} tabIndex={-1}>{effectivePage === 'plans' ? (trialEnded ? 'Make it yours.' : 'Keep the calm.') : effectivePage === 'details' ? `${LABELS[selection?.plan]} plan` : effectivePage === 'status' ? statusTitle : effectivePage === 'support' ? 'Support' : effectivePage === 'recovery' ? 'Android recovery' : effectivePage === 'help' ? 'A little help?' : effectivePage === 'gift' ? 'Your tester gift.' : view?.access.full ? 'You’re all set.' : 'Your access'}</h2>
+      <h2 ref={heading} tabIndex={-1}>{effectivePage === 'plans' ? 'Remove ads forever' : effectivePage === 'details' ? `${LABELS[selection?.plan]} plan` : effectivePage === 'status' ? statusTitle : effectivePage === 'support' ? 'Support' : effectivePage === 'recovery' ? 'Android recovery' : effectivePage === 'help' ? 'A little help?' : effectivePage === 'gift' ? 'Your tester gift.' : view?.access.full ? 'Ad-free is active' : 'Ad-free status'}</h2>
       {view?.issue === 'product_unavailable' && <p role="alert" className="billing-lcd__notice">Google Play could not offer this plan. Check your Play account and availability.</p>}
       {effectivePage === 'plans' && <>
-        {trialOffer ? <div className="billing-lcd__trial" role="group" aria-label="Free trial offer">
-          <em>Try every feature</em>
-          <strong>3-day free trial</strong>
-          <span>No card required. No auto-renewal.</span>
-          <button data-primary disabled={busy} onClick={startFreeTrial}>Start free trial<ArrowUpRight aria-hidden="true" size={16} /></button>
-        </div> : <p className="billing-lcd__intro" data-trial-ended={trialEnded || undefined}>{trialEnded ? 'Your free trial has ended.' : 'Every plan includes all features.'}</p>}
+        <p className="billing-lcd__intro">Every feature stays free. Pay once, no ads ever.</p>
+        <button className="billing-lcd__continue-free" onClick={continueFree}>Continue for free</button>
+        {lifetimeOffer && <p className="billing-lcd__comparison">{DUMBPHONE_COMPARISON.text}</p>}
         <div className="billing-lcd__plans">{PLANS.map(plan => {
           const row = view?.catalog.find(item => item.key === plan);
           const deal = billingOffer(row);
-          return <button key={plan} data-plan={plan} onClick={() => choose(plan)}>
-            <strong>{plan === 'lifetime' && <KeyRound aria-hidden="true" size={15} />}{LABELS[plan]}</strong>
+          return <button key={plan} data-plan={plan} data-key-default={plan === 'lifetime' || undefined} onClick={() => choose(plan)}>
+            <strong>{plan === 'lifetime' && <KeyRound aria-hidden="true" size={15} />}{LABELS[plan]}{plan === 'lifetime' && <span className="billing-lcd__badge">Best value</span>}</strong>
             <span className="billing-lcd__amount" data-unavailable={!row?.available}>{price(row)}</span>
-            {deal && <div className="billing-lcd__discount"><del aria-label={`${deal.basis}: ${deal.referenceText}`}>{deal.referenceText}</del><b>{deal.percentText} off</b>{plan === 'yearly' && <em className="billing-lcd__discount-basis">vs 12 × $3.99/mo</em>}</div>}
-            <small>{plan === 'lifetime' ? 'Pay once. Keep every feature.' : plan === 'monthly' ? 'Per month · Auto-renews' : 'Per year · Auto-renews'}</small>{plan === 'yearly' && deal && <small className="billing-lcd__basis">vs 12 × $3.99 Monthly</small>}
-            {plan === 'lifetime' && <span className="billing-lcd__lifetime-cta">{deal ? 'Limited time offer' : 'Choose Lifetime'} <ArrowUpRight aria-hidden="true" size={17} /></span>}
+            {deal && <div className="billing-lcd__discount">{plan === 'lifetime' && <em className="billing-lcd__limited-tag">Limited time</em>}<del aria-label={`${deal.basis}: ${deal.referenceText}`}>{deal.referenceText}</del><b>{deal.percentText} off</b>{plan === 'yearly' && <em className="billing-lcd__discount-basis">vs 12 × $3.99/mo</em>}</div>}
+            <small>{plan === 'lifetime' ? 'Pay once. Remove ads for life.' : plan === 'monthly' ? 'Per month · Auto-renews' : 'Per year · Auto-renews'}</small>{plan === 'yearly' && deal && <small className="billing-lcd__basis">vs 12 × $3.99 Monthly</small>}
+            {plan === 'lifetime' && <span className="billing-lcd__lifetime-cta" aria-hidden="true"><ArrowUpRight size={18} /></span>}
           </button>;
         })}</div>
-        {lifetimeOffer && <p className="billing-lcd__comparison">{DUMBPHONE_COMPARISON.text}</p>}
-        <p className="billing-lcd__small">Subscriptions renew automatically. Cancel in Google Play.</p>
+        <p className="billing-lcd__small billing-lcd__renew-note">Subscriptions renew automatically. Cancel in Google Play.</p>
       </>}
       {effectivePage === 'help' && <><p>Already purchased, changing plans, or need a way back?</p><div className="billing-lcd__status-actions"><button disabled={busy} onClick={refreshPrices}>Retry prices</button>{restoreButton}<button disabled={escapeBusy.includes('manage')} onClick={manage}>Manage subscription</button>{recoveryLinks}<button onClick={() => go('gift')}>Tester gift instructions</button></div></>}
       {effectivePage === 'details' && <>
@@ -298,7 +284,7 @@ const BillingPaywall = forwardRef(function BillingPaywall({ billingView, onBilli
           {offer && <small>Save {offer.savingsText}{selection?.plan === 'yearly' ? ' vs 12 × $3.99 Monthly' : ''} · Limited time offer</small>}
         </div>
         {entry?.available && entry.periodText && <p className="billing-lcd__small billing-lcd__period">{entry.periodText}</p>}
-        <div className="billing-lcd__included"><Check size={14} aria-hidden="true" />Includes all launcher features.</div>
+        <div className="billing-lcd__included"><Check size={14} aria-hidden="true" />Removes ads. All launcher features stay free.</div>
         <p>{selection?.plan === 'lifetime' ? 'Pay once. Lifetime access through the Google Play account used for this purchase.' : 'This subscription automatically renews until you cancel it in Google Play.'}</p>
         {selection?.plan === 'lifetime' && <>
           <p>A Lifetime purchase does not cancel a subscription. Turn off renewal in Google Play, then check after returning before you buy.</p>
@@ -310,7 +296,7 @@ const BillingPaywall = forwardRef(function BillingPaywall({ billingView, onBilli
       </>}
       {effectivePage === 'status' && <>
         <div className="billing-lcd__state-icon" aria-hidden="true">{awaiting ? <RotateCcw size={26} strokeWidth={1.5} /> : <ShieldCheck size={26} strokeWidth={1.5} />}</div>
-        <p role="status">{awaiting ? view?.unresolvedPurchase?.stage === 'pending' ? 'Complete any pending payment in Google Play. Wait for confirmation before another purchase.' : view?.unresolvedPurchase && !ACTIVE.includes(view?.operation.state) && !busy ? idleUnconfirmedCopy : 'Checking your purchase with Google Play.' : view?.access.full ? 'Your access is confirmed.' : 'No access confirmed yet. Restore a previous purchase or review plans.'}</p>
+        <p role="status">{awaiting ? view?.unresolvedPurchase?.stage === 'pending' ? 'Complete any pending payment in Google Play. Wait for confirmation before another purchase.' : view?.unresolvedPurchase && !ACTIVE.includes(view?.operation.state) && !busy ? idleUnconfirmedCopy : 'Checking your purchase with Google Play.' : view?.access.full ? 'Ad-free status is confirmed.' : 'Ad-free status is not confirmed. You can keep using the free launcher.'}</p>
         <div className="billing-lcd__status-actions">
           {canReviewPlans && <button data-primary onClick={() => go('plans')}>Review plans</button>}
           <button data-primary={canReviewPlans ? undefined : true} disabled={busy} onClick={checkPurchase}>Check purchase</button>{restoreButton}
@@ -322,7 +308,6 @@ const BillingPaywall = forwardRef(function BillingPaywall({ billingView, onBilli
         {view?.access.full && <div className="billing-lcd__access-mark" aria-hidden="true"><Check size={32} strokeWidth={1.5} /></div>}
         {gift && <p>Gift on this device. Clearing app data or changing devices can remove this local gift.</p>}
         {lifetime && <p>Lifetime purchase. Restore with the same Google Play account if you reinstall or change devices.</p>}
-        {trialSource && Number.isFinite(view.trial?.remainingHours) && <p>Free trial: about {view.trial.remainingHours} {view.trial.remainingHours === 1 ? 'hour' : 'hours'} of use left. No card was needed and nothing renews.</p>}
         {view?.store.subscriptionActive && <p>{LABELS[view.store.plan] || 'Subscription'}{view.store.renewState === 'off' && date(view.store.expiresAtMs) ? ` — Use until ${date(view.store.expiresAtMs)}.` : view.store.renewState === 'on' ? ' still renews in Google Play.' : ' — Renewal status is being confirmed.'}</p>}
         {view?.store.subscriptionActive && view.store.renewState === 'on' && date(view.store.expiresAtMs) && <p>Current period ends {date(view.store.expiresAtMs)}. Check Google Play for the next charge.</p>}
         {view?.store.renewState === 'on' && (gift || lifetime) && <p>Lifetime or a local gift does not cancel subscription renewal. Manage it in Google Play.</p>}

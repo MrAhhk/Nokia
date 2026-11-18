@@ -85,6 +85,27 @@ describe("contacts screen", () => {
   });
 });
 
+test.each(['menu', 'contacts', 'settings', 'dial'])('free %s reserves one banner slot and paid keeps the clock', currentView => {
+  const props = { currentView, menuItems: [], selectedIndex: 0, currentTime: new Date('2026-08-21T12:00:00'),
+    searchActive: false, searchQuery: '', dialActive: currentView === 'dial', dialNumber: '', deviceStatus: {} };
+  const free = renderToStaticMarkup(<Screen {...props} adsEligible />);
+  const paid = renderToStaticMarkup(<Screen {...props} adsEligible={false} />);
+  expect(free).toContain(`data-testid="banner-slot-${currentView}"`);
+  expect((free.match(/class="lcd-banner-slot"/g) || [])).toHaveLength(1);
+  expect(paid).not.toContain('class="lcd-banner-slot"');
+});
+
+test('dial uses the list clock and preserves the entered number outside the ad slot', () => {
+  const number = '1234567890'.repeat(30);
+  const markup = renderToStaticMarkup(<Screen currentView="home" dialActive dialNumber={number}
+    currentTime={new Date('2026-08-21T12:00:00')} deviceStatus={{}} adsEligible />);
+  expect(markup).toContain('class="lcd-banner-slot"');
+  expect(markup).toContain('class="lcd-list-time">12:00</div>');
+  expect(markup).toContain(`class="lcd-dial-number" aria-live="polite">${number}</div>`);
+  expect(markup.indexOf('class="lcd-dial-label"')).toBeGreaterThan(markup.indexOf('class="lcd-banner-slot"'));
+  expect(markup.indexOf('class="lcd-dial-number"')).toBeGreaterThan(markup.indexOf('class="lcd-dial-label"'));
+});
+
 describe("homescreen shortcuts long press", () => {
   test("triggers onAppLongPress on contextmenu or long press", () => {
     jest.useFakeTimers();

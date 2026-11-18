@@ -28,6 +28,10 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-5441692529715561~2039158671" />
+
         <activity
             android:name=".LauncherEntryActivity"
             android:excludeFromRecents="true"

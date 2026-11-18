@@ -119,13 +119,141 @@
 }
 
 .billing-lcd .billing-lcd__plans .billing-lcd__amount[data-unavailable=true], .billing-lcd .billing-lcd__price[data-unavailable=true] { font-size: 15px; line-height: 1.3; letter-spacing: 0; overflow-wrap: normal; }
-/* Free-trial offer: a solid ink block that replaces the intro line, so the prices start no lower than before. */
-.billing-lcd__trial { display: grid; gap: 2px; padding: 9px 12px 10px; margin: 0 0 6px; border-radius: 10px; background: var(--ink); color: var(--lcd); box-shadow: 3px 3px 0 color-mix(in srgb, var(--ink) 35%, transparent); }
-.billing-lcd__trial em { font: 700 10px/1.2 monospace; font-style: normal; letter-spacing: .16em; text-transform: uppercase; opacity: .85; }
-.billing-lcd__trial strong { font: 800 22px/1.05 var(--billing-display); letter-spacing: -.03em; }
-.billing-lcd__trial span { font: 500 11px/1.3 var(--billing-body); opacity: .9; }
-.nokia-launcher .billing-lcd .billing-lcd__trial button { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 8px; min-height: 40px; border: 0; border-radius: 8px; background: var(--lcd); color: var(--ink); font-weight: 800; }
-.billing-lcd__intro[data-trial-ended] { font-weight: 700; }
-.nokia-launcher[data-appearance="sidephone"] .billing-lcd__trial { gap: 1px; padding: 7px 9px 9px; margin-bottom: 6px; }
-.nokia-launcher[data-appearance="sidephone"] .billing-lcd__trial strong { font-size: 18px; }
-.nokia-launcher[data-appearance="sidephone"] .billing-lcd .billing-lcd__trial button { min-height: 34px; margin-top: 5px; }
+/* Declining the offer: full-width, centered, outlined with a light tint. Clearly a button, but the solid ink Lifetime card stays the strongest element. */
+.nokia-launcher .billing-lcd .billing-lcd__continue-free { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; margin: 0 0 6px; padding: 8px 12px; border: 2px solid var(--ink); border-radius: 8px; background: color-mix(in srgb, var(--ink) 12%, transparent); color: var(--ink); font: 800 16px/1.1 var(--billing-display); letter-spacing: -.01em; text-align: center; }
+.nokia-launcher[data-appearance="sidephone"] .billing-lcd .billing-lcd__continue-free { min-height: 40px; margin: 0 0 4px; font-size: 14px; }
+
+/* Offer page, 2026-11-18: Lifetime is the hero. Premium means depth and finish, not motion: a lit ink card,
+   an inset hairline, a printed drop shadow and one honest "Best value" mark. Everything fits the glass unscrolled. */
+.nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button[data-plan="lifetime"] {
+  position: relative; padding: 14px 14px 12px; border-radius: 12px; gap: 2px 8px;
+  background: radial-gradient(130% 110% at 100% 0%, color-mix(in srgb, var(--lcd) 26%, var(--ink)) 0%, var(--ink) 58%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lcd) 45%, transparent), inset 0 0 0 4px var(--ink),
+    inset 0 0 0 5px color-mix(in srgb, var(--lcd) 18%, transparent), 4px 4px 0 color-mix(in srgb, var(--ink) 38%, transparent);
+}
+.nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans [data-plan="lifetime"] strong { font-size: 17px; }
+.billing-lcd__badge { margin-left: 2px; padding: 2px 6px; border-radius: 999px; background: var(--lcd); color: var(--ink);
+  font: 800 9px/1.2 var(--billing-body); letter-spacing: .12em; text-transform: uppercase; }
+.billing-lcd[data-page="plans"] .billing-lcd__plans [data-plan="lifetime"] .billing-lcd__amount { font-size: 58px; font-weight: 900; line-height: 1; letter-spacing: -.055em; }
+.billing-lcd[data-page="plans"] .billing-lcd__plans [data-plan="lifetime"] .billing-lcd__discount { font-size: 13px; gap: 6px; }
+.billing-lcd[data-page="plans"] .billing-lcd__plans [data-plan="lifetime"] .billing-lcd__discount b { padding: 4px 7px; border: 0; border-radius: 4px; background: var(--lcd); color: var(--ink); font-size: 12px; font-weight: 800; }
+.billing-lcd[data-page="plans"] .billing-lcd__plans [data-plan="lifetime"] small { font-size: 12px; font-weight: 600; letter-spacing: .01em; }
+.billing-lcd[data-page="plans"] .billing-lcd__lifetime-cta { font-size: 11px; font-weight: 700; }
+.nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__continue-free { min-height: 54px; font-size: 18px; border-width: 2px;
+  background: color-mix(in srgb, var(--ink) 18%, transparent); box-shadow: 2px 2px 0 color-mix(in srgb, var(--ink) 30%, transparent); }
+@container (max-height: 700px) {
+  .billing-lcd[data-page="plans"] .billing-lcd__plans [data-plan="lifetime"] .billing-lcd__amount { font-size: 46px; }
+  .nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__continue-free { min-height: 46px; font-size: 16px; }
+  .nokia-launcher[data-appearance="sidephone"] .billing-lcd__plans [data-plan="lifetime"] .billing-lcd__amount { font-size: 32px; }
+  .nokia-launcher[data-appearance="sidephone"] .billing-lcd[data-page="plans"] .billing-lcd__continue-free { min-height: 40px; font-size: 14px; }
+}
+
+/* Fit the whole offer in the glass. Monthly/Yearly become compact two-column cards (name | price, then the
+   saving, then the renewal term); each card states "Auto-renews" and the details page shows the full terms before Buy. */
+.billing-lcd[data-page="plans"] .billing-lcd__body { gap: 5px; overflow-y: auto; }
+.nokia-launcher .billing-lcd[data-page="plans"] h2 { font-size: 26px; }
+.nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) {
+  grid-template-columns: minmax(0,1fr) auto; gap: 2px 6px; padding: 7px 9px; }
+.billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) strong { grid-column: 1; grid-row: 1; align-self: center; font-size: 14px; }
+.billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) .billing-lcd__amount { grid-column: 2; grid-row: 1; font-size: 21px; line-height: 1.05; }
+.billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) .billing-lcd__discount { grid-column: 1 / -1; gap: 4px; font-size: 10px; }
+.billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) .billing-lcd__discount b { font-size: 9px; padding: 1px 4px; }
+.billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) small { grid-column: 1 / -1; font-size: 10px; }
+.billing-lcd[data-page="plans"] .billing-lcd__plans .billing-lcd__basis,
+.billing-lcd[data-page="plans"] .billing-lcd__plans .billing-lcd__discount-basis { display: none; }
+.nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__continue-free { min-height: 50px; }
+
+/* Lifetime grid: label | arrow, price | saving stack, note across. The price never wraps. */
+.nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button[data-plan="lifetime"] { grid-template-columns: minmax(0,1fr) auto; }
+.billing-lcd[data-page="plans"] .billing-lcd__plans [data-plan="lifetime"] strong { grid-column: 1; grid-row: 1; white-space: nowrap; }
+.billing-lcd[data-page="plans"] .billing-lcd__plans [data-plan="lifetime"] .billing-lcd__lifetime-cta { grid-column: 2; grid-row: 1; justify-self: end; }
+.billing-lcd[data-page="plans"] .billing-lcd__plans [data-plan="lifetime"] .billing-lcd__amount { white-space: nowrap; font-size: min(58px, 15cqw); }
+.billing-lcd[data-page="plans"] .billing-lcd__plans [data-plan="lifetime"] .billing-lcd__discount { gap: 3px; }
+.billing-lcd__limited-tag { font: 800 9px/1.2 var(--billing-body); font-style: normal; letter-spacing: .12em; text-transform: uppercase; opacity: .85; }
+.billing-lcd[data-page="plans"] .billing-lcd__plans [data-plan="lifetime"] small { grid-row: 3; }
+@container (max-height: 880px) {
+  .billing-lcd[data-page="plans"] .billing-lcd__body { gap: 4px; }
+  .nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__continue-free { min-height: 46px; font-size: 17px; }
+  .billing-lcd[data-page="plans"] .billing-lcd__plans [data-plan="lifetime"] .billing-lcd__amount { font-size: min(52px, 14cqw); }
+  .nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button[data-plan="lifetime"] { padding: 9px 12px 8px; row-gap: 0; }
+  .nokia-launcher .billing-lcd[data-page="plans"] h2 { font-size: 24px; }
+  .billing-lcd[data-page="plans"] .billing-lcd__plans [data-plan="lifetime"] small { font-size: 11px; }
+  .nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) { padding: 6px 8px; }
+}
+@container (max-height: 800px) {
+  .billing-lcd[data-page="plans"] .billing-lcd__header { display: none; }
+  .nokia-launcher .billing-lcd[data-page="plans"] h2 { font-size: 22px; }
+  .nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__continue-free { min-height: 44px; font-size: 16px; }
+  .billing-lcd[data-page="plans"] .billing-lcd__plans [data-plan="lifetime"] .billing-lcd__amount { font-size: min(46px, 13cqw); }
+  .nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) { padding: 5px 8px; }
+}
+@container (max-height: 700px) {
+  /* Very short glass: keep every price, both choices and the renewal terms; drop only restated copy. */
+  .nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__intro,
+  .billing-lcd[data-page="plans"] .billing-lcd__plans [data-plan="lifetime"] small { display: none; }
+  .nokia-launcher .billing-lcd[data-page="plans"] h2 { font-size: 20px; }
+  .nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__continue-free { min-height: 40px; font-size: 15px; }
+  .billing-lcd[data-page="plans"] .billing-lcd__plans [data-plan="lifetime"] .billing-lcd__amount { font-size: min(40px, 11cqw); }
+}
+/* The renewal terms stay on the offer page at every size (subscription disclosure). */
+.nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__renew-note { font-size: 9px; line-height: 1.25; }
+.nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__continue-free { min-height: 48px; }
+@container (max-height: 880px) {
+  .nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__continue-free { min-height: 42px; }
+  .billing-lcd[data-page="plans"] .billing-lcd__plans [data-plan="lifetime"] .billing-lcd__amount { font-size: min(50px, 13.5cqw); }
+}
+@container (max-height: 800px) {
+  .nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__continue-free { min-height: 40px; }
+}
+.billing-lcd[data-page="plans"] .billing-lcd__body { padding-bottom: 0; }
+@container (max-height: 880px) { .billing-lcd[data-page="plans"] .billing-lcd__plans { gap: 4px; } }
+
+/* Robust to any launcher font (VT323 and other wide faces) and to a missing Play price (2026-11-18, OPPO CPH2237).
+   Names never shrink below their own width; an unavailable price is short body text on its own row, never a hero figure. */
+.billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) strong { min-width: max-content; }
+.billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) .billing-lcd__amount { min-width: 0; text-align: right; }
+.billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) .billing-lcd__amount[data-unavailable="true"],
+.billing-lcd[data-page="plans"] .billing-lcd__plans [data-plan="lifetime"] .billing-lcd__amount[data-unavailable="true"] {
+  grid-column: 1 / -1; grid-row: 2; white-space: normal; text-align: left; font-size: 13px; font-weight: 700; line-height: 1.25; letter-spacing: 0; }
+
+/* Bigger price cards (owner, 2026-11-18): use the glass's spare height for all three plans. */
+.nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) { padding: 10px 11px; gap: 4px 6px; }
+.nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) strong { font-size: 16px; }
+.nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) .billing-lcd__amount { font-size: min(28px, 7.4cqw); }
+.nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) .billing-lcd__discount { font-size: 11px; }
+.nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) small { font-size: 11px; }
+.nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button[data-plan="lifetime"] { padding: 14px 15px 13px; }
+.nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans [data-plan="lifetime"] strong { font-size: 19px; }
+.nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans [data-plan="lifetime"] .billing-lcd__amount:not([data-unavailable="true"]) { font-size: min(64px, 17cqw); }
+@container (max-height: 880px) {
+  .nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans [data-plan="lifetime"] .billing-lcd__amount:not([data-unavailable="true"]) { font-size: min(60px, 16.5cqw); }
+}
+@container (max-height: 820px) {
+  .nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) { padding: 7px 10px; gap: 2px 6px; }
+  .nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) .billing-lcd__amount { font-size: min(27px, 7.2cqw); }
+  .nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button[data-plan="lifetime"] { padding: 10px 13px 9px; }
+  .nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans [data-plan="lifetime"] strong { font-size: 18px; }
+  .nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans [data-plan="lifetime"] .billing-lcd__amount:not([data-unavailable="true"]) { font-size: min(56px, 15.5cqw); }
+  .billing-lcd[data-page="plans"] .billing-lcd__plans { gap: 3px; }
+}
+/* Subscription cards stack name over price so no font can make them collide (OPPO, default font: "Monthl$1.99"). */
+.nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) { grid-template-columns: minmax(0,1fr); }
+.nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) strong { grid-column: 1; grid-row: 1; min-width: 0; }
+.nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) .billing-lcd__amount { grid-column: 1; grid-row: 2; text-align: left; white-space: nowrap; font-size: min(32px, 8.6cqw); line-height: 1; }
+.nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) .billing-lcd__amount[data-unavailable="true"] { white-space: normal; font-size: 13px; line-height: 1.25; }
+.nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) .billing-lcd__discount { grid-row: 3; }
+.nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) small { grid-row: 4; }
+@container (max-height: 820px) {
+  /* Short glass: the title and "Continue for free" already say it stays free; give the room to the prices. */
+  .nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__intro { display: none; }
+  .nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) { row-gap: 1px; }
+  .nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) .billing-lcd__amount { font-size: min(30px, 8.2cqw); }
+}
+@container (max-height: 820px) {
+  .nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) .billing-lcd__amount { font-size: min(32px, 8.6cqw); }
+  .nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button[data-plan="lifetime"] { padding: 10px 14px 9px; }
+  .nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) { padding: 5px 8px 6px; }
+  .nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans [data-plan="lifetime"] .billing-lcd__amount:not([data-unavailable="true"]) { font-size: min(58px, 16cqw); }
+}
+/* Each subscription card keeps its full "Auto-renews" term on one line. */
+.nokia-launcher .billing-lcd[data-page="plans"] .billing-lcd__plans button:not([data-plan="lifetime"]) small { white-space: nowrap; font-size: min(11px, 2.85cqw); }

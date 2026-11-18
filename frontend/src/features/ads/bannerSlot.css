@@ -1,0 +1,26 @@
+.nokia-launcher .lcd-list-screen--ad .lcd-banner-slot,
+.nokia-launcher .lcd-dial-screen--ad .lcd-banner-slot {
+  display: flex;
+  min-width: 0;
+  min-height: 50px;
+  /* Span the full LCD width (past its inner padding): wider slots receive more banner demand. */
+  margin-inline: -10px;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.nokia-launcher .lcd-list-screen--ad {
+  grid-template-rows: 20px 54px auto minmax(0, 1fr) var(--ui-footer-row);
+}
+
+.nokia-launcher .lcd-dial-screen--ad {
+  grid-template-rows: 20px 54px 48px minmax(0, 1fr) 1px var(--ui-footer-row);
+}
+
+.nokia-launcher .lcd-dial-screen--ad .lcd-dial-label { padding-top: 10px; }
+
+@media (max-height: 700px) {
+  .nokia-launcher .lcd-list-screen--ad { gap: 3px; }
+  .nokia-launcher .lcd-dial-screen--ad { gap: 3px; }
+}

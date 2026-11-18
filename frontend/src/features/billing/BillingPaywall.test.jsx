@@ -78,7 +78,7 @@ afterEach(() => { act(() => root.unmount()); container.remove(); });
 
 test('features Lifetime while retaining three plans with actual catalog prices and requires selection before a separate purchase action', async () => {
   api.getBillingSnapshot.mockResolvedValue(busyView());
-  await render(view()); expect(container.textContent).toContain('Every plan includes all features'); expect(container.textContent).toContain('TEST 4.99');
+  await render(view()); expect(container.textContent).toContain('Every feature stays free. Pay once, no ads ever.'); expect(container.textContent).toContain('TEST 4.99');
   expect(container.querySelector('[aria-pressed=true]')).toBeNull(); expect(api.purchaseBillingPlan).not.toHaveBeenCalled();
   await click('Monthly'); expect(button('Buy')).toBeDefined(); expect(api.purchaseBillingPlan).not.toHaveBeenCalled();
   await click('Buy'); expect(api.purchaseBillingPlan).toHaveBeenCalledWith({ plan: 'monthly', catalogRevision: 'synthetic-catalog-v1', acceptedImmediateCharge: false });
@@ -107,7 +107,7 @@ test('a double purchase tap makes only one request; absence from a snapshot neve
   await render(view()); await click('Monthly'); const buy = button('Buy'); await act(async () => { buy.click(); buy.click(); });
   expect(api.purchaseBillingPlan).toHaveBeenCalledTimes(1); await act(async () => done({ operationId: 'buy-1' }));
   await render(view({ sequence: 2 })); expect(container.textContent).toContain('Waiting for Google Play'); expect(button('Buy')).toBeUndefined();
-  api.getBillingSnapshot.mockResolvedValue(view({ sequence: 3 })); await click('Check purchase'); expect(container.textContent).toContain('Purchase checked'); expect(container.textContent).toContain('No access confirmed');
+  api.getBillingSnapshot.mockResolvedValue(view({ sequence: 3 })); await click('Check purchase'); expect(container.textContent).toContain('Purchase checked'); expect(container.textContent).toContain('Ad-free status is not confirmed');
 });
 test.each(['monthly', 'lifetime'])('pending %s journal blocks checkout and retains order-history recovery', async plan => {
   const pending = view({ capabilities: { ...fixture.capabilities, checkout: false }, unresolvedPurchase: { id: 'pending-1', plan, stage: 'pending' }, issue: 'pending' }); api.getBillingSnapshot.mockResolvedValue(pending);
@@ -123,10 +123,10 @@ test('Restore releases its local wait after its observed running operation becom
   await render(view()); await click('Restore purchases'); expect(container.textContent).toContain('Waiting for Google Play');
   expect(api.purchaseBillingPlan).not.toHaveBeenCalled();
   await render(view({ sequence: 2 }));
-  expect(container.textContent).toContain('Restore checked'); expect(container.textContent).toContain('No access confirmed'); expect(button('Restore purchases').disabled).toBe(false);
+  expect(container.textContent).toContain('Restore checked'); expect(container.textContent).toContain('Ad-free status is not confirmed'); expect(button('Restore purchases').disabled).toBe(false);
   expect(button('Review plans').hasAttribute('data-primary')).toBe(true);
   await click('Review plans');
-  expect(container.textContent).toContain('Keep the calm.');
+  expect(container.textContent).toContain('Remove ads');
   expect(api.purchaseBillingPlan).not.toHaveBeenCalled();
   expect(api.reconcileBillingPurchase).not.toHaveBeenCalled();
 });
@@ -187,10 +187,10 @@ test('a lost purchase acknowledgement keeps recovery and cannot trigger another 
   expect(api.purchaseBillingPlan).toHaveBeenCalledTimes(1); expect(api.reconcileBillingPurchase).toHaveBeenCalledTimes(1);
 });
 test('fast Restore completion publishes actual native IDLE and releases only the local wait', async () => {
-  await render(view()); await click('Restore purchases'); expect(container.textContent).toContain('Restore checked'); expect(container.textContent).toContain('No access confirmed'); expect(button('Restore purchases').disabled).toBe(false);
+  await render(view()); await click('Restore purchases'); expect(container.textContent).toContain('Restore checked'); expect(container.textContent).toContain('Ad-free status is not confirmed'); expect(button('Restore purchases').disabled).toBe(false);
 });
 test('fast canceled checkout publishes actual native IDLE without claiming purchase success or granting rights', async () => {
-  await render(view()); await click('Monthly'); await click('Buy'); expect(container.textContent).toContain('Purchase checked'); expect(container.textContent).toContain('No access confirmed'); expect(button('Buy')).toBeUndefined();
+  await render(view()); await click('Monthly'); await click('Buy'); expect(container.textContent).toContain('Purchase checked'); expect(container.textContent).toContain('Ad-free status is not confirmed'); expect(button('Buy')).toBeUndefined();
   await click('Back'); expect(button('Monthly')).toBeDefined();
 });
 test('a matched Play product rejection releases the local wait and explains availability without granting access', async () => {
@@ -254,10 +254,28 @@ test('USD offer is prominent without changing catalog price, and annual comparis
   await render(view({catalog}));
   expect(container.querySelector('.billing-lcd__plans button').dataset.plan).toBe('lifetime');
   expect(container.textContent).toContain('81.5% off');
-  expect(container.textContent).toContain('Limited time offer');
+  expect(container.textContent).toContain('Limited time');
   await click('Yearly');
   expect(container.querySelector('.billing-lcd__price').textContent).toBe('$4.99');
   expect(container.textContent).toContain('89.6% off');
   expect(container.textContent).toContain('vs 12 × $3.99 Monthly');
   expect(api.purchaseBillingPlan).not.toHaveBeenCalled();
+});
+
+test('free users opened from Settings see Remove ads forever with prices, and Continue for free returns without charging', async () => {
+  const onExit = jest.fn();
+  await act(async () => root.render(<BillingPaywall ref={ref} billingView={view()} onBillingView={publish} initialPage="management" onExit={onExit} keypadFeedback={false} />));
+  expect(container.querySelector('h2').textContent).toBe('Remove ads forever');
+  expect(container.textContent).toContain('TEST 5.55'); expect(container.textContent).toContain('TEST 1.99'); expect(container.textContent).toContain('TEST 4.99');
+  expect(container.textContent).not.toMatch(/trial/i);
+  await click('Continue for free');
+  expect(onExit).toHaveBeenCalledTimes(1); expect(api.purchaseBillingPlan).not.toHaveBeenCalled();
+});
+
+test('the centre key opens Lifetime by default without styling its card as a centred primary button', async () => {
+  await render(view());
+  const lifetime = container.querySelector('[data-plan="lifetime"]');
+  expect(lifetime.hasAttribute('data-primary')).toBe(false);
+  await act(async () => ref.current.handleKey('SELECT'));
+  expect(container.querySelector('h2').textContent).toBe('Lifetime plan');
 });

@@ -67,24 +67,23 @@ test('bootstrap failure keeps native cached Home, but a definitive update can re
   api.initializeBilling.mockRejectedValue(new Error('SDK unavailable'));
   await mount();
   expect(home()).toBe(true);
-  await emit(view(false, 1));
+  await emit(unsealed(1));
   expect(home()).toBe(false);
 });
 
 test('support diagnostics are shown only on explicit input and do not change access', async () => {
-  api.initializeBilling.mockResolvedValue(view());
+  api.initializeBilling.mockResolvedValue(unsealed());
   api.getBillingSupportSummary.mockResolvedValue({ text: 'Support ID: unavailable\nVersion: 1.2.6' });
   await mount();
   expect(api.getBillingSupportSummary).not.toHaveBeenCalled();
-  const help = [...container.querySelectorAll('button')].find(node => node.textContent === 'Help & options');
-  if (help) await act(async () => help.click());
-  const button = [...container.querySelectorAll('button')].find(item => item.textContent === 'Support');
+  const button = [...container.querySelectorAll('button')].find(item => item.textContent === 'Support details');
   await act(async () => button.click());
   expect(container.textContent).toContain('Support ID: unavailable');
   expect(container.textContent).toContain('Nothing is sent automatically');
   expect(home()).toBe(false);
 });
 const view = (full = false, sequence = 0, epoch = 'process-a') => ({ ...fixture, controllerEpoch: epoch, sequence, access: { full, sources: full ? ['legacyDevice'] : [] } });
+const unsealed = (sequence = 0, epoch = 'process-a') => ({ ...view(false, sequence, epoch), legacy: { status: 'needs_recovery', persisted: false } });
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 let root, container, listeners, removals;
 beforeEach(() => {
@@ -105,25 +104,13 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); jest.useRealTimers(); jest.restoreAllMocks(); });
 const mount = async (element = <App />) => act(async () => root.render(element));
-test('sealed new installation sees the complete guide then the real payment frame without mounting Home writers', async () => {
+test('sealed free installation opens Home without a paywall', async () => {
   localStorage.removeItem(ONBOARDING_KEY);
   await mount();
-  expect(container.querySelector('[data-testid="onboarding-guide"]')).not.toBeNull();
-  expect(container.querySelectorAll('[data-testid="nokia-launcher"]')).toHaveLength(1);
-  for (const stepId of ['welcome', 'dumb-mode', 'accessibility', 'setup']) {
-    expect(container.querySelector('[data-testid="nokia-launcher"]').dataset.guide).toBe(stepId);
-    // The payment screen must never appear, even for one frame, while the first-run guide is open.
-    expect(container.querySelector('.billing-lcd')).toBeNull();
-    await act(async () => container.querySelector('.onboarding-coach__next').click());
-  }
-  expect(container.querySelector('[data-testid="onboarding-guide"]')).toBeNull();
-  expect(container.querySelector('.billing-lcd')).not.toBeNull();
-  expect(container.textContent).toContain('Monthly'); expect(container.textContent).toContain('Yearly');
-  expect(container.textContent).toContain('Lifetime');
-  expect(home()).toBe(false); expect(localStorage.getItem('writer')).toBeNull();
+  expect(home()).toBe(true);
+  expect(localStorage.getItem('writer')).toBe('mounted');
+  expect(container.querySelector('.billing-lcd')).toBeNull();
   expect(api.purchaseBillingPlan).not.toHaveBeenCalled();
-  await emit({ ...view(true, 2), access: { full: true, sources: ['storeLifetime'] } });
-  expect(home()).toBe(true); expect(localStorage.getItem('writer')).toBe('mounted');
 });
 test('failed payment UI keeps independent Android recovery controls available', async () => {
   const log = jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -133,31 +120,21 @@ test('failed payment UI keeps independent Android recovery controls available', 
   await act(async () => container.querySelector('button').click());
   expect(escape).toHaveBeenCalledTimes(1); expect(home()).toBe(false); log.mockRestore();
 });
-test('first payment presentation requests missing prices once after SDK readiness without polling', async () => {
-  const initial = { ...view(), catalog: view().catalog.map(item => ({ ...item, available: false, priceText: '', periodText: '' })),
-    capabilities: { ...view().capabilities, checkout: false } };
-  api.initializeBilling.mockResolvedValue(initial);
-  api.refreshBillingCatalog.mockResolvedValue(view(false, 1));
-  await mount();
-  expect(api.refreshBillingCatalog).toHaveBeenCalledTimes(1);
-  expect(container.textContent).toContain('TEST 1.99'); expect(home()).toBe(false);
-  await emit(view(false, 2)); await emit(view(false, 3));
-  expect(api.refreshBillingCatalog).toHaveBeenCalledTimes(1); expect(api.purchaseBillingPlan).not.toHaveBeenCalled();
-});
 test('Restore acknowledgement cannot grant access; later verified native state opens Home', async () => {
   const pending = deferred(); api.restoreBillingPurchases.mockReturnValue(pending.promise);
+  api.initializeBilling.mockResolvedValue(unsealed());
   await mount(); expect(api.restoreBillingPurchases).not.toHaveBeenCalled();
   const button = [...container.querySelectorAll('button')].find(node => node.textContent === 'Restore purchases');
   expect(button).toBeDefined();
   await act(async () => { button.click(); button.click(); });
   expect(api.restoreBillingPurchases).toHaveBeenCalledTimes(1);
   expect(localStorage.getItem('writer')).toBeNull();
-  const busy = { ...view(false, 1), capabilities: { ...view().capabilities, restore: false, checkout: false },
+  const busy = { ...unsealed(1), capabilities: { ...view().capabilities, restore: false, checkout: false },
     operation: { id: 'restore-1', state: 'restoring', plan: null } };
   api.getBillingSnapshot.mockResolvedValue(busy);
   await act(async () => pending.resolve({ operationId: 'restore-1' }));
   expect(home()).toBe(false); expect(api.getBillingSnapshot).toHaveBeenCalledTimes(1);
-  const restoring = [...container.querySelectorAll('button')].find(node => node.textContent === 'Restore purchases');
+  const restoring = [...container.querySelectorAll('button')].find(node => node.textContent.includes('Restor'));
   expect(restoring.disabled).toBe(true); await act(async () => restoring.click());
   expect(api.restoreBillingPurchases).toHaveBeenCalledTimes(1);
   await emit(view(true, 2));
@@ -180,6 +157,7 @@ test('Manage recovery stays reachable without provider state; opened never grant
 });
 test('Manage launch failure keeps recovery and shows retryable feedback', async () => {
   api.openBillingManagement.mockRejectedValue(new Error('unavailable'));
+  api.initializeBilling.mockResolvedValue(unsealed());
   await mount();
   const help = [...container.querySelectorAll('button')].find(node => node.textContent === 'Help & options');
   if (help) await act(async () => help.click());
@@ -190,11 +168,11 @@ test('Manage launch failure keeps recovery and shows retryable feedback', async 
 });
 const home = () => container.textContent.includes('HOME');
 
-test('does not mount writers until a validated native full-access view', async () => {
+test('does not mount writers until a validated native local decision', async () => {
   const pending = deferred(); api.initializeBilling.mockReturnValue(pending.promise);
   await mount(); expect(localStorage.getItem('writer')).toBeNull();
   await act(async () => pending.resolve(view(true))); expect(home()).toBe(true);
-  await emit(view(false, 1)); expect(home()).toBe(false);
+  await emit(unsealed(1)); expect(home()).toBe(false);
 });
 test('disabled policy bypasses initialization and listener', async () => {
   api.getBillingBootstrapPolicy.mockResolvedValue({ enabled: false }); await mount();
@@ -232,12 +210,10 @@ test('eligible legacy evidence still allows a session when persistence failed', 
   await mount(); expect(home()).toBe(true);
 });
 test('Retry explicitly refreshes an initialized failed fetch, then late verified access opens Home', async () => {
-  api.initializeBilling.mockResolvedValue({ ...view(), issue: 'provider' });
+  api.initializeBilling.mockResolvedValue({ ...unsealed(), issue: 'provider' });
   const fetched = deferred(); api.refreshBilling.mockReturnValue(fetched.promise);
   await mount(); expect(home()).toBe(false);
-  await act(async () => [...container.querySelectorAll('button')].find(button => button.textContent === 'Help & options').click());
-  await act(async () => [...container.querySelectorAll('button')].find(button => button.textContent === 'Android recovery').click());
-  await act(async () => [...container.querySelectorAll('button')].find(button => button.textContent === 'Retry access check').click());
+  await act(async () => [...container.querySelectorAll('button')].find(button => button.textContent === 'Retry').click());
   expect(api.initializeBilling).toHaveBeenCalledTimes(1);
   expect(api.refreshBilling).toHaveBeenCalledWith({ reason: 'user' });
   expect(api.subscribeToBillingUpdates.mock.invocationCallOrder.at(-1)).toBeLessThan(api.refreshBilling.mock.invocationCallOrder[0]);
@@ -258,11 +234,11 @@ test('StrictMode waits for registered listener and cleans up both effect runs', 
 });
 test('lower sequence and retired epochs cannot resurrect access', async () => {
   api.initializeBilling.mockResolvedValue(view(true, 5)); await mount();
-  await emit(view(false, 6)); await emit(view(true, 5)); expect(home()).toBe(false);
+  await emit(unsealed(6)); await emit(view(true, 5)); expect(home()).toBe(false);
   const snapshot = deferred(); api.getBillingSnapshot.mockReturnValue(snapshot.promise);
   await emit(view(true, 0, 'process-b')); expect(home()).toBe(false);
   await emit(view(true, 7)); expect(home()).toBe(false);
-  await act(async () => snapshot.resolve(view(false, 1, 'process-b')));
+  await act(async () => snapshot.resolve(unsealed(1, 'process-b')));
   await emit(view(true, 8)); expect(home()).toBe(false);
   await emit(view(true, 2, 'process-b')); expect(home()).toBe(true);
 });
@@ -276,8 +252,8 @@ test('new epoch preserves established Home until the latest authoritative snapsh
   await act(async () => confirm.resolve({ ...view(true, 1, 'core'), legacy: { status: 'eligible', persisted: true } }));
   expect(home()).toBe(true); expect(writer).toHaveBeenCalledTimes(1);
   const revoked = deferred(); api.getBillingSnapshot.mockReturnValue(revoked.promise);
-  await emit(view(false, 0, 'replacement')); expect(home()).toBe(true);
-  await act(async () => revoked.resolve(view(false, 1, 'replacement'))); expect(home()).toBe(false);
+  await emit(unsealed(0, 'replacement')); expect(home()).toBe(true);
+  await act(async () => revoked.resolve(unsealed(1, 'replacement'))); expect(home()).toBe(false);
   await emit(view(true, 100, 'local-seal')); expect(home()).toBe(false);
 });
 test('IME entry makes no billing bridge call or capture', async () => {

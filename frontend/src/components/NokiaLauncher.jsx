@@ -16,6 +16,9 @@ import { loadFont, saveFont } from "@/features/customization/fontStorage";
 import { loadPhoneName, normalizePhoneName, savePhoneName } from "@/features/customization/phoneNameStorage";
 import NokiaFrame from "./NokiaFrame";
 import { useBilling } from '@/features/billing/BillingContext';
+import { selectAdsEligible } from '@/features/billing/billingContract';
+import useHomeReturnAds from '@/features/ads/useHomeReturnAds';
+import useFullScreenAdsAllowed from '@/features/ads/useFullScreenAdsAllowed';
 import BillingUiBoundary from '@/features/billing/BillingUiBoundary';
 import { loadAppearance, saveAppearance } from "@/features/customization/appearanceStorage";
 import CameraFeature from "@/features/camera/CameraFeature";
@@ -68,6 +71,9 @@ import {
   subscribeToAccessibilityDisclosureRequests,
   triggerHaptic,
   syncKeyboardSoundSettings,
+  getAdPrivacyOptionsStatus,
+  showAdPrivacyOptions,
+  subscribeToAdPrivacyOptionsUpdates,
 } from "@/lib/launcherApps";
 import { createMultiTapComposer } from "@/domain/multiTapComposer";
 import {
@@ -120,6 +126,7 @@ const HOME_APP_TARGETS = HOME_FOCUS_TARGETS.filter((target) => !["clock", "searc
 
 const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   const billing = useBilling();
+  const [adPrivacyRequired, setAdPrivacyRequired] = useState(false);
   const billingFeatureRef = useRef(null);
   const [appearance, setAppearance] = useState(loadAppearance);
   const [keyboardColor, setKeyboardColor] = useState(loadKeyboardColor);
@@ -165,10 +172,11 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   const finishLockTransition = useCallback(() => setLockTransition(null), []);
   const apps = useMemo(() => visibleDumbModeApps(installedApps, dumbMode), [installedApps, dumbMode]);
   const dumbModeFeatureRef = useRef(null);
-  const settingsItems = useMemo(() => orderSettingsItems((billing ? [...SETTINGS_ITEMS, { id: 'billing', label: 'Access & payments', internalView: 'billing' }] : SETTINGS_ITEMS)
+  const settingsItems = useMemo(() => orderSettingsItems((billing ? [...SETTINGS_ITEMS, { id: 'billing', label: 'Remove Ads & Payments', internalView: 'billing' }] : SETTINGS_ITEMS)
+    .concat(adPrivacyRequired ? [{ id: 'ad-privacy', label: 'Ad privacy choices' }] : [])
     .filter((item) => !isDumbModeBlocked(item, dumbMode))
     .map((item) => item.id === "dumb-mode" ? { ...item, label: "Dumb Mode", switchOn: Boolean(dumbMode.active), switchLabel: dumbModeSettingLabel(dumbMode) } : item)
-    ), [dumbMode, billing]);
+    ), [dumbMode, billing, adPrivacyRequired]);
   const onboarding = useOnboarding();
   const onboardingGuideRef = useRef(null);
   const [handoffDismissed, setHandoffDismissed] = useState(false);
@@ -182,6 +190,17 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     setChoosing: setOnboardingChoosing,
   } = onboarding;
   const [currentView, setCurrentView] = useState("home");
+  useEffect(() => {
+    if (currentView !== 'settings' || typeof getAdPrivacyOptionsStatus !== 'function') return undefined;
+    let active = true;
+    const refresh = () => getAdPrivacyOptionsStatus()
+      .then(result => { if (active) setAdPrivacyRequired(result?.required === true); })
+      .catch(() => { if (active) setAdPrivacyRequired(false); });
+    const unsubscribe = typeof subscribeToAdPrivacyOptionsUpdates === 'function'
+      ? subscribeToAdPrivacyOptionsUpdates(refresh) : () => {};
+    refresh();
+    return () => { active = false; unsubscribe(); };
+  }, [currentView]);
   const [DumbModeComponent, setDumbModeComponent] = useState(null);
   const [dumbModeEntry, setDumbModeEntry] = useState(null);
   const dumbSnapshotRef = useRef(dumbMode); dumbSnapshotRef.current = dumbMode;
@@ -805,6 +824,10 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     setSelectedIndex(HOME_FOCUS_TARGETS.indexOf("slot-0"));
   }, [clearPending, setOnboardingChoosing]);
 
+  const fullScreenAdsEnabled = selectAdsEligible(billing?.billingView) && !onboardingActive && !dumbMode?.active;
+  useHomeReturnAds(currentView, fullScreenAdsEnabled);
+  useFullScreenAdsAllowed(fullScreenAdsEnabled);
+
   useEffect(() => {
     window.addEventListener("nokia-home-request", restoreHome);
     return () => window.removeEventListener("nokia-home-request", restoreHome);
@@ -1154,6 +1177,10 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
 
   const activateSetting = useCallback((setting) => {
     if (isDumbModeBlocked(setting, dumbMode)) { openDumbMode(); return; }
+    if (setting?.id === 'ad-privacy') {
+      showAdPrivacyOptions().catch(error => console.error('Ad privacy options could not open:', error));
+      return;
+    }
     const action = resolveSettingAction(setting);
     if (!action) return;
 
@@ -1786,6 +1813,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
           onBack={() => { triggerHaptic(65); if (onboardingChoosing) restoreHome(); else handleBack(); }}
           dialActive={dialActive}
           dialNumber={dialNumber}
+          adsEligible={selectAdsEligible(billing?.billingView)}
           isCalling={isCalling}
           onCall={(num) => { handleUniversalSend(); triggerHaptic(65); }}
           onDelete={() => { handleUniversalDelete(); triggerHaptic(65); }}

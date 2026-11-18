@@ -71,6 +71,12 @@ import org.json.JSONArray;
 public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.billing.BillingCommandPolicy.Authority {
     private final AccessibilityConsent accessibilityConsent = new AccessibilityConsent();
     private com.nokialauncher.billing.BillingRuntime billingRuntime;
+    private com.nokialauncher.ads.BannerAdsController bannerAds;
+    private com.nokialauncher.ads.InterstitialAdsController interstitialAds;
+    private com.nokialauncher.ads.AppOpenAdsController appOpenAds;
+    /** The page allows full-screen ads (free session, not onboarding or Dumb Mode). */
+    private volatile boolean fullScreenAdsAllowedByUi;
+    private com.nokialauncher.ads.AdsConsent adsConsent;
     private com.nokialauncher.billing.BillingRuntime.Handle billingUiHandle;
     private boolean billingUiForeground = true;
     private final com.nokialauncher.billing.BillingManagementReturn billingManagementReturn = new com.nokialauncher.billing.BillingManagementReturn();
@@ -135,6 +141,9 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         billingUiHandle = billingRuntime.subscribe(state -> {
             if (!destroyed && billingUiForeground && state.snapshot != null) {
                 retireRevokedResources(state.snapshot);
+                if (bannerAds != null) bannerAds.onEntitlementChanged(state.snapshot.access.full);
+                if (interstitialAds != null) interstitialAds.onEntitlementChanged();
+                if (appOpenAds != null) appOpenAds.onEntitlementChanged(state.snapshot.access.full);
                 notifyListeners("billingStateChanged", billingJson(state.snapshot));
             }
         });
@@ -169,6 +178,9 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
 
     private void finishBillingCall(PluginCall call, com.nokialauncher.billing.BillingSnapshot snapshot) {
         retireRevokedResources(snapshot);
+        if (bannerAds != null && snapshot != null) bannerAds.onEntitlementChanged(snapshot.access.full);
+        if (interstitialAds != null) interstitialAds.onEntitlementChanged();
+        if (appOpenAds != null && snapshot != null) appOpenAds.onEntitlementChanged(snapshot.access.full);
         BillingCallLease lease = billingCalls.remove(call);
         if (lease == null) return;
         lease.close();
@@ -554,6 +566,36 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         dumbMode.attach(dumbModeListener, this);
         registerPackageUpdates();
         initNotificationCountListener();
+        if (getActivity() != null) applySmokeAdFree(getActivity().getIntent());
+        prewarmAds();
+    }
+
+    /** On a start that will be due, request the app open ad while the WebView is still building Home. */
+    private void prewarmAds() {
+        android.app.Activity host = getActivity();
+        if (host == null || !BuildConfig.ADS_ROLLOUT_ENABLED) return;
+        bannerAds().prewarm(); // gated inside on the last session being free and consent allowing requests
+        if (com.nokialauncher.ads.AppOpenAdsController.shouldPrewarm(host)) appOpenAds().prewarm();
+        if (appOpenAds == null) appOpenAds(); // owns unlock detection through onPause/onResume
+    }
+
+    private com.nokialauncher.ads.InterstitialAdsController interstitialAds() {
+        if (interstitialAds == null) interstitialAds = new com.nokialauncher.ads.InterstitialAdsController(getActivity(),
+                this::freeBannerEligible, adsConsent(getActivity()));
+        return interstitialAds;
+    }
+
+    private com.nokialauncher.ads.BannerAdsController bannerAds() {
+        if (bannerAds == null) bannerAds = new com.nokialauncher.ads.BannerAdsController(getActivity(),
+                () -> getBridge() == null ? null : getBridge().getWebView(),
+                this::freeBannerEligible, adsConsent(getActivity()));
+        return bannerAds;
+    }
+
+    private com.nokialauncher.ads.AppOpenAdsController appOpenAds() {
+        if (appOpenAds == null) appOpenAds = new com.nokialauncher.ads.AppOpenAdsController(getActivity(),
+                this::freeBannerEligible, () -> fullScreenAdsAllowedByUi, adsConsent(getActivity()));
+        return appOpenAds;
     }
 
     private synchronized void initNotificationCountListener() {
@@ -574,6 +616,9 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
 
     @Override
     protected void handleOnPause() {
+        if (bannerAds != null) bannerAds.onPause();
+        if (interstitialAds != null) interstitialAds.onPause();
+        if (appOpenAds != null) appOpenAds.onPause();
         keypadAudio.pause();
         paidHomeAuthority = false;
         billingUiForeground = false;
@@ -588,12 +633,34 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
     }
 
     @Override
+    protected void handleOnNewIntent(android.content.Intent intent) {
+        super.handleOnNewIntent(intent);
+        if (interstitialAds != null && intent != null && intent.hasCategory(android.content.Intent.CATEGORY_HOME))
+            interstitialAds.onSystemHome();
+        applySmokeAdFree(intent);
+    }
+
+    /** Providerless adSmoke device build only: simulate a confirmed purchase arriving mid-session. */
+    private static volatile boolean smokeAdFree;
+    private void applySmokeAdFree(android.content.Intent intent) {
+        if (!BuildConfig.ADS_SMOKE_PROVIDERLESS_FREE || intent == null || !intent.hasExtra("nokia_adsmoke_ad_free")) return;
+        smokeAdFree = intent.getBooleanExtra("nokia_adsmoke_ad_free", false);
+        android.util.Log.d("NokiaAds", "smoke ad-free=" + smokeAdFree);
+        if (bannerAds != null) bannerAds.onEntitlementChanged(smokeAdFree);
+        if (interstitialAds != null) interstitialAds.onEntitlementChanged();
+        if (appOpenAds != null) appOpenAds.onEntitlementChanged(smokeAdFree);
+    }
+
+    @Override
     protected void handleOnResume() {
         if (destroyed) return;
         billingUiForeground = true;
         if (billingRuntime != null) billingRuntime.trialCheckpoint();
         if (BuildConfig.BILLING_ROLLOUT_ENABLED) paidHomeAuthority = billingHomeEligible();
         bindBillingHome();
+        if (bannerAds != null) bannerAds.onResume();
+        if (interstitialAds != null) interstitialAds.onResume();
+        if (appOpenAds != null) appOpenAds.onResume();
         // Consume even without an SDK. Lifecycle never creates/configures a provider.
         if (billingManagementReturn.bindAndResume(android.os.SystemClock.elapsedRealtime(), this::bindBillingUi)
                 && billingRuntime != null && billingRuntime.read().sdkAvailable) {
@@ -614,6 +681,10 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
 
     @Override
     protected void handleOnDestroy() {
+        if (bannerAds != null) { bannerAds.destroy(); bannerAds = null; }
+        if (interstitialAds != null) { interstitialAds.destroy(); interstitialAds = null; }
+        if (appOpenAds != null) { appOpenAds.destroy(); appOpenAds = null; }
+        if (adsConsent != null) { adsConsent.cancel(); adsConsent = null; }
         destroyed = true;
         paidHomeAuthority = false;
         billingUiForeground = false;
@@ -663,8 +734,7 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         if (!BuildConfig.BILLING_ROLLOUT_ENABLED || !paidResourcesDirty || snapshot == null) return;
         com.nokialauncher.billing.BillingRuntime runtime = com.nokialauncher.billing.BillingRuntime.existing();
         com.nokialauncher.billing.BillingRuntime.State state = runtime == null ? null : runtime.read();
-        if (snapshot.access.full && state != null && state.snapshot != null
-                && state.snapshot.access.full && state.writersMayStart()) return;
+        if (state != null && state.snapshot != null && state.writersMayStart()) return;
         paidResourcesDirty = false;
         try { if (cameraController != null) cameraController.pauseForBackground(); } catch (RuntimeException ignored) { }
         try { if (browserController != null) browserController.stop(); } catch (RuntimeException ignored) { }
@@ -692,6 +762,114 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
     public void dismissBrowserForHome() {
         if (Looper.myLooper() != Looper.getMainLooper() || destroyed) return;
         if (browserController != null) browserController.dismissForHome();
+    }
+
+    private boolean freeBannerEligible() {
+        if (!BuildConfig.ADS_ROLLOUT_ENABLED || !BuildConfig.BILLING_ROLLOUT_ENABLED
+                || destroyed || paidHostRetired || !billingUiForeground || !billingHomeEligible()) return false;
+        com.nokialauncher.billing.BillingRuntime runtime = com.nokialauncher.billing.BillingRuntime.existing();
+        com.nokialauncher.billing.BillingRuntime.State state = runtime == null ? null : runtime.read();
+        if (BuildConfig.ADS_SMOKE_PROVIDERLESS_FREE && smokeAdFree) return false;
+        // Confirmed free only: never a buyer, an early installer or a not-yet-verified Play state (AdEntitlement).
+        return state != null && state.writersMayStart() && com.nokialauncher.ads.AdEntitlement.confirmedFree(state.snapshot);
+    }
+
+    /** The four owner-chosen free placements; anything else is rejected at the bridge. */
+    private static final java.util.Set<String> BANNER_PLACEMENTS =
+            new java.util.HashSet<>(java.util.Arrays.asList("menu", "contacts", "settings", "dial"));
+
+    private static JSObject flag(String key, boolean value) {
+        JSObject result = new JSObject(); result.put(key, value); return result;
+    }
+
+    @PluginMethod
+    public void showLauncherBanner(PluginCall call) {
+        android.app.Activity host = getActivity();
+        if (host == null || destroyed) { call.resolve(flag("shown", false)); return; }
+        host.runOnUiThread(() -> {
+            String id = call.getString("slotId", "");
+            if (!BANNER_PLACEMENTS.contains(call.getString("placement", ""))
+                    || id.isEmpty() || id.length() > 80) { call.reject("invalid_banner_slot"); return; }
+            if (!freeBannerEligible()) { call.resolve(flag("shown", false)); return; }
+            call.resolve(flag("shown", bannerAds().bind(id, call.getInt("x", 0), call.getInt("y", 0),
+                    call.getInt("width", 0), call.getInt("height", 0))));
+        });
+    }
+
+    private com.nokialauncher.ads.AdsConsent adsConsent(android.app.Activity host) {
+        if (adsConsent == null) adsConsent = new com.nokialauncher.ads.AdsConsent(host,
+                () -> notifyListeners("adPrivacyOptionsChanged", new JSObject()));
+        return adsConsent;
+    }
+
+    /** One return to Home: in-launcher navigation or the system Home key from another app. */
+    @PluginMethod
+    public void reportHomeReturn(PluginCall call) {
+        android.app.Activity host = getActivity();
+        if (host == null || destroyed) { call.resolve(flag("shown", false)); return; }
+        host.runOnUiThread(() -> {
+            if (!freeBannerEligible()) { call.resolve(flag("shown", false)); return; }
+            call.resolve(flag("shown", interstitialAds().onHomeReturn(call.getBoolean("systemHomeOnHome", false))));
+        });
+    }
+
+    /** The page's full-screen ad gate changed (free session on Home, not onboarding or Dumb Mode). */
+    @PluginMethod
+    public void setFullScreenAdsAllowed(PluginCall call) {
+        android.app.Activity host = getActivity();
+        if (host == null || destroyed) { call.resolve(flag("allowed", false)); return; }
+        host.runOnUiThread(() -> {
+            fullScreenAdsAllowedByUi = call.getBoolean("allowed", false);
+            if (fullScreenAdsAllowedByUi && freeBannerEligible()) {
+                interstitialAds().prewarm(); // fill the buffers now so the first due ad is instant
+                appOpenAds().onUiAllowed();
+            }
+            call.resolve(flag("allowed", fullScreenAdsAllowedByUi));
+        });
+    }
+
+    @PluginMethod
+    public void hideLauncherBanner(PluginCall call) {
+        android.app.Activity host = getActivity();
+        if (host == null || destroyed) { call.resolve(flag("hidden", false)); return; }
+        host.runOnUiThread(() -> call.resolve(flag("hidden",
+                bannerAds != null && bannerAds.unbind(call.getString("slotId", "")))));
+    }
+
+    @PluginMethod
+    public void getAdPrivacyOptionsStatus(PluginCall call) {
+        android.app.Activity host = getActivity();
+        if (host == null || destroyed) { JSObject result = new JSObject(); result.put("required", false); call.resolve(result); return; }
+        host.runOnUiThread(() -> {
+            boolean required = BuildConfig.ADS_ROLLOUT_ENABLED
+                    && com.google.android.ump.UserMessagingPlatform.getConsentInformation(host)
+                    .getPrivacyOptionsRequirementStatus()
+                    == com.google.android.ump.ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED;
+            JSObject result = new JSObject(); result.put("required", required); call.resolve(result);
+        });
+    }
+
+    @PluginMethod
+    public void showAdPrivacyOptions(PluginCall call) {
+        android.app.Activity host = getActivity();
+        if (host == null || destroyed) { call.reject("plugin_destroyed"); return; }
+        host.runOnUiThread(() -> {
+            if (!BuildConfig.ADS_ROLLOUT_ENABLED || !billingUiForeground || destroyed) {
+                call.reject("ad_privacy_unavailable"); return;
+            }
+            com.google.android.ump.ConsentInformation info = com.google.android.ump.UserMessagingPlatform.getConsentInformation(host);
+            if (info.getPrivacyOptionsRequirementStatus()
+                    != com.google.android.ump.ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED) {
+                call.reject("ad_privacy_not_required"); return;
+            }
+            com.google.android.ump.UserMessagingPlatform.showPrivacyOptionsForm(host, error -> {
+                if (bannerAds != null) bannerAds.onPrivacyChanged();
+                if (interstitialAds != null) interstitialAds.onPrivacyChanged();
+                notifyListeners("adPrivacyOptionsChanged", new JSObject());
+                if (error != null) { call.reject("ad_privacy_unavailable"); return; }
+                JSObject result = new JSObject(); result.put("opened", true); call.resolve(result);
+            });
+        });
     }
 
     private void withPaidCommand(PluginCall call, String command, Runnable action) {

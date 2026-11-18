@@ -2,13 +2,59 @@
   "schemaVersion": 1,
   "modules": [
     {
+      "id": "ads",
+      "aliases": [
+        "advertising",
+        "admob",
+        "banner",
+        "ad-free"
+      ],
+      "trace": "Confirmed-free gate: native AdEntitlement (no Lifetime/subscription/billing problem, legacy decision sealed INELIGIBLE so early installers never see ads, Google Play actually read, no pending purchase) is the authority for every banner/interstitial/app-open request and display; page mirror selectAdsEligible -> free screen -> one measured BannerSlot on menu/contacts/settings/dial (suspended under web dialogs) -> launcherApps facade -> native BannerAdsController (bind/unbind, SlotGeometry maps web px to content px) -> AdsConsent (UMP, once per process) -> Google Mobile Ads inline adaptive banner; conditional Settings privacy options; paid/full entitlement suppresses requests; debuggable builds always use Google's demo unit; Home returns (useHomeReturnAds: in-launcher and system Home from another app) -> reportHomeReturn -> InterstitialAdsController (HomeReturnCadence: every 5th) -> preloaded full-screen interstitial; AdsSdk starts the SDK once and AdsConsent is shared; page gate (useFullScreenAdsAllowed: free, not onboarding/Dumb Mode) -> setFullScreenAdsAllowed; ACTION_USER_PRESENT + launcher resume -> AppOpenAdsController (UnlockCadence, persisted: every 5th unlock that lands in the launcher); FullScreenAdGate allows one full-screen ad at a time; preloading: InterstitialAdPreloader (buffer 2, started at launcher start), AppOpenAdPreloader (buffer 1, kept ready while allowed, stopped on confirmed ad-free), banner prewarmed at process start at the last slot size; requests before billing is known require AdsPrefs.freeLastSession and stored consent",
+      "files": [
+        "src/features/ads/BannerSlot.jsx",
+        "src/features/ads/bannerSlot.css",
+        "src/components/Screen.jsx",
+        "src/components/NokiaLauncher.jsx",
+        "src/lib/launcherApps.js",
+        "android/app/src/main/java/com/nokialauncher/ads/BannerAdsController.java",
+        "android/app/src/main/java/com/nokialauncher/LauncherAppsPlugin.java",
+        "android/app/src/main/java/com/nokialauncher/ads/AdsConsent.java",
+        "android/app/src/main/java/com/nokialauncher/ads/SlotGeometry.java",
+        "src/features/billing/billingContract.js",
+        "src/features/ads/useHomeReturnAds.js",
+        "android/app/src/main/java/com/nokialauncher/ads/InterstitialAdsController.java",
+        "android/app/src/main/java/com/nokialauncher/ads/HomeReturnCadence.java",
+        "android/app/src/main/java/com/nokialauncher/ads/AdsSdk.java",
+        "src/features/ads/useFullScreenAdsAllowed.js",
+        "android/app/src/main/java/com/nokialauncher/ads/AppOpenAdsController.java",
+        "android/app/src/main/java/com/nokialauncher/ads/UnlockCadence.java",
+        "android/app/src/main/java/com/nokialauncher/ads/FullScreenAdGate.java",
+        "android/app/src/main/java/com/nokialauncher/ads/AdsPrefs.java",
+        "android/app/src/main/java/com/nokialauncher/ads/AdEntitlement.java",
+        "android/app/build.gradle",
+        "android/app/src/main/AndroidManifest.xml"
+      ],
+      "tests": [
+        "src/components/Screen.test.jsx",
+        "src/features/billing/BillingBootstrap.test.jsx",
+        "android/app/src/test/java/com/nokialauncher/billing/BillingCommandPolicyTest.java",
+        "src/features/ads/BannerSlot.test.js",
+        "android/app/src/test/java/com/nokialauncher/ads/SlotGeometryTest.java",
+        "src/features/ads/useHomeReturnAds.test.js",
+        "android/app/src/test/java/com/nokialauncher/ads/HomeReturnCadenceTest.java",
+        "src/features/ads/useFullScreenAdsAllowed.test.js",
+        "android/app/src/test/java/com/nokialauncher/ads/UnlockCadenceTest.java",
+        "android/app/src/test/java/com/nokialauncher/ads/AdEntitlementTest.java"
+      ]
+    },
+    {
       "id": "billing",
       "aliases": [
         "monetization",
         "purchase",
         "entitlement"
       ],
-      "trace": "App/bootstrap policy -> pre-writer legacy seal -> process BillingRuntime/cache/journal -> public SDK normalization/controller -> strict launcherApps facade and startup access gate; explicit catalog/Restore and provider-independent Manage recovery; checkout incomplete, rollout default false; local no-card trial (no server, no network: trialStart -> TrialController -> TrialOverlay in BillingRuntime.read; 72 powered-on hours; screen/timer checkpoints via TrialScreenCheckpoints while ACTIVE), flag default on",
+      "trace": "App/bootstrap policy -> pre-writer legacy seal -> process BillingRuntime/cache/journal -> public SDK normalization/controller -> strict launcherApps facade and startup access gate; explicit catalog/Restore and provider-independent Manage recovery; checkout incomplete, rollout default false; no-card trial retired 2026-11-18 (native TrialController code kept but trialEnabled defaults false, so no trial key, offer or grant); Settings > Remove Ads & Payments opens 'Remove ads forever' (prices + Continue for free) for free users",
       "files": [
         "src/features/billing/billingContract.js",
         "src/features/billing/billingOffer.js",
@@ -20,7 +66,6 @@
         "android/app/src/main/java/com/nokialauncher/billing/BillingStore.java",
         "android/app/src/main/java/com/nokialauncher/billing/BillingAttempt.java",
         "src/features/billing/README.md",
-        "src/features/billing/trialFlow.js",
         "android/app/src/main/java/com/nokialauncher/billing/TrialClock.java",
         "android/app/src/main/java/com/nokialauncher/billing/TrialRecord.java",
         "android/app/src/main/java/com/nokialauncher/billing/TrialStore.java",
@@ -45,8 +90,6 @@
         "src/lib/launcherApps.js",
         "src/features/billing/BillingBootstrap.jsx",
         "src/features/billing/BillingPaywall.jsx",
-        "src/features/billing/BillingOnboarding.jsx",
-        "src/features/billing/BillingEntry.jsx",
         "src/features/billing/BillingDumbModeRecovery.jsx",
         "src/features/billing/BillingRecoveryFrame.jsx",
         "src/features/billing/BillingContext.js",
@@ -77,7 +120,6 @@
         "src/features/billing/BillingPaywall.test.jsx",
         "src/features/billing/BillingRecoveryFrame.test.jsx",
         "scripts/test_billing_release_guard.py",
-        "src/features/billing/BillingOnboarding.test.jsx",
         "android/app/src/test/java/com/nokialauncher/billing/BillingPolicyTest.java",
         "android/app/src/test/java/com/nokialauncher/billing/BillingProviderConfigTest.java",
         "android/app/src/test/java/com/nokialauncher/billing/BillingWireFixture.java",
@@ -113,7 +155,6 @@
         "android/app/src/test/java/android/text/TextUtils.java",
         "android/app/src/androidTest/java/com/nokialauncher/billing/StartupCacheFixtureTest.java",
         "src/features/billing/billingTrialContract.test.js",
-        "src/features/billing/BillingPaywall.trial.test.jsx",
         "android/app/src/test/java/com/nokialauncher/billing/BillingRuntimeTrialTest.java",
         "android/app/src/test/java/com/nokialauncher/billing/TrialBridgeSourceShapeTest.java",
         "android/app/src/test/java/com/nokialauncher/billing/TrialClockTest.java",

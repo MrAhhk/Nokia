@@ -8,9 +8,10 @@
    * Enlarge the real font's metrics, preserving each screen's existing CSS size. */
   size-adjust: 133%;
 }
-/* Only LCD lettering changes. Hardware legends, wordmark and system IME retain their approved typography. */
-.nokia-launcher[data-font="vt323"] .lcd-screen,
-.nokia-launcher[data-font="vt323"] .lcd-screen :where(h1,h2,h3,p,span,strong,small,label,button,input,textarea,a,div,footer,time) {
+/* Only LCD lettering changes. Hardware legends, wordmark and system IME retain their approved typography.
+ * The payment screen keeps its own legible face (owner, 2026-11-18): prices and terms must never depend on a novelty font. */
+.nokia-launcher[data-font="vt323"] .lcd-screen:not(.billing-lcd),
+.nokia-launcher[data-font="vt323"] .lcd-screen:not(.billing-lcd) :where(h1,h2,h3,p,span,strong,small,label,button,input,textarea,a,div,footer,time) {
   font-family: 'VT323', 'Courier New', monospace !important;
   font-weight: 400 !important;
   letter-spacing: 0 !important;

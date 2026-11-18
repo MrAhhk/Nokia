@@ -4,6 +4,36 @@ const getLauncherAppsPlugin = () => {
   return window.Capacitor?.Plugins?.LauncherApps ?? null;
 };
 export const isNativeLauncher = () => Boolean(window.Capacitor?.isNativePlatform?.());
+export const showLauncherBanner = async bounds => {
+  const plugin = getLauncherAppsPlugin();
+  if (!isNativeLauncher() || typeof plugin?.showLauncherBanner !== 'function') return { shown: false };
+  return plugin.showLauncherBanner(bounds);
+};
+export const hideLauncherBanner = async ({ slotId }) => {
+  const plugin = getLauncherAppsPlugin();
+  if (!isNativeLauncher() || typeof plugin?.hideLauncherBanner !== 'function') return { hidden: false };
+  return plugin.hideLauncherBanner({ slotId });
+};
+export const setFullScreenAdsAllowed = async allowed => {
+  const plugin = getLauncherAppsPlugin();
+  if (!isNativeLauncher() || typeof plugin?.setFullScreenAdsAllowed !== 'function') return { allowed: false };
+  return plugin.setFullScreenAdsAllowed({ allowed: allowed === true });
+};
+export const reportHomeReturn = async ({ systemHomeOnHome = false } = {}) => {
+  const plugin = getLauncherAppsPlugin();
+  if (!isNativeLauncher() || typeof plugin?.reportHomeReturn !== 'function') return { shown: false };
+  return plugin.reportHomeReturn({ systemHomeOnHome: systemHomeOnHome === true });
+};
+export const getAdPrivacyOptionsStatus = async () => {
+  const plugin = getLauncherAppsPlugin();
+  if (!isNativeLauncher() || typeof plugin?.getAdPrivacyOptionsStatus !== 'function') return { required: false };
+  return plugin.getAdPrivacyOptionsStatus();
+};
+export const showAdPrivacyOptions = async () => {
+  const plugin = getLauncherAppsPlugin();
+  if (!isNativeLauncher() || typeof plugin?.showAdPrivacyOptions !== 'function') throw new Error('ad_privacy_unavailable');
+  return plugin.showAdPrivacyOptions();
+};
 export const syncKeyboardColor = async color => {
   const plugin = getLauncherAppsPlugin();
   if (!plugin?.syncKeyboardColor) return { success: !isNativeLauncher() };
@@ -94,8 +124,6 @@ export const refreshBilling = async input => {
   return billingView(await billingCall('refreshBilling', { reason }));
 };
 
-// No-card trial: local only. Native owns eligibility, the 72 powered-on hours, persistence and access.
-export const startTrialNative = async () => billingView(await billingCall('trialStart'));
 export const openBillingRecovery = async input => {
   const result = validateBillingRecoveryInput(input);
   if (!result.ok) throw new Error('billing_invalid_recovery');
@@ -744,6 +772,7 @@ export const subscribeToSmsUpdates = () => () => {};
 export const subscribeToDumbModeUpdates = (callback) => subscribeNativeEvent("dumbModeChanged", callback);
 export const subscribeToDumbModeBlocked = (callback) => subscribeNativeEvent("dumbModeBlocked", callback);
 export const subscribeToSystemSettingReturns = callback => subscribeNativeEvent("systemSettingReturned", callback);
+export const subscribeToAdPrivacyOptionsUpdates = callback => subscribeNativeEvent("adPrivacyOptionsChanged", callback);
 
 export const subscribeToInstalledAppsUpdates = (callback) => subscribeNativeEvent("installedAppsChanged", () => {
   installedAppsGeneration += 1;

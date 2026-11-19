@@ -36,6 +36,11 @@ export const prepareRewardedAdFree = async () => {
   if (!isNativeLauncher() || typeof plugin?.prepareRewardedAdFree !== 'function') return NO_PASS;
   return plugin.prepareRewardedAdFree();
 };
+export const releaseRewardedAdFree = async () => {
+  const plugin = getLauncherAppsPlugin();
+  if (!isNativeLauncher() || typeof plugin?.releaseRewardedAdFree !== 'function') return { released: false };
+  return plugin.releaseRewardedAdFree();
+};
 export const showRewardedAdFree = async () => {
   const plugin = getLauncherAppsPlugin();
   if (!isNativeLauncher() || typeof plugin?.showRewardedAdFree !== 'function') return { ...NO_PASS, granted: false, reason: 'not_eligible' };

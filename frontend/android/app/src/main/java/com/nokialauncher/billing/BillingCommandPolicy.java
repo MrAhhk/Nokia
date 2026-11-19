@@ -36,6 +36,7 @@ public final class BillingCommandPolicy {
         getAdFreePass(Category.ADVERTISING),
         prepareRewardedAdFree(Category.ADVERTISING),
         showRewardedAdFree(Category.ADVERTISING),
+        releaseRewardedAdFree(Category.ADVERTISING),
         getDumbModeState(Category.DUMB_MODE_RECOVERY),
         getDumbModeApps(Category.PAID_FEATURE),
         prepareDumbMode(Category.PAID_FEATURE),

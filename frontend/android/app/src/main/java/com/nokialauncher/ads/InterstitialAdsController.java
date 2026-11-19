@@ -32,10 +32,11 @@ public final class InterstitialAdsController {
     private final Activity activity;
     private final BooleanSupplier eligible;
     private final AdsConsent consent;
-    private final HomeReturnCadence cadence = new HomeReturnCadence();
+    private final HomeReturnCadence cadence;
+    private static final String KEY_RETURNS = "home_returns";
 
-    /** Google's guidance for transition-triggered interstitials. */
-    static final int BUFFER = 2;
+    /** One ad, fetched only one return before it is due (AdDemand): an unshown fill is a wasted request. */
+    static final int BUFFER = 1;
     private boolean preloading;
     private boolean showing;
     private boolean foreground = true;
@@ -51,7 +52,12 @@ public final class InterstitialAdsController {
         this.activity = activity;
         this.eligible = eligible;
         this.consent = consent;
+        this.cadence = new HomeReturnCadence(AdsPrefs.get(activity).getInt(KEY_RETURNS, 0));
     }
+
+    private void saveCount() { AdsPrefs.get(activity).edit().putInt(KEY_RETURNS, cadence.count()).apply(); }
+
+    private boolean needsAd() { return AdDemand.preloadNow(cadence.count(), HomeReturnCadence.EVERY); }
 
     /**
      * @param systemHomeOnHome the report comes from the system Home key while the LCD already showed Home
@@ -87,7 +93,8 @@ public final class InterstitialAdsController {
     private boolean countReturn() {
         if (!canServe()) return false;
         boolean due = cadence.record();
-        startPreloader();
+        saveCount();
+        if (needsAd()) startPreloader();
         if (!due || showing || FullScreenAdGate.isShowing()) return false;
         if (!InterstitialAdPreloader.isAdAvailable(unit())) { trace("due, buffer empty"); return false; } // stays due
         InterstitialAd ad = InterstitialAdPreloader.pollAd(unit());
@@ -105,13 +112,13 @@ public final class InterstitialAdsController {
     public void onPrivacyChanged() {
         requireMain();
         stopPreloader();
-        if (canServe()) startPreloader();
+        if (canServe() && needsAd()) startPreloader();
     }
 
-    /** Fill the buffer early (launcher start) so even the first due return is instant. */
+    /** Launcher start: fetch only when the next return is due soon (the stored count survives the process). */
     public void prewarm() {
         requireMain();
-        if (canServe()) startPreloader();
+        if (canServe() && needsAd()) startPreloader();
     }
 
     public void onPause() { requireMain(); foreground = false; pausedAt = android.os.SystemClock.elapsedRealtime(); }
@@ -164,10 +171,12 @@ public final class InterstitialAdsController {
     private void show(InterstitialAd ad) {
         showing = true;
         cadence.reset();
+        saveCount();
+        stopPreloader(); // no refill: the next show is a whole cadence away
         ad.setFullScreenContentCallback(new FullScreenContentCallback() {
             @Override public void onAdDismissedFullScreenContent() { showing = false; FullScreenAdGate.release(); }
             @Override public void onAdFailedToShowFullScreenContent(@NonNull AdError error) {
-                showing = false; FullScreenAdGate.release(); cadence.markDue();
+                showing = false; FullScreenAdGate.release(); cadence.markDue(); saveCount();
             }
         });
         ad.show(activity);
@@ -182,6 +191,7 @@ public final class InterstitialAdsController {
         queuedReturn = false;
         systemHomeSeen = false;
         cadence.reset();
+        saveCount();
     }
 
     private boolean canServe() {

@@ -167,6 +167,8 @@ public final class BannerAdsController {
                 showIfReady();
             }
             @Override public void onAdFailedToLoad(@NonNull LoadAdError error) {
+                // A prewarmed creative waits paused until a slot binds: no background refresh requests.
+                if (boundSlot == null) view.pause();
                 // A failed refresh keeps the creative already on screen; only a first failure
                 // leaves the clock fallback visible. The SDK retries on its refresh cycle.
                 if (view != adView || creativeLoaded) return;

@@ -63,8 +63,13 @@ public final class AppOpenAdsController {
 
     /** Process start, before Home exists: fill the buffer early for a session last confirmed free. */
     public static boolean shouldPrewarm(Context context) {
-        return BuildConfig.ADS_ROLLOUT_ENABLED && AdsPrefs.freeLastSession(context)
+        return BuildConfig.ADS_ROLLOUT_ENABLED && AdsPrefs.freeLastSession(context) && needsAd(context)
                 && UserMessagingPlatform.getConsentInformation(context).canRequestAds();
+    }
+
+    /** Fetch only when the next unlock is due soon (AdDemand); an unshown fill is a wasted request. */
+    private static boolean needsAd(Context context) {
+        return AdDemand.preloadNow(AdsPrefs.get(context).getInt(KEY_UNLOCKS, 0), UnlockCadence.EVERY);
     }
 
     public void prewarm() { requireMain(); startPreloader(); }
@@ -74,6 +79,7 @@ public final class AppOpenAdsController {
         requireMain();
         if (!eligible.getAsBoolean()) return;
         AdsPrefs.setFreeLastSession(activity, true);
+        if (!needsAd(activity)) return;
         if (consent.canRequestAds()) startPreloader();
         else consent.gather(this::startPreloader);
     }
@@ -122,6 +128,7 @@ public final class AppOpenAdsController {
         int count = UnlockCadence.record(prefs.getInt(KEY_UNLOCKS, 0));
         prefs.edit().putInt(KEY_UNLOCKS, count).apply();
         trace("unlock counted=" + count + " available=" + available());
+        if (AdDemand.preloadNow(count, UnlockCadence.EVERY)) startPreloader();
         if (!UnlockCadence.due(count)) return;
         // Let the resume settle so the ad opens over the launcher, not mid-transition.
         main.post(this::showIfDue);
@@ -133,6 +140,7 @@ public final class AppOpenAdsController {
         AppOpenAd ad = AppOpenAdPreloader.pollAd(unit());
         if (ad == null || !FullScreenAdGate.tryAcquire()) return;
         AdsPrefs.get(activity).edit().putInt(KEY_UNLOCKS, 0).apply();
+        stopPreloader(); // no refill: the next show is a whole cadence away
         trace("show");
         ad.setFullScreenContentCallback(new FullScreenContentCallback() {
             @Override public void onAdDismissedFullScreenContent() { FullScreenAdGate.release(); }

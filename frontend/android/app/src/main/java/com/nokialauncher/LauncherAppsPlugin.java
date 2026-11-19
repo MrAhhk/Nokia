@@ -818,6 +818,14 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         });
     }
 
+    /** The offer left the screen: drop the held video so it cannot expire unshown (a wasted request). */
+    @PluginMethod
+    public void releaseRewardedAdFree(PluginCall call) {
+        android.app.Activity host = getActivity();
+        if (host == null || destroyed) { call.resolve(flag("released", false)); return; }
+        host.runOnUiThread(() -> { if (rewardedAds != null) rewardedAds.release(); call.resolve(flag("released", true)); });
+    }
+
     /** The user chose "Ads free for 1 day": show the video; only a completed video grants the pass. */
     @PluginMethod
     public void showRewardedAdFree(PluginCall call) {

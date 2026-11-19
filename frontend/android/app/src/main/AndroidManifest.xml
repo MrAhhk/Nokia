@@ -3,6 +3,12 @@
 
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <!-- MainActivity locks portrait, so Play implies this feature as required and hides the app from tablets,
+         desktops and XR. The UI still runs portrait there; it is not a hardware requirement. -->
+    <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
+    <!-- CAMERA and RECORD_AUDIO otherwise imply a required rear camera and microphone; both features are optional. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <queries>
         <package android:name="com.google.android.apps.wellbeing" />

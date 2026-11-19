@@ -58,6 +58,7 @@ import {
   launchInstalledApp,
   openAppRemovalSettings,
   makePhoneCall,
+  callVoicemail,
   openNotificationAccessSettings,
   openSystemSetting,
   openWebUrl,
@@ -84,6 +85,7 @@ import {
   formatCharForCase,
   dispatchKey,
   resolveContextualIntent,
+  parseSpeedDialIntent,
 } from "@/domain/keyGrammar";
 import {
   HOME_FOCUS_TARGETS,
@@ -102,6 +104,9 @@ import { resolvePins, defaultPins, pinApp, entryForApp, pinPickerApps, isGameApp
 import { loadPins, savePins } from "@/features/homePins/homePinsStorage";
 import { pinIconFor } from "@/features/homePins/pinIconMatch";
 import { useBrandIcons } from "@/features/homePins/PinIcon";
+import SpeedDialFeature from "@/features/speedDial/SpeedDialFeature";
+import { assignContact, removeAssignment, resolveSpeedDial } from "@/features/speedDial/speedDialState";
+import { loadSpeedDial, saveSpeedDial } from "@/features/speedDial/speedDialStorage";
 import "./NokiaLauncher.css";
 import "./AgedHardwareTheme.css";
 import "./ReferenceHardware.css";
@@ -305,6 +310,10 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   const clockFeatureRef = useRef(null);
   const snakeFeatureRef = useRef(null);
   const soundFeatureRef = useRef(null);
+  const speedDialFeatureRef = useRef(null);
+  const [speedDial, setSpeedDial] = useState(() => loadSpeedDial(safeLocalStorage()));
+  // promptKey: the empty key held on Home; returnView: where Back leaves the speed dial view.
+  const [speedDialEntry, setSpeedDialEntry] = useState({ promptKey: null, returnView: "settings" });
   const [deviceContacts, setDeviceContacts] = useState([]);
 
   useEffect(() => {
@@ -1179,6 +1188,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     if (action.type === "internal-feature") {
       if (setting?.id === "dumb-mode") { openDumbMode(); return; }
       if (action.view === "phone" || action.view === "messages-picker") pickerReturnViewRef.current = "settings";
+      if (action.view === "speed-dial") setSpeedDialEntry({ promptKey: null, returnView: "settings" });
       setCurrentView(action.view);
       return;
     }
@@ -1211,6 +1221,38 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
         }, 600);
       });
   }, []);
+
+  // Speed dial owns its rules; the controller only routes the result.
+  const handleSpeedDial = useCallback((digit) => {
+    const outcome = resolveSpeedDial(speedDial, digit);
+    if (!outcome) return;
+    if (outcome.type === "call") { triggerHaptic(65); handleMakeCall(outcome.contact.number); return; }
+    if (outcome.type === "voicemail") {
+      triggerHaptic(65);
+      callVoicemail().catch((error) => console.error("Unable to call voicemail:", error));
+      return;
+    }
+    setSpeedDialEntry({ promptKey: outcome.key, returnView: "home" });
+    setCurrentView("speed-dial");
+  }, [speedDial, handleMakeCall]);
+
+  const assignSpeedDial = useCallback((key, contact) => {
+    const next = assignContact(speedDial, key, contact);
+    setSpeedDial(next);
+    return saveSpeedDial(safeLocalStorage(), next);
+  }, [speedDial]);
+
+  const removeSpeedDial = useCallback((key) => {
+    const next = removeAssignment(speedDial, key);
+    setSpeedDial(next);
+    return saveSpeedDial(safeLocalStorage(), next);
+  }, [speedDial]);
+
+  const exitSpeedDial = useCallback(() => {
+    const target = speedDialEntry.returnView;
+    setSpeedDialEntry({ promptKey: null, returnView: "settings" });
+    if (target === "home") restoreHome(); else setCurrentView("settings");
+  }, [speedDialEntry, restoreHome]);
 
   const handleSelect = useCallback(() => {
     if (currentView === "home") {
@@ -1324,6 +1366,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     browser: browserFeatureRef,
     snake: snakeFeatureRef,
     sound: soundFeatureRef,
+    "speed-dial": speedDialFeatureRef,
     "dumb-mode": dumbModeFeatureRef,
   }), []);
 
@@ -1547,6 +1590,13 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
           : currentView;
       const semanticKey = resolveContextualIntent(key, keyContext);
 
+      const speedDialDigit = parseSpeedDialIntent(semanticKey);
+      if (speedDialDigit) {
+        // The keypad only offers holds on resting Home; anything else is a stale gesture.
+        if (currentView === "home" && !isDialing) handleSpeedDial(speedDialDigit);
+        return;
+      }
+
       const universalHandlers = {
         [KEY_INTENTS.DUMB_MODE]: quickDumbMode,
         [KEY_INTENTS.HOME]: returnHome,
@@ -1689,6 +1739,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       returnHome,
       onboardingActive, onboardingChoosing, setOnboardingChoosing,
       weekCheckInVisible, dismissWeekCheckIn,
+      handleSpeedDial,
     ]
   );
 
@@ -1699,9 +1750,12 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     handleKeypadPressRef.current?.(key);
   }, []);
 
+  // Holds (Centre pin picker, speed dial) exist only on resting Home, never during number entry.
+  const homeHoldEnabled = currentView === "home" && !onboarding.active && !weekCheckInVisible && !dialActive && !dialNumber && !searchActive;
+
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <NokiaFrame appearance={appearance} phoneName={phoneName} font={font} keyboardColor={keyboardColor} guideId={onboarding.active ? onboarding.step.id : undefined} onKeypadPress={stableKeypadPress} dumbModeShortcutEnabled={dumbShortcutEnabled} holdSelectEnabled={currentView === "home" && !onboarding.active && !weekCheckInVisible && !dialActive && !dialNumber && !searchActive}>
+    <NokiaFrame appearance={appearance} phoneName={phoneName} font={font} keyboardColor={keyboardColor} guideId={onboarding.active ? onboarding.step.id : undefined} onKeypadPress={stableKeypadPress} dumbModeShortcutEnabled={dumbShortcutEnabled} holdSelectEnabled={homeHoldEnabled} speedDialEnabled={homeHoldEnabled}>
         <div className="h-full w-full min-h-0" inert={(onboarding.active && !onboarding.choosing) || weekCheckInVisible ? true : undefined}>
         {currentView === 'billing' && billing ? (
           <BillingUiBoundary fallback={<section className="lcd-screen"><p>Payments could not open.</p><button onClick={() => setCurrentView('settings')}>Back to Settings</button></section>}>
@@ -1745,6 +1799,18 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
             currentTime={currentTime}
             deviceStatus={deviceStatus}
             onExit={() => setCurrentView("settings")}
+          />
+        ) : currentView === "speed-dial" ? (
+          <SpeedDialFeature
+            key={speedDialEntry.promptKey || "settings"}
+            ref={speedDialFeatureRef}
+            assignments={speedDial}
+            promptKey={speedDialEntry.promptKey}
+            currentTime={currentTime}
+            loadContacts={getDeviceContacts}
+            onAssign={assignSpeedDial}
+            onRemove={removeSpeedDial}
+            onExit={exitSpeedDial}
           />
         ) : currentView === "sound" ? (
           <SoundFeature

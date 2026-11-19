@@ -32,6 +32,15 @@ export const KEY_INTENTS = Object.freeze({
   DUMB_MODE: "DUMB_MODE",
 });
 
+// Holding 1-9 on Home produces SPEED_DIAL_<digit>. A short press still produces the digit.
+const SPEED_DIAL_PREFIX = "SPEED_DIAL_";
+export const speedDialIntent = (digit) => `${SPEED_DIAL_PREFIX}${digit}`;
+export const parseSpeedDialIntent = (key) => {
+  if (typeof key !== "string" || !key.startsWith(SPEED_DIAL_PREFIX)) return null;
+  const digit = key.slice(SPEED_DIAL_PREFIX.length);
+  return /^[1-9]$/.test(digit) ? digit : null;
+};
+
 export const NOKIA_MULTI_TAP_CYCLES = Object.freeze({
   "1": Object.freeze([".", ",", "?", "!", "'", "\"", ":", ";", "-", "(", ")", "@", "/", "1"]),
   "2": Object.freeze(["a", "b", "c", "2"]),

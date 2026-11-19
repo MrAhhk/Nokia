@@ -1,6 +1,7 @@
 import { memo, useRef, useCallback, useEffect, useLayoutEffect } from "react";
 import useKeyFeedback from './useKeyFeedback';
 import { SidephoneHandset, SidephoneAccessory } from "@/features/customization/SidephoneHardware";
+import { speedDialIntent } from "@/domain/keyGrammar";
 import { 
   Phone, 
   PhoneOff, 
@@ -22,7 +23,7 @@ const isTouchCompatibilityClick = event => {
   return native?.sourceCapabilities?.firesTouchEvents === true || native?.pointerType === 'touch' || native?.pointerType === 'pen';
 };
 
-const Keypad = ({ onKeypadPress, variant = "default", appearance = "nokia", callLabel = "Phone or Call", dumbModeShortcutEnabled = false, holdSelectEnabled = false }) => {
+const Keypad = ({ onKeypadPress, variant = "default", appearance = "nokia", callLabel = "Phone or Call", dumbModeShortcutEnabled = false, holdSelectEnabled = false, speedDialEnabled = false }) => {
   const lastPressRef = useRef({ key: null, time: 0 });
 
   const keys = [
@@ -72,6 +73,7 @@ const Keypad = ({ onKeypadPress, variant = "default", appearance = "nokia", call
         callLabel={callLabel}
         dumbModeShortcutEnabled={dumbModeShortcutEnabled}
         holdSelectEnabled={holdSelectEnabled}
+        speedDialEnabled={speedDialEnabled}
       />
     );
   }
@@ -209,7 +211,9 @@ const HandsetLegend = ({ end = false }) => (
   </svg>
 );
 
-const LauncherKeypad = memo(({ onPress, appearance = "nokia", callLabel = "Phone or Call", dumbModeShortcutEnabled = false, holdSelectEnabled = false }) => {
+const SPEED_DIAL_DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
+
+const LauncherKeypad = memo(({ onPress, appearance = "nokia", callLabel = "Phone or Call", dumbModeShortcutEnabled = false, holdSelectEnabled = false, speedDialEnabled = false }) => {
   const feedback = useKeyFeedback();
   const isSidephone = appearance === "sidephone";
   const longPressTimersRef = useRef(new Map());
@@ -316,6 +320,19 @@ const LauncherKeypad = memo(({ onPress, appearance = "nokia", callLabel = "Phone
       recentPointerRef.current.set('SELECT', Date.now());
     }
   }, [holdSelectEnabled, cancelLongPress]);
+
+  // Leaving Home (or entering number entry) swaps 1–9 back to instant digits.
+  // A hold in flight must not finish later, and its click must not also type the digit.
+  useLayoutEffect(() => {
+    if (speedDialEnabled) return;
+    SPEED_DIAL_DIGITS.forEach((digit) => {
+      if (longPressTimersRef.current.has(digit) || longPressFiredRef.current.get(digit) === true) {
+        cancelLongPress(digit);
+        longPressFiredRef.current.delete(digit);
+        recentPointerRef.current.set(digit, Date.now());
+      }
+    });
+  }, [speedDialEnabled, cancelLongPress]);
 
   const handleClickLongPress = useCallback((key, shortKey, event) => {
     if (isTouchCompatibilityClick(event)) {
@@ -463,9 +480,10 @@ const LauncherKeypad = memo(({ onPress, appearance = "nokia", callLabel = "Phone
           const isZero = key.number === "0";
           const isHash = key.number === "#";
           const isStarShortcut = key.number === "*" && dumbModeShortcutEnabled;
-          const isLongPress = isZero || isHash || isStarShortcut;
-          const longKey = isStarShortcut ? "DUMB_MODE" : isZero ? "FLASHLIGHT" : "NOTIFICATION_MODE";
-          const shortKey = isStarShortcut ? "*" : isZero ? "0" : "HASH";
+          const isSpeedDial = speedDialEnabled && SPEED_DIAL_DIGITS.includes(key.number);
+          const isLongPress = isZero || isHash || isStarShortcut || isSpeedDial;
+          const longKey = isSpeedDial ? speedDialIntent(key.number) : isStarShortcut ? "DUMB_MODE" : isZero ? "FLASHLIGHT" : "NOTIFICATION_MODE";
+          const shortKey = isSpeedDial ? key.number : isStarShortcut ? "*" : isZero ? "0" : "HASH";
 
           return (
             <button

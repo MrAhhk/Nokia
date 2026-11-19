@@ -55,6 +55,7 @@ export const SETTINGS_ITEMS = Object.freeze([
   { id: "launcher-settings", label: "Launcher Settings", nativeSetting: "launcher-settings" },
   { id: "settings-phone-app", label: "Phone app", internalView: "phone" },
   { id: "settings-messages-app", label: "Messages app", internalView: "messages-picker" },
+  { id: "speed-dial", label: "Speed dial", internalView: "speed-dial" },
   { id: "display", label: "Display", nativeSetting: "display" },
   { id: "sound", label: "Sound", internalView: "sound" },
   { id: "suggest-report", label: "Suggest & Report", url: "https://insigh.to/b/nokia-launcher" },

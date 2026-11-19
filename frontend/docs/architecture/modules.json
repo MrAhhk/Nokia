@@ -721,6 +721,27 @@
         "src/components/Screen.drawer.test.jsx",
         "src/components/appUninstall.source.test.js"
       ]
+    },
+    {
+      "id": "speed-dial",
+      "aliases": [
+        "speeddial",
+        "hold-to-call",
+        "voicemail"
+      ],
+      "trace": "Keypad (speedDialEnabled on resting Home: hold 1-9 -> SPEED_DIAL_<n> via keyGrammar) -> NokiaLauncher.handleSpeedDial -> speedDialState.resolveSpeedDial -> launcherApps.makePhoneCall / callVoicemail (native voicemail: URI); empty key or Settings > Speed dial -> SpeedDialFeature (list/actions/picker/prompt) -> speedDialStorage (localStorage, no network)",
+      "files": [
+        "src/features/speedDial/speedDialState.js",
+        "src/features/speedDial/speedDialStorage.js",
+        "src/features/speedDial/SpeedDialFeature.jsx",
+        "src/features/speedDial/speedDial.css"
+      ],
+      "tests": [
+        "src/features/speedDial/speedDialState.test.js",
+        "src/features/speedDial/SpeedDialFeature.test.jsx",
+        "src/components/Keypad.speedDial.test.jsx",
+        "src/components/NokiaLauncher.speedDial.test.jsx"
+      ]
     }
   ],
   "pureRules": [
@@ -733,7 +754,8 @@
     "src/features/clock/clockState.js",
     "src/features/snake/snakeEngine.js",
     "src/features/sound/soundState.js",
-    "src/domain/alphabetIndex.js"
+    "src/domain/alphabetIndex.js",
+    "src/features/speedDial/speedDialState.js"
   ],
   "nativeAccessOwners": {
     "src/lib/launcherApps.js": "Public launcher facade and existing haptic IME fallback",

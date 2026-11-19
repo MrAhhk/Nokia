@@ -187,6 +187,11 @@ const Keypad = ({ onKeypadPress, variant = "default", appearance = "nokia", call
   );
 };
 
+// Movement beyond this turns a hold into a swipe. Touches this close to the screen's bottom edge belong to
+// Android's gesture navigation (Home / Recent apps).
+const HOLD_SLOP_PX = 12;
+const GESTURE_EDGE_PX = 24;
+
 const LAUNCHER_NUMBER_KEYS = [
   { number: "1", letters: "◡◡" },
   { number: "2", letters: "ABC" },
@@ -215,10 +220,12 @@ const LauncherKeypad = memo(({ onPress, appearance = "nokia", callLabel = "Phone
   const longPressTimersRef = useRef(new Map());
   const longPressFiredRef = useRef(new Map());
   const recentPointerRef = useRef(new Map());
+  const holdStartRef = useRef(new Map());
 
   const clearAllLongPress = useCallback(() => {
     longPressTimersRef.current.forEach((timer) => clearTimeout(timer));
     longPressTimersRef.current.clear();
+    holdStartRef.current.clear();
   }, []);
 
   useEffect(() => {
@@ -263,10 +270,19 @@ const LauncherKeypad = memo(({ onPress, appearance = "nokia", callLabel = "Phone
     onPress(key);
   }, [onPress]);
 
-  const startLongPress = useCallback((key, longKey) => {
+  const startLongPress = useCallback((key, longKey, event) => {
     if (longPressTimersRef.current.has(key)) {
       clearTimeout(longPressTimersRef.current.get(key));
     }
+    // A touch that starts on Android's bottom gesture strip is the start of a Home / Recent apps swipe,
+    // not a key press: it never holds and never types (hold-0 used to switch the torch on).
+    if (event && Number.isFinite(event.clientY) && window.innerHeight - event.clientY <= GESTURE_EDGE_PX) {
+      longPressTimersRef.current.delete(key);
+      longPressFiredRef.current.set(key, true);
+      recentPointerRef.current.set(key, Date.now());
+      return;
+    }
+    holdStartRef.current.set(key, event && Number.isFinite(event.clientX) ? { x: event.clientX, y: event.clientY } : null);
     longPressFiredRef.current.set(key, false);
     const timer = setTimeout(() => {
       longPressFiredRef.current.set(key, true);
@@ -292,6 +308,25 @@ const LauncherKeypad = memo(({ onPress, appearance = "nokia", callLabel = "Phone
       clearTimeout(longPressTimersRef.current.get(key));
       longPressTimersRef.current.delete(key);
     }
+    holdStartRef.current.delete(key);
+  }, []);
+
+  // A finger that slides away from a held key is a swipe (Home, Recent apps, scroll): cancel the hold and
+  // its short press too, and swallow the click that follows.
+  useEffect(() => {
+    const onMove = (event) => {
+      holdStartRef.current.forEach((start, key) => {
+        if (!start || !longPressTimersRef.current.has(key)) return;
+        if (Math.hypot(event.clientX - start.x, event.clientY - start.y) <= HOLD_SLOP_PX) return;
+        clearTimeout(longPressTimersRef.current.get(key));
+        longPressTimersRef.current.delete(key);
+        holdStartRef.current.delete(key);
+        longPressFiredRef.current.set(key, true);
+        recentPointerRef.current.set(key, Date.now());
+      });
+    };
+    document.addEventListener("pointermove", onMove, { passive: true });
+    return () => document.removeEventListener("pointermove", onMove);
   }, []);
 
   useEffect(() => {
@@ -349,7 +384,7 @@ const LauncherKeypad = memo(({ onPress, appearance = "nokia", callLabel = "Phone
           type="button"
           className="physical-key physical-soft-left"
           onClick={(event) => handleClickLongPress("SOFT_LEFT", "SOFT_LEFT", event)}
-          onPointerDown={() => startLongPress("SOFT_LEFT", "LONG_DELETE")}
+          onPointerDown={(e) => startLongPress("SOFT_LEFT", "LONG_DELETE", e)}
           onPointerUp={() => finishLongPress("SOFT_LEFT", "SOFT_LEFT")}
           onPointerCancel={() => cancelLongPress("SOFT_LEFT")}
           onContextMenu={(e) => e.preventDefault()}
@@ -418,7 +453,7 @@ const LauncherKeypad = memo(({ onPress, appearance = "nokia", callLabel = "Phone
             type="button"
             className="physical-dpad__hit physical-dpad__hit--select"
             data-testid="keypad-btn-select"
-            onPointerDown={holdSelectEnabled ? () => startLongPress("SELECT", "LONG_SELECT") : () => handlePointerDownKey("SELECT")}
+            onPointerDown={holdSelectEnabled ? (e) => startLongPress("SELECT", "LONG_SELECT", e) : () => handlePointerDownKey("SELECT")}
             onPointerUp={holdSelectEnabled ? () => finishLongPress("SELECT", "SELECT") : undefined}
             onPointerCancel={holdSelectEnabled ? () => cancelLongPress("SELECT") : undefined}
             onClick={holdSelectEnabled ? (event) => handleClickLongPress("SELECT", "SELECT", event) : (event) => handleClickKey("SELECT", event)}
@@ -445,7 +480,7 @@ const LauncherKeypad = memo(({ onPress, appearance = "nokia", callLabel = "Phone
           className="physical-key physical-end"
           data-testid="keypad-btn-end"
           onClick={(event) => handleClickLongPress("END", "END", event)}
-          onPointerDown={() => startLongPress("END", "LOCK_SCREEN")}
+          onPointerDown={(e) => startLongPress("END", "LOCK_SCREEN", e)}
           onPointerUp={() => finishLongPress("END", "END")}
           onPointerCancel={() => cancelLongPress("END")}
           onContextMenu={(e) => e.preventDefault()}
@@ -474,7 +509,7 @@ const LauncherKeypad = memo(({ onPress, appearance = "nokia", callLabel = "Phone
               data-testid={`keypad-btn-${key.number === "*" ? "star" : isHash ? "hash" : key.number}`}
               className="physical-key physical-number"
               onClick={isLongPress ? (event) => handleClickLongPress(key.number, shortKey, event) : (event) => handleClickKey(key.number, event)}
-              onPointerDown={isLongPress ? () => startLongPress(key.number, longKey) : () => handlePointerDownKey(key.number)}
+              onPointerDown={isLongPress ? (e) => startLongPress(key.number, longKey, e) : () => handlePointerDownKey(key.number)}
               onPointerUp={isLongPress ? () => finishLongPress(key.number, shortKey) : undefined}
               onPointerCancel={isLongPress ? () => cancelLongPress(key.number) : undefined}
               onContextMenu={(e) => e.preventDefault()}

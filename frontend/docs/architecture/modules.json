@@ -602,6 +602,7 @@
         "android/app/src/test/java/com/nokialauncher/dumbmode/DumbModeUnlockChallengeTest.java",
         "src/features/dumbMode/HomeDumbModeLock.test.jsx",
         "src/components/Keypad.dumbMode.test.jsx",
+        "src/components/Keypad.gesture.test.jsx",
         "android/app/src/androidTest/java/com/nokialauncher/DumbModeV2UiTest.java",
         "android/app/src/androidTest/java/com/nokialauncher/UiStabilityTest.java",
         "android/app/src/test/java/com/nokialauncher/dumbmode/DumbModeRejectionPolicyTest.java",

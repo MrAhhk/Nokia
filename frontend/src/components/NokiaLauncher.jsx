@@ -1334,7 +1334,14 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   const handleUniversalDelete = useCallback(() => {
     if (dialActive || dialActiveRef.current || dialNumber) {
       setIsCalling(false);
-      setDialNumber((prev) => (prev ? prev.slice(0, -1) : ""));
+      // Like a Nokia: Clear removes one digit; clearing the last one (or Clear on an empty number) returns to
+      // the standby Home. Before, an empty dial screen could only be left with the Home gesture.
+      const next = dialNumber ? dialNumber.slice(0, -1) : "";
+      if (!next) {
+        dialActiveRef.current = false;
+        setDialActive(false);
+      }
+      setDialNumber(next);
       return;
     }
 

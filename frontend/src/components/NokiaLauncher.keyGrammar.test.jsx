@@ -187,10 +187,14 @@ describe("contextual physical-key grammar", () => {
     expect(container.querySelector('[data-testid="screen-dial"]')?.textContent).toContain("9");
 
     click(container, '[aria-label="Settings or Back"]');
-    // Dial number emptied -> remains on dial screen (does not exit to home screen)
-    expect(container.querySelector('[data-testid="screen-dial"]')).not.toBeNull();
+    // Clearing the last digit returns to the standby Home, like a Nokia (user report: the empty dial
+    // screen could only be left with the Home gesture).
+    expect(container.querySelector('[data-testid="screen-dial"]')).toBeNull();
+    expect(container.querySelector('[data-testid="screen-home"]')).not.toBeNull();
 
-    // Red END key returns to home screen
+    // Typing again starts a fresh number.
+    click(container, '[data-testid="keypad-btn-7"]');
+    expect(container.querySelector('[data-testid="screen-dial"]')?.textContent).toContain("7");
     click(container, '[data-testid="keypad-btn-end"]');
     expect(container.querySelector('[data-testid="screen-home"]')).not.toBeNull();
 

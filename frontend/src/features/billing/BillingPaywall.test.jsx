@@ -6,7 +6,7 @@ import * as api from '@/lib/launcherApps';
 import { playKeypadTone } from '@/features/sound/nokiaAudioEngine';
 import { resetAdFreePassForTests } from '@/features/ads/useAdFreePass';
 
-jest.mock('@/lib/launcherApps', () => ({ getAdFreePass: jest.fn(), prepareRewardedAdFree: jest.fn(), showRewardedAdFree: jest.fn(), purchaseBillingPlan: jest.fn(), restoreBillingPurchases: jest.fn(), reconcileBillingPurchase: jest.fn(), refreshBillingCatalog: jest.fn(), getBillingSnapshot: jest.fn(), refreshBilling: jest.fn(), openBillingManagement: jest.fn(), getBillingSupportSummary: jest.fn(), openBillingRecovery: jest.fn() }));
+jest.mock('@/lib/launcherApps', () => ({ getAdFreePass: jest.fn(), prepareRewardedAdFree: jest.fn(), releaseRewardedAdFree: jest.fn(), showRewardedAdFree: jest.fn(), purchaseBillingPlan: jest.fn(), restoreBillingPurchases: jest.fn(), reconcileBillingPurchase: jest.fn(), refreshBillingCatalog: jest.fn(), getBillingSnapshot: jest.fn(), refreshBilling: jest.fn(), openBillingManagement: jest.fn(), getBillingSupportSummary: jest.fn(), openBillingRecovery: jest.fn() }));
 jest.mock('@/features/sound/nokiaAudioEngine', () => ({ playKeypadTone: jest.fn() }));
 global.IS_REACT_ACT_ENVIRONMENT = true;
 test('Settings starts at subscription management without checkout and retains paid-until after cancellation', async () => {
@@ -74,7 +74,7 @@ test('idle uncertain journal offers recovery without claiming an active backgrou
 beforeEach(() => {
   jest.clearAllMocks(); resetAdFreePassForTests();
   const offered = { active: false, expiresAtMs: 0, offered: true, ready: true };
-  api.getAdFreePass.mockResolvedValue(offered); api.prepareRewardedAdFree.mockResolvedValue(offered);
+  api.getAdFreePass.mockResolvedValue(offered); api.prepareRewardedAdFree.mockResolvedValue(offered); api.releaseRewardedAdFree.mockResolvedValue({ released: true });
   container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container); ref = createRef(); publish = jest.fn();
   api.purchaseBillingPlan.mockResolvedValue({ operationId: 'buy-1' }); api.restoreBillingPurchases.mockResolvedValue({ operationId: 'restore-1' }); api.getBillingSnapshot.mockResolvedValue(view()); api.refreshBillingCatalog.mockResolvedValue(view()); api.refreshBilling.mockResolvedValue(view()); api.openBillingManagement.mockResolvedValue({ opened: true }); api.reconcileBillingPurchase.mockResolvedValue({ requested: true }); api.openBillingRecovery.mockResolvedValue({ opened: true });
 });
@@ -306,4 +306,13 @@ test('the centre key opens Lifetime by default without styling its card as a cen
   expect(lifetime.hasAttribute('data-primary')).toBe(false);
   await act(async () => ref.current.handleKey('SELECT'));
   expect(container.querySelector('h2').textContent).toBe('Lifetime plan');
+});
+
+test('leaving the offer releases the held rewarded video', async () => {
+  await render(view());
+  expect(api.prepareRewardedAdFree).toHaveBeenCalled();
+  expect(api.releaseRewardedAdFree).not.toHaveBeenCalled();
+  act(() => root.unmount());
+  expect(api.releaseRewardedAdFree).toHaveBeenCalledTimes(1);
+  root = createRoot(container); // afterEach unmounts again
 });

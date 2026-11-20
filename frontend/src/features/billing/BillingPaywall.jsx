@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { prepareRewardedAdFree, showRewardedAdFree, getBillingSnapshot, purchaseBillingPlan, restoreBillingPurchases, reconcileBillingPurchase, refreshBillingCatalog, refreshBilling, openBillingManagement, getBillingSupportSummary, openBillingRecovery } from '@/lib/launcherApps';
+import { prepareRewardedAdFree, releaseRewardedAdFree, showRewardedAdFree, getBillingSnapshot, purchaseBillingPlan, restoreBillingPurchases, reconcileBillingPurchase, refreshBillingCatalog, refreshBilling, openBillingManagement, getBillingSupportSummary, openBillingRecovery } from '@/lib/launcherApps';
 import { KEY_INTENTS } from '@/domain/keyGrammar';
 import { playKeypadTone } from '@/features/sound/nokiaAudioEngine';
 import { loadSoundSettings } from '@/features/sound/soundStorage';
@@ -163,6 +163,8 @@ const BillingPaywall = forwardRef(function BillingPaywall({ billingView, onBilli
   useEffect(() => {
     if (effectivePage !== 'plans') return;
     prepareRewardedAdFree().then(publishAdFreePass).catch(() => {});
+    // Leaving the offer drops the held video so it never expires unshown.
+    return () => { releaseRewardedAdFree().catch(() => {}); };
   }, [effectivePage]);
   const watchForAdFreeDay = async () => {
     if (rewardLock.current) return;

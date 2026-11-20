@@ -212,6 +212,10 @@ android {
 
 
 repositories {
+    maven {
+        url = uri('https://dl-maven-android.mintegral.com/repository/mbridge_android_sdk_oversea')
+        content { includeGroup 'com.mbridge.msdk.oversea' }
+    }
     flatDir{
         dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
     }
@@ -221,6 +225,13 @@ dependencies {
     // Direct native owner; do not add a second Capacitor purchases SDK/BillingClient.
     implementation 'com.revenuecat.purchases:purchases:10.24.0'
     implementation 'com.google.android.gms:play-services-ads:25.5.0'
+    // AdMob mediation (2026-11-20): AdMob routes requests it cannot fill to these networks once their
+    // mediation groups are set up in the AdMob console. An adapter without a configured group never
+    // requests anything. Versions are Google's adapters for play-services-ads 25.x.
+    implementation 'com.google.ads.mediation:mintegral:17.2.21.0'
+    implementation 'com.google.ads.mediation:facebook:6.22.0.1'
+    implementation 'com.google.ads.mediation:applovin:13.7.0.0'
+    implementation 'com.google.ads.mediation:vungle:7.8.0.0'
     implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
     // CameraX's public API uses ListenableFuture; the ads graph selects the
     // empty compatibility artifact unless a real Guava variant is present.

@@ -639,10 +639,20 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         if (interstitialAds != null && intent != null && intent.hasCategory(android.content.Intent.CATEGORY_HOME))
             interstitialAds.onSystemHome();
         applySmokeAdFree(intent);
+        openSmokeAdInspector(intent);
     }
 
     /** Providerless adSmoke device build only: simulate a confirmed purchase arriving mid-session. */
     private static volatile boolean smokeAdFree;
+    /** adSmoke only: open Google's Ad Inspector to check each mediation network's adapter and waterfall. */
+    private void openSmokeAdInspector(android.content.Intent intent) {
+        if (!BuildConfig.ADS_SMOKE_PROVIDERLESS_FREE || intent == null || !intent.getBooleanExtra("nokia_adsmoke_ad_inspector", false)) return;
+        android.app.Activity host = getActivity();
+        if (host == null) return;
+        host.runOnUiThread(() -> com.google.android.gms.ads.MobileAds.openAdInspector(host,
+                error -> android.util.Log.d("NokiaAds", "ad inspector " + (error == null ? "closed" : error.getMessage()))));
+    }
+
     private void applySmokeAdFree(android.content.Intent intent) {
         if (!BuildConfig.ADS_SMOKE_PROVIDERLESS_FREE || intent == null || !intent.hasExtra("nokia_adsmoke_ad_free")) return;
         smokeAdFree = intent.getBooleanExtra("nokia_adsmoke_ad_free", false);

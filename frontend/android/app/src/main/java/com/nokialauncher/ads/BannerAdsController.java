@@ -101,8 +101,9 @@ public final class BannerAdsController {
         if (geometry == null) return;
         slot = geometry;
         prewarming = true;
-        AdsSdk.start(activity); // no mediation yet: a load may precede initialization completing
-        load();
+        AdsSdk.whenReady(activity, () -> {
+            if (!destroyed && prewarming && AdsPrefs.freeLastSession(activity) && consent.canRequestAds()) load();
+        });
     }
 
     /** Only a confirmed ad-free entitlement drops the banner; an unresolved state at startup does not. */
@@ -150,7 +151,9 @@ public final class BannerAdsController {
     }
 
     private void startSdkThenLoad() {
-        AdsSdk.whenReady(activity, () -> { if (!destroyed && boundSlot != null && canServe()) load(); });
+        AdsSdk.whenReady(activity, () -> {
+            if (!destroyed && boundSlot != null && canServe() && consent.canRequestAds()) load();
+        });
     }
 
     private void load() {
@@ -164,12 +167,12 @@ public final class BannerAdsController {
             @Override public void onAdLoaded() {
                 if (view != adView) return;
                 creativeLoaded = true;
-                showIfReady();
-            }
-            @Override public void onAdFailedToLoad(@NonNull LoadAdError error) {
                 // A prewarmed creative waits paused until a slot binds: no hidden background refreshes,
                 // which AdMob counts as requests that can never become impressions. bind() resumes it.
                 if (boundSlot == null) view.pause();
+                showIfReady();
+            }
+            @Override public void onAdFailedToLoad(@NonNull LoadAdError error) {
                 // A failed refresh keeps the creative already on screen; only a first failure
                 // leaves the clock fallback visible. The SDK retries on its refresh cycle.
                 if (view != adView || creativeLoaded) return;

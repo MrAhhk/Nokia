@@ -1289,9 +1289,13 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
     @PermissionCallback
     private void phonePermissionCallback(PluginCall call) {
         if (getPermissionState("phone") != PermissionState.GRANTED) {
-            // Denied (or "Don't ask again", where Android answers at once with no dialog): the call must
-            // still happen. Hand the number to the Phone app, which needs no permission; one tap places it.
-            openDialerWith(call);
+            // Calls are placed directly, never handed to the Phone app's keypad. When Android will no
+            // longer ask ("Don't ask again"), the only way to direct calls is the app's permission page.
+            android.app.Activity host = getActivity();
+            boolean canAskAgain = host != null
+                && host.shouldShowRequestPermissionRationale(Manifest.permission.CALL_PHONE);
+            if (!canAskAgain) openPhonePermissionSettings();
+            call.reject("phone_permission_denied");
             return;
         }
         String number = call.getString("number");
@@ -1325,20 +1329,17 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         }
     }
 
-    private void openDialerWith(PluginCall call) {
+    /** Opens this app's Android settings page so the user can allow Phone (direct calls). */
+    private void openPhonePermissionSettings() {
         try {
-            String number = call.getString("number");
-            boolean voicemail = Boolean.TRUE.equals(call.getBoolean("voicemail", false));
-            Uri uri = voicemail || number == null ? Uri.parse("tel:") : Uri.fromParts("tel", number.trim(), null);
-            Intent intent = new Intent(Intent.ACTION_DIAL, uri);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
-            if (getActivity() != null) getActivity().startActivity(intent);
-            else getContext().startActivity(intent);
-            JSObject result = new JSObject();
-            result.put("via", "dialer");
-            call.resolve(result);
-        } catch (Exception e) {
-            call.reject("phone_permission_denied", e);
+            Context context = getContext();
+            Intent intent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", context.getPackageName(), null));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+            android.widget.Toast.makeText(context, "Allow Phone in Permissions to call directly", android.widget.Toast.LENGTH_LONG).show();
+        } catch (Exception ignored) {
+            // No settings screen: the call stays unplaced and the rejection explains why.
         }
     }
 

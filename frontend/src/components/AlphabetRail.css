@@ -12,6 +12,7 @@
 .alphabet-rail .alphabet-rail__cursor { position: absolute; z-index: 2; top: calc(10px + (100% - 20px) * var(--rail-progress)); left: 50%; transform: translate(-50%,-50%); display: grid; place-items: center; min-width: 23px; height: 23px; padding: 0 3px; border-radius: 7px; background: var(--ink,#182014); color: var(--lcd,#e0e6cf); font-size: 10px; transition: top 130ms cubic-bezier(.2,.7,.2,1),transform 130ms ease; pointer-events: none; }
 .alphabet-rail.is-scrubbing .alphabet-rail__cursor { transition-duration: 65ms; transform: translate(-50%,-50%) scale(1.08); }
 .alphabet-rail :focus-visible { outline: 1px solid currentColor; outline-offset: 2px; }
+.alphabet-rail.is-touched :focus-visible { outline: none; }
 .alphabet-rail__letter { position: absolute; z-index: 3; inset-inline-end: 37px; top: calc(25px + (100% - 50px) * var(--rail-progress)); transform: translateY(-50%); min-width: 42px; padding: 8px; border: 1px solid var(--ink,#182014); border-radius: 9px 9px 3px 9px; background: var(--lcd,#e0e6cf); color: var(--ink,#182014); font: 700 27px/1 var(--ui-display,monospace); text-align: center; pointer-events: none; transition: top 100ms ease-out; animation: alphabet-letter-in 120ms ease-out; }
 .alphabet-section-heading { font: 700 11px/1.2 var(--ui-body,sans-serif); opacity: .65; padding: 5px 8px; }
 @keyframes alphabet-letter-in { from { opacity: 0; scale: .85; } to { opacity: 1; scale: 1; } }

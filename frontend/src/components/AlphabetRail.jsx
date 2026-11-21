@@ -24,6 +24,7 @@ export default function AlphabetRail({ items = [], getLabel = getAlphabetLabel, 
   const [currentKey, setCurrentKey] = useState(null);
   const [showLetter, setShowLetter] = useState(false);
   const [scrubbing, setScrubbing] = useState(false);
+  const [touched, setTouched] = useState(false); // focus came from a finger: no keyboard outline
   const [markerCount, setMarkerCount] = useState(7);
   const trackRef = useRef(null);
   const scrub = useRef(null);
@@ -95,6 +96,7 @@ export default function AlphabetRail({ items = [], getLabel = getAlphabetLabel, 
     if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'Home', 'End', 'Enter', ' ', 'Escape', 'Backspace'].includes(key)) return;
     event.preventDefault();
     event.stopPropagation();
+    setTouched(false);
     if (key === 'ArrowUp' || key === 'ArrowDown' || key === 'Home' || key === 'End') {
       const position = key === 'Home' ? 0 : key === 'End' ? sections.length - 1 :
         Math.max(0, Math.min(sections.length - 1, current + (key === 'ArrowUp' ? -1 : 1)));
@@ -111,7 +113,7 @@ export default function AlphabetRail({ items = [], getLabel = getAlphabetLabel, 
     Array.from({ length: Math.max(0, markerCount - 2) }, (__, i) =>
       Math.round((i + 1) * (sections.length - 1) / (markerCount - 1))).includes(index));
 
-  return <nav className={`alphabet-rail ${scrubbing ? 'is-scrubbing' : ''}`} style={{'--rail-progress':progress}} data-alphabet-rail aria-label="Alphabet navigation" onKeyDown={keyDown}>
+  return <nav className={`alphabet-rail ${scrubbing ? 'is-scrubbing' : ''} ${touched ? 'is-touched' : ''}`} style={{'--rail-progress':progress}} data-alphabet-rail aria-label="Alphabet navigation" onKeyDown={keyDown}>
     <button className="alphabet-rail__step" type="button" aria-label="Previous alphabet section"
       disabled={current === 0} onClick={() => jump(current - 1)}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 10 4-4 4 4"/></svg></button>
     <div className="alphabet-rail__track" ref={trackRef} role="slider" tabIndex={0}
@@ -120,6 +122,7 @@ export default function AlphabetRail({ items = [], getLabel = getAlphabetLabel, 
       onPointerDown={event => {
         if (event.button != null && event.button !== 0) return;
         event.preventDefault(); event.stopPropagation();
+        setTouched(true);
         event.currentTarget.focus({ preventScroll: true });
         scrub.current = event.pointerId; setScrubbing(true); lastJump.current = null;
         event.currentTarget.setPointerCapture?.(event.pointerId);

@@ -1272,7 +1272,8 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
     @PluginMethod
     public void makePhoneCall(PluginCall call) {
         String number = call.getString("number");
-        if (number == null || number.trim().isEmpty()) {
+        boolean voicemail = Boolean.TRUE.equals(call.getBoolean("voicemail", false));
+        if (!voicemail && (number == null || number.trim().isEmpty())) {
             call.reject("Phone number is required");
             return;
         }
@@ -1292,7 +1293,8 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
             return;
         }
         String number = call.getString("number");
-        if (number == null || number.trim().isEmpty()) {
+        boolean voicemail = Boolean.TRUE.equals(call.getBoolean("voicemail", false));
+        if (!voicemail && (number == null || number.trim().isEmpty())) {
             call.reject("Phone number is required");
             return;
         }
@@ -1301,7 +1303,11 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
 
     private void placeDirectCall(PluginCall call, String number) {
         try {
-            Uri uri = Uri.fromParts("tel", number.trim(), null);
+            // Speed dial key 1: the voicemail: URI lets the Phone app dial the carrier mailbox
+            // (or explain that none is set up).
+            Uri uri = Boolean.TRUE.equals(call.getBoolean("voicemail", false))
+                ? Uri.fromParts("voicemail", "", null)
+                : Uri.fromParts("tel", number.trim(), null);
             // Use the foreground Phone flow, including its SIM chooser. A void
             // TelecomManager.placeCall result does not confirm that call UI opened.
             Intent intent = new Intent(Intent.ACTION_CALL, uri);

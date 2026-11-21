@@ -140,6 +140,7 @@ describe("launcher menu models", () => {
       "Launcher Settings",
       "Phone app",
       "Messages app",
+      "Speed dial",
       "Display",
       "Sound",
       "Suggest & Report",

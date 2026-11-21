@@ -388,6 +388,18 @@ export const makePhoneCall = async (number) => {
   });
 };
 
+// Speed dial key 1. Uses the same native call method with Android's voicemail: URI,
+// so the Phone app decides whether a voicemail number exists.
+export const callVoicemail = async () => {
+  const launcherApps = getLauncherAppsPlugin();
+  if (!launcherApps) {
+    console.log("Mock calling voicemail");
+    return;
+  }
+
+  await launcherApps.makePhoneCall({ voicemail: true });
+};
+
 export const openWebUrl = async (url) => {
   const launcherApps = getLauncherAppsPlugin();
   if (!launcherApps) {

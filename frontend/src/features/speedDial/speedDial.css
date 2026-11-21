@@ -1,0 +1,19 @@
+/* Speed dial: a plain LCD list. No badges, no motion; selection uses the shared row style. */
+.nokia-launcher .lcd-screen.speed-dial-screen {
+  display: grid;
+  grid-template-rows: 32px auto minmax(0, 1fr) auto var(--ui-footer-row);
+  gap: 6px;
+  padding: 12px;
+}
+.speed-dial-screen .customization-heading { margin: 0; }
+.speed-dial-body { min-height: 0; overflow-y: auto; }
+.speed-dial-list { list-style: none; margin: 0; padding: 0; }
+.speed-dial-row { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; text-align: left; }
+.speed-dial-row__key { flex: 0 0 1.4em; font-weight: bold; }
+.speed-dial-row__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.speed-dial-note, .speed-dial-message { margin: 8px 0 0; font-size: 14px; }
+.speed-dial-current { margin: 0 0 8px; line-height: 1.25; }
+.speed-dial-actions .lcd-list-row { width: 100%; text-align: left; }
+.speed-dial-prompt { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; text-align: center; }
+.speed-dial-prompt p { margin: 2px 0; }
+.speed-dial-prompt__key { font-size: 48px; line-height: 1; font-weight: bold; }

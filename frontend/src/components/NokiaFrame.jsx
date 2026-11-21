@@ -11,7 +11,7 @@ import '@/features/customization/keyboardColors.css';
 
 // The existing launcher frame, shared without mounting launcher data writers.
 // Geometry, artwork and the physical keypad remain owned by their existing CSS.
-export default function NokiaFrame({ children, appearance = 'nokia', phoneName = 'Nokia', font = 'classic', keyboardColor = 'black', guideId, onKeypadPress, dumbModeShortcutEnabled = false, holdSelectEnabled = false }) {
+export default function NokiaFrame({ children, appearance = 'nokia', phoneName = 'Nokia', font = 'classic', keyboardColor = 'black', guideId, onKeypadPress, dumbModeShortcutEnabled = false, holdSelectEnabled = false, speedDialEnabled = false }) {
   const native = isNativeLauncher();
   const screenEdgeRef=useScreenEdgeFit(appearance,native);
   // Android's Back key or gesture arrives from MainActivity as an event and acts as the launcher's own BACK key.
@@ -32,7 +32,7 @@ export default function NokiaFrame({ children, appearance = 'nokia', phoneName =
       </svg> : <span className="nokia-wordmark__name">{phoneName}</span>}
     </div>
     <div className="nokia-launcher__keypad h-1/2 w-full flex items-center justify-center">
-      <Keypad variant="launcher" appearance={appearance} onKeypadPress={onKeypadPress} dumbModeShortcutEnabled={dumbModeShortcutEnabled} holdSelectEnabled={holdSelectEnabled} />
+      <Keypad variant="launcher" appearance={appearance} onKeypadPress={onKeypadPress} dumbModeShortcutEnabled={dumbModeShortcutEnabled} holdSelectEnabled={holdSelectEnabled} speedDialEnabled={speedDialEnabled} />
     </div>
   </div>;
 }

@@ -17,3 +17,9 @@
 .speed-dial-prompt { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; text-align: center; }
 .speed-dial-prompt p { margin: 2px 0; }
 .speed-dial-prompt__key { font-size: 48px; line-height: 1; font-weight: bold; }
+/* Picker: keypad search line, then the list beside the shared A-Z rail (as on Contacts). */
+.speed-dial-picker { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 6px; height: 100%; min-height: 0; }
+.speed-dial-search { display: flex; align-items: center; gap: 6px; margin: 0; padding: 4px 8px; border: 2px solid currentColor; border-radius: 6px; font-size: 15px; opacity: .65; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.speed-dial-search.has-query { opacity: 1; }
+.speed-dial-picker__region { height: 100%; }
+.speed-dial-picker__list { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; }

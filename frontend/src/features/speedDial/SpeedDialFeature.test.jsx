@@ -70,3 +70,27 @@ test("no contacts with a number: the picker says so and Select does nothing", as
   await key("SELECT");
   expect(props.onAssign).not.toHaveBeenCalled();
 });
+
+test("the picker is A-Z, keypad multi-tap searches it, and Delete erases the search before leaving", async () => {
+  jest.useFakeTimers();
+  props.loadContacts.mockResolvedValue([...CONTACTS, { id: "4", name: "Bob Stone", number: "555 0102" }]);
+  await render();
+  await key("SELECT");
+  const names = () => [...container.querySelectorAll('[data-testid="speed-dial-contact"]')].map((r) => r.textContent);
+  expect(names()).toEqual(["Alex Moore", "Bob Stone", "Jane Doe"]);
+  await key("5"); // j
+  expect(container.querySelector('[data-testid="speed-dial-search"]').textContent).toContain("j");
+  expect(names()).toEqual(["Jane Doe"]);
+  await act(async () => { jest.advanceTimersByTime(700); });
+  await key("SELECT");
+  expect(props.onAssign).toHaveBeenCalledWith("2", expect.objectContaining({ name: "Jane Doe" }));
+  await key("SELECT"); // reopen key 2 picker (now Change/Remove? no: key 2 still empty in props)
+  await key("2"); await key("2"); // b
+  expect(names()).toEqual(["Bob Stone"]);
+  await key("DELETE");
+  expect(mode()).toBe("picker");
+  expect(names()).toHaveLength(3);
+  await key("DELETE");
+  expect(mode()).toBe("list");
+  jest.useRealTimers();
+});

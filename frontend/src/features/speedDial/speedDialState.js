@@ -61,3 +61,29 @@ export const assignableContacts = (contacts) =>
   (Array.isArray(contacts) ? contacts : [])
     .map((contact) => (cleanContact(contact) ? { ...contact, ...cleanContact(contact) } : null))
     .filter(Boolean);
+
+const fold = (text) => String(text ?? "").replace(/[\u0111\u0110]/g, "d").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/**
+ * Contacts matching what was typed on the keypad, best first (same order as the Contacts screen):
+ * name starts with it, a word starts with it, name contains it, number contains it.
+ */
+export function searchContacts(contacts, query) {
+  const list = Array.isArray(contacts) ? contacts : [];
+  const q = fold(query).trim();
+  if (!q) return list;
+  const digits = q.replace(/[^0-9+]/g, "");
+  return list
+    .map((contact, index) => {
+      const name = fold(contact?.name);
+      let rank = Infinity;
+      if (name.startsWith(q)) rank = 0;
+      else if (name.split(/\s+/).some((word) => word.startsWith(q))) rank = 1;
+      else if (name.includes(q)) rank = 2;
+      else if (digits && String(contact?.number ?? "").replace(/[^0-9+]/g, "").includes(digits)) rank = 3;
+      return { contact, index, rank };
+    })
+    .filter(({ rank }) => rank !== Infinity)
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map(({ contact }) => contact);
+}

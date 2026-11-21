@@ -1289,7 +1289,9 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
     @PermissionCallback
     private void phonePermissionCallback(PluginCall call) {
         if (getPermissionState("phone") != PermissionState.GRANTED) {
-            call.reject("phone_permission_denied");
+            // Denied (or "Don't ask again", where Android answers at once with no dialog): the call must
+            // still happen. Hand the number to the Phone app, which needs no permission; one tap places it.
+            openDialerWith(call);
             return;
         }
         String number = call.getString("number");
@@ -1320,6 +1322,23 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
             call.resolve();
         } catch (Exception e) {
             call.reject("Failed to make phone call: " + e.getMessage(), e);
+        }
+    }
+
+    private void openDialerWith(PluginCall call) {
+        try {
+            String number = call.getString("number");
+            boolean voicemail = Boolean.TRUE.equals(call.getBoolean("voicemail", false));
+            Uri uri = voicemail || number == null ? Uri.parse("tel:") : Uri.fromParts("tel", number.trim(), null);
+            Intent intent = new Intent(Intent.ACTION_DIAL, uri);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+            if (getActivity() != null) getActivity().startActivity(intent);
+            else getContext().startActivity(intent);
+            JSObject result = new JSObject();
+            result.put("via", "dialer");
+            call.resolve(result);
+        } catch (Exception e) {
+            call.reject("phone_permission_denied", e);
         }
     }
 

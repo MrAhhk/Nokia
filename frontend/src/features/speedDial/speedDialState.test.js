@@ -48,3 +48,11 @@ test("hold intents carry the digit and nothing else", () => {
   expect(parseSpeedDialIntent("SPEED_DIAL_0")).toBeNull();
   expect(parseSpeedDialIntent("5")).toBeNull();
 });
+
+test("searchContacts ranks name start, word start, contains, then number; folds accents", () => {
+  const { searchContacts } = require("./speedDialState");
+  const list = [{ name: "Mẹ", number: "0979" }, { name: "Anh Minh", number: "1" }, { name: "Emma", number: "2" }, { name: "Zed", number: "555 0101" }];
+  expect(searchContacts(list, "m").map((c) => c.name)).toEqual(["Mẹ", "Anh Minh", "Emma"]);
+  expect(searchContacts(list, "0101").map((c) => c.name)).toEqual(["Zed"]);
+  expect(searchContacts(list, "")).toBe(list);
+});

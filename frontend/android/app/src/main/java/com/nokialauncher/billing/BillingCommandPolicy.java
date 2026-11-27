@@ -36,11 +36,13 @@ public final class BillingCommandPolicy {
         getAdFreePass(Category.ADVERTISING),
         prepareRewardedAdFree(Category.ADVERTISING),
         showRewardedAdFree(Category.ADVERTISING),
+        showRewardedUnlock(Category.ADVERTISING),
         releaseRewardedAdFree(Category.ADVERTISING),
         getDumbModeState(Category.DUMB_MODE_RECOVERY),
         getDumbModeApps(Category.PAID_FEATURE),
         prepareDumbMode(Category.PAID_FEATURE),
         activateDumbMode(Category.PAID_FEATURE),
+        setDumbModeSchedule(Category.PAID_FEATURE),
         cancelDumbModeSetup(Category.CLEANUP),
         unlockDumbMode(Category.DUMB_MODE_RECOVERY),
         beginDumbModeUnlockChallenge(Category.DUMB_MODE_RECOVERY),
@@ -108,10 +110,13 @@ public final class BillingCommandPolicy {
         showCameraMedia(Category.PAID_FEATURE),
         controlCameraMedia(Category.PAID_FEATURE),
         hideCameraMedia(Category.CLEANUP),
+        pickMiniscreenPhoto(Category.PAID_FEATURE),
         triggerKeyHaptic(Category.IME_AND_FEEDBACK),
         playKeypadTone(Category.IME_AND_FEEDBACK),
         // Presentation only: a picture of the resting skin for cold start; never reads or grants access.
-        updateStartupSnapshot(Category.IME_AND_FEEDBACK);
+        updateStartupSnapshot(Category.IME_AND_FEEDBACK),
+        invalidateMiniscreenSnapshot(Category.IME_AND_FEEDBACK),
+        setMiniscreenNativeTheme(Category.IME_AND_FEEDBACK);
         public final Category category;
         Command(Category category) { this.category = category; }
     }

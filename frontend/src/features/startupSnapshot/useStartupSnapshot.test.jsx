@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import useStartupSnapshot, { captureCovered, currentSkin, resetStartupSnapshotSession, SNAPSHOT_SETTLE_MS, SNAPSHOT_SKIN_KEY } from './useStartupSnapshot';
+import useStartupSnapshot, { captureCovered, currentSkin, resetStartupSnapshotSession, SNAPSHOT_SETTLE_MS, SNAPSHOT_SKIN_KEY, invalidateThemeCapture } from './useStartupSnapshot';
 import { buildCapturePayload } from './snapshotPayload';
 import { updateStartupSnapshot } from '@/lib/launcherApps';
 
@@ -28,7 +28,7 @@ beforeEach(() => {
   plateSeenDuringCall = null;
   updateStartupSnapshot.mockImplementation(async request => {
     if (request.mode === 'capture') plateSeenDuringCall = frame.hasAttribute('data-startup-plate');
-    return request.mode === 'capture' ? 'copied' : 'cleared';
+    return request.mode === 'capture' ? 'copied' : request.mode === 'cover' ? 'capture-covered' : request.mode === 'uncover' ? 'capture-uncovered' : 'cleared';
   });
   global.requestAnimationFrame = cb => setTimeout(cb, 16);
   buildCapturePayload.mockReset();
@@ -42,16 +42,32 @@ const settle = async () => {
   for (let i = 0; i < 5; i += 1) await act(async () => { jest.advanceTimersByTime(20); });
 };
 
+test('does not hide live Home values until native confirms a protective cover', async () => {
+  let cover;
+  updateStartupSnapshot.mockImplementation(request => {
+    if(request.mode==='cover') return new Promise(resolve=>{cover=resolve;});
+    if(request.mode==='capture') return new Promise(()=>{});
+    return Promise.resolve('capture-uncovered');
+  });
+  await render(true);
+  await act(async()=>{jest.advanceTimersByTime(SNAPSHOT_SETTLE_MS);});
+  expect(frame.hasAttribute('data-startup-plate')).toBe(false);
+  expect(updateStartupSnapshot).toHaveBeenCalledWith({mode:'cover'});
+  await act(async()=>cover('not_ready'));
+  expect(frame.hasAttribute('data-startup-plate')).toBe(false);
+  expect(updateStartupSnapshot.mock.calls.some(([request])=>request.mode==='capture')).toBe(false);
+});
+
 test('captures once after Home is idle, with the live values hidden only during the capture', async () => {
   await render(true);
   expect(updateStartupSnapshot).not.toHaveBeenCalled();
   await settle();
-  expect(updateStartupSnapshot).toHaveBeenCalledTimes(1);
+  expect(updateStartupSnapshot.mock.calls.map(([request])=>request.mode)).toEqual(['cover','capture','uncover']);
   expect(plateSeenDuringCall).toBe(true);
   expect(frame.hasAttribute('data-startup-plate')).toBe(false);
-  expect(localStorage.getItem(SNAPSHOT_SKIN_KEY)).toBe(updateStartupSnapshot.mock.calls[0][0].skin);
+  expect(localStorage.getItem(SNAPSHOT_SKIN_KEY)).toBe(updateStartupSnapshot.mock.calls[1][0].skin);
   await render(false); await render(true); await settle();
-  expect(updateStartupSnapshot).toHaveBeenCalledTimes(1);
+  expect(updateStartupSnapshot).toHaveBeenCalledTimes(3);
 });
 
 test('leaving Home before it settles captures nothing', async () => {
@@ -60,6 +76,15 @@ test('leaving Home before it settles captures nothing', async () => {
   await render(false);
   await settle();
   expect(updateStartupSnapshot).not.toHaveBeenCalled();
+});
+test('a theme change cancels a plate waiting for animation frames before native submission', async () => {
+  await render(true);
+  await act(async () => { jest.advanceTimersByTime(SNAPSHOT_SETTLE_MS); });
+  invalidateThemeCapture();
+  for(let i=0;i<5;i++) await act(async()=>{jest.advanceTimersByTime(20);});
+  expect(updateStartupSnapshot.mock.calls.some(([request])=>request.mode==='capture')).toBe(false);
+  expect(frame.hasAttribute('data-startup-plate')).toBe(false);
+  expect(localStorage.getItem(SNAPSHOT_SKIN_KEY)).toBeNull();
 });
 
 test('never captures during the guide, while a key is pressed, or off the resting Home screen', async () => {
@@ -95,7 +120,7 @@ test('a skin change clears the stored picture at once, then recaptures on Home',
   expect(updateStartupSnapshot).toHaveBeenLastCalledWith({ mode: 'clear' });
   expect(localStorage.getItem(SNAPSHOT_SKIN_KEY)).toBeNull();
   await render(true, 'b'); await settle();
-  expect(updateStartupSnapshot.mock.calls.at(-1)[0].mode).toBe('capture');
+  expect(updateStartupSnapshot.mock.calls.at(-2)[0].mode).toBe('capture');
 });
 
 describe('settled Home content', () => {
@@ -114,7 +139,7 @@ describe('settled Home content', () => {
     await render(true, 'a', true);
     expect(updateStartupSnapshot).toHaveBeenCalledWith({ mode: 'clear' });
     await settle();
-    expect(updateStartupSnapshot.mock.calls.at(-1)[0].mode).toBe('capture');
+    expect(updateStartupSnapshot.mock.calls.at(-2)[0].mode).toBe('capture');
   });
 
   test('a cold start whose stored skin equals the settled skin captures nothing', async () => {

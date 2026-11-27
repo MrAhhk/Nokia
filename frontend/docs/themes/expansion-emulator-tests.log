@@ -1,0 +1,140 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/C:/Users/Admin/.gradle/wrapper/dists/gradle-9.5.0-bin/bvnork1r7n8i6kp5cnkibsc9q/gradle-9.5.0/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.0/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+Reusing configuration cache.
+> Task :capacitor-cordova-android-plugins:generateDebugAssets UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:preBuild UP-TO-DATE
+> Task :capacitor-android:generateDebugAssets UP-TO-DATE
+> Task :app:generateUiSmokeAndroidTestAssets UP-TO-DATE
+> Task :capacitor-android:preBuild UP-TO-DATE
+> Task :app:generateUiSmokeAssets UP-TO-DATE
+> Task :app:preBuild UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:preDebugBuild UP-TO-DATE
+> Task :capacitor-android:preDebugBuild UP-TO-DATE
+> Task :app:preUiSmokeBuild UP-TO-DATE
+> Task :capacitor-android:processDebugJavaRes NO-SOURCE
+> Task :app:processUiSmokeJavaRes NO-SOURCE
+> Task :app:processUiSmokeAndroidTestJavaRes NO-SOURCE
+> Task :app:preUiSmokeAndroidTestBuild SKIPPED
+> Task :capacitor-cordova-android-plugins:processDebugJavaRes NO-SOURCE
+> Task :capacitor-android:javaPreCompileDebug UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:writeDebugAarMetadata UP-TO-DATE
+> Task :capacitor-android:writeDebugAarMetadata UP-TO-DATE
+> Task :capacitor-android:processDebugNavigationResources UP-TO-DATE
+> Task :app:generateUiSmokeResValues UP-TO-DATE
+> Task :capacitor-android:generateDebugResValues UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:processDebugNavigationResources UP-TO-DATE
+> Task :app:createUiSmokeCompatibleScreenManifests UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:generateDebugResValues UP-TO-DATE
+> Task :app:javaPreCompileUiSmoke UP-TO-DATE
+> Task :app:generateUiSmokeBuildConfig UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:javaPreCompileDebug UP-TO-DATE
+> Task :app:javaPreCompileUiSmokeAndroidTest UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:processDebugManifest UP-TO-DATE
+> Task :capacitor-android:processDebugManifest UP-TO-DATE
+> Task :app:processUiSmokeAndroidTestNavigationResources UP-TO-DATE
+> Task :app:generateUiSmokeAndroidTestResValues UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:generateDebugResources UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:extractDeepLinksDebug UP-TO-DATE
+> Task :capacitor-android:generateDebugResources UP-TO-DATE
+> Task :capacitor-android:extractDeepLinksDebug UP-TO-DATE
+> Task :capacitor-android:mapDebugSourceSetPaths UP-TO-DATE
+> Task :app:mapUiSmokeAndroidTestSourceSetPaths UP-TO-DATE
+> Task :app:extractDeepLinksUiSmoke UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:mapDebugSourceSetPaths UP-TO-DATE
+> Task :app:generateUiSmokeGlobalSynthetics UP-TO-DATE
+> Task :app:generateUiSmokeAndroidTestResources UP-TO-DATE
+> Task :capacitor-android:mergeDebugAssets UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:mergeDebugAssets UP-TO-DATE
+> Task :app:compileUiSmokeAndroidTestNavigationResources UP-TO-DATE
+> Task :app:desugarUiSmokeFileDependencies UP-TO-DATE
+> Task :capacitor-android:mergeDebugJniLibFolders UP-TO-DATE
+> Task :app:mergeUiSmokeJniLibFolders UP-TO-DATE
+> Task :app:l8DexDesugarLibUiSmoke UP-TO-DATE
+> Task :capacitor-android:mergeDebugNativeLibs NO-SOURCE
+> Task :capacitor-android:packageDebugResources UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:packageDebugResources UP-TO-DATE
+> Task :app:validateSigningUiSmoke UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:mergeDebugJniLibFolders UP-TO-DATE
+> Task :capacitor-android:compileDebugLibraryResources UP-TO-DATE
+> Task :app:generateUiSmokeResources UP-TO-DATE
+> Task :capacitor-android:copyDebugJniLibsProjectOnly UP-TO-DATE
+> Task :app:mapUiSmokeSourceSetPaths UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:compileDebugLibraryResources UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:mergeDebugNativeLibs NO-SOURCE
+> Task :app:writeUiSmokeAppMetadata UP-TO-DATE
+> Task :app:writeUiSmokeSigningConfigVersions UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:parseDebugLocalResources UP-TO-DATE
+> Task :capacitor-android:parseDebugLocalResources UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:copyDebugJniLibsProjectOnly UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:generateDebugRFile UP-TO-DATE
+> Task :capacitor-android:generateDebugRFile UP-TO-DATE
+> Task :app:packageUiSmokeResources UP-TO-DATE
+> Task :app:mergeUiSmokeAndroidTestResources UP-TO-DATE
+> Task :app:mergeUiSmokeAndroidTestAssets UP-TO-DATE
+> Task :app:desugarUiSmokeAndroidTestFileDependencies UP-TO-DATE
+> Task :app:compressUiSmokeAndroidTestAssets UP-TO-DATE
+> Task :app:mergeUiSmokeAndroidTestJniLibFolders UP-TO-DATE
+> Task :app:validateSigningUiSmokeAndroidTest UP-TO-DATE
+> Task :app:writeUiSmokeAndroidTestSigningConfigVersions UP-TO-DATE
+> Task :app:generateUiSmokeAndroidTestGlobalSynthetics UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:compileDebugJavaWithJavac NO-SOURCE
+> Task :capacitor-cordova-android-plugins:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:bundleLibRuntimeToDirDebug UP-TO-DATE
+> Task :capacitor-android:compileDebugJavaWithJavac UP-TO-DATE
+> Task :capacitor-android:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :capacitor-android:bundleLibRuntimeToDirDebug UP-TO-DATE
+> Task :app:processUiSmokeNavigationResources UP-TO-DATE
+> Task :app:checkUiSmokeAarMetadata UP-TO-DATE
+> Task :app:checkUiSmokeDuplicateClasses UP-TO-DATE
+> Task :app:compileUiSmokeNavigationResources UP-TO-DATE
+> Task :app:mergeUiSmokeJavaResource UP-TO-DATE
+> Task :app:checkUiSmokeAndroidTestAarMetadata UP-TO-DATE
+> Task :app:parseUiSmokeLocalResources UP-TO-DATE
+> Task :app:mergeUiSmokeResources UP-TO-DATE
+> Task :app:checkUiSmokeAndroidTestDuplicateClasses UP-TO-DATE
+> Task :app:mergeUiSmokeAndroidTestJavaResource UP-TO-DATE
+> Task :app:mergeLibDexUiSmokeAndroidTest UP-TO-DATE
+> Task :app:mergeLibDexUiSmoke UP-TO-DATE
+> Task :app:mergeUiSmokeNativeLibs UP-TO-DATE
+> Task :app:stripUiSmokeDebugSymbols UP-TO-DATE
+> Task :app:mergeUiSmokeAndroidTestNativeLibs NO-SOURCE
+> Task :app:stripUiSmokeAndroidTestDebugSymbols NO-SOURCE
+> Task :app:mergeUiSmokeAndroidTestManifest UP-TO-DATE
+> Task :app:processUiSmokeMainManifest UP-TO-DATE
+> Task :app:processUiSmokeAndroidTestManifest UP-TO-DATE
+> Task :app:generateUiSmokeAndroidTestBuildConfig UP-TO-DATE
+> Task :app:processUiSmokeManifest UP-TO-DATE
+> Task :app:mergeExtDexUiSmoke UP-TO-DATE
+> Task :app:processUiSmokeManifestForPackage UP-TO-DATE
+> Task :app:mergeExtDexUiSmokeAndroidTest UP-TO-DATE
+> Task :app:mergeUiSmokeAssets
+> Task :app:compressUiSmokeAssets
+> Task :app:processUiSmokeResources UP-TO-DATE
+> Task :app:processUiSmokeAndroidTestResources UP-TO-DATE
+> Task :app:compileUiSmokeJavaWithJavac UP-TO-DATE
+> Task :app:bundleUiSmokeClassesToCompileJar UP-TO-DATE
+> Task :app:dexBuilderUiSmoke UP-TO-DATE
+> Task :app:mergeProjectDexUiSmoke UP-TO-DATE
+> Task :app:packageUiSmoke
+> Task :app:createUiSmokeApkListingFileRedirect UP-TO-DATE
+> Task :app:compileUiSmokeAndroidTestJavaWithJavac
+> Task :app:dexBuilderUiSmokeAndroidTest
+> Task :app:mergeProjectDexUiSmokeAndroidTest
+> Task :app:packageUiSmokeAndroidTest
+> Task :app:createUiSmokeAndroidTestApkListingFileRedirect UP-TO-DATE
+Starting 3 tests on Nokia_S25_Audit_20261102(AVD) - 16
+Nokia_S25_Audit_20261102(AVD) - 16 Tests 0/3 completed. (0 skipped) (0 failed)
+> Task :app:connectedUiSmokeAndroidTest
+
+Nokia_S25_Audit_20261102(AVD) - 16 Tests 1/3 completed. (0 skipped) (0 failed)
+Nokia_S25_Audit_20261102(AVD) - 16 Tests 2/3 completed. (0 skipped) (0 failed)
+Finished 3 tests on Nokia_S25_Audit_20261102(AVD) - 16
+
+BUILD SUCCESSFUL in 1m 32s
+102 actionable tasks: 8 executed, 94 up-to-date
+Configuration cache entry reused.

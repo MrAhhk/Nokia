@@ -88,6 +88,32 @@ public class BillingCommandPolicyTest {
         assertTrue(permits(true, start, () -> new Access(true, true, true, true)));
         assertFalse(permits(true, command("futureUnauditedExport"), () -> new Access(true, true, true, true)));
     }
+
+    @Test public void miniscreenPhotoRequiresUsableHomeAndSnapshotClearOnlyClears() throws Exception {
+        assertEquals(Category.PAID_FEATURE, command("pickMiniscreenPhoto").category);
+        assertFalse(permits(true, Command.pickMiniscreenPhoto, () -> new Access(false, true, true, true)));
+        assertTrue(permits(true, Command.pickMiniscreenPhoto, () -> new Access(true, true, true, false)));
+        assertEquals(Category.IME_AND_FEEDBACK, command("invalidateMiniscreenSnapshot").category);
+        String plugin = source("LauncherAppsPlugin.java");
+        int picker = plugin.indexOf("public void pickMiniscreenPhoto(");
+        int clear = plugin.indexOf("public void invalidateMiniscreenSnapshot(");
+        assertTrue(picker >= 0 && clear > picker);
+        assertTrue(plugin.substring(picker, clear).contains("withBillingHome("));
+        assertTrue(plugin.substring(picker, clear).contains("billingHomeEligible()"));
+        String clearBody = plugin.substring(clear, plugin.indexOf("\n    }", clear));
+        assertTrue(clearBody.contains("withBillingHome("));
+        assertTrue(clearBody.contains(".clearStartupSnapshot("));
+    }
+
+    @Test public void nativeThemeSyncRequiresPackagedHomeAndDoesNotReadBilling() throws Exception {
+        assertEquals(Category.IME_AND_FEEDBACK, command("setMiniscreenNativeTheme").category);
+        assertTrue(permits(true, Command.setMiniscreenNativeTheme,
+                () -> { throw new AssertionError("Theme palette must not read billing"); }));
+        String plugin = source("LauncherAppsPlugin.java");
+        int start = plugin.indexOf("public void setMiniscreenNativeTheme(");
+        assertTrue(start >= 0);
+        assertTrue(plugin.substring(start, plugin.indexOf("\n    }", start)).contains("withBillingHome("));
+    }
     @Test public void bannerUsesNativePaidAndHostGateBeforeCreatingAdController() throws Exception {
         String plugin = source("LauncherAppsPlugin.java");
         int eligible = plugin.indexOf("private boolean freeBannerEligible()");
@@ -112,8 +138,8 @@ public class BillingCommandPolicyTest {
         String banner = source("ads/BannerAdsController.java");
         int prewarm = banner.indexOf("public void prewarm()");
         String prewarmBody = banner.substring(prewarm, banner.indexOf("public void onEntitlementChanged", prewarm));
-        assertTrue(prewarmBody.indexOf("AdsPrefs.freeLastSession(activity)") < prewarmBody.indexOf("load();"));
-        assertTrue(prewarmBody.indexOf("consent.canRequestAds()") < prewarmBody.indexOf("load();"));
+        assertTrue(prewarmBody.indexOf("AdsPrefs.freeLastSession(activity)") < prewarmBody.indexOf("createAndLoad();"));
+        assertTrue(prewarmBody.indexOf("consent.canRequestAds()") < prewarmBody.indexOf("createAndLoad();"));
     }
     @Test public void queuedPermissionAndOwnerWorkReReadsRevokedRightsInsteadOfHoldingOldSuccess() {
         AtomicReference<Access> latest = new AtomicReference<>(new Access(true, true, true, true));

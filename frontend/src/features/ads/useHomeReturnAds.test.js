@@ -27,15 +27,15 @@ test('an in-launcher return to Home is reported once', () => {
   expect(reportHomeReturn).toHaveBeenCalledTimes(1);
 });
 
-test('a system Home press returning from another app is reported once, even with a view reset', () => {
+test('system Home intents are not double-counted by the web hook because native lifecycle owns external returns', () => {
   render('home');
   act(() => { window.dispatchEvent(new Event('nokia-home-request')); });
   settle();
   render('settings');
   act(() => { window.dispatchEvent(new Event('nokia-home-request')); });
   render('home'); settle();
-  expect(reportHomeReturn).toHaveBeenCalledTimes(2);
-  expect(reportHomeReturn.mock.calls.map(c => c[0])).toEqual([{ systemHomeOnHome: true }, { systemHomeOnHome: false }]);
+  expect(reportHomeReturn).toHaveBeenCalledTimes(1);
+  expect(reportHomeReturn).toHaveBeenCalledWith({ systemHomeOnHome: false });
 });
 
 test('a reset while an app opens (page hidden) and disabled sessions are not reported', () => {

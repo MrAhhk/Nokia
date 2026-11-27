@@ -47,8 +47,8 @@
 }
 
 .nokia-launcher .week-check-in button:focus, .nokia-launcher .week-check-in button:focus-visible { outline: none; }
-.nokia-launcher .week-check-in .week-check-in__options button:focus { background: var(--ink); color: var(--lcd); }
-.nokia-launcher .week-check-in .week-check-in__actions button:focus { outline: 2px solid var(--ink); outline-offset: 2px; }
+.nokia-launcher .week-check-in .week-check-in__options button:focus-visible { background: var(--ink); color: var(--lcd); }
+.nokia-launcher .week-check-in .week-check-in__actions button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .nokia-launcher .week-check-in button:disabled { opacity: .5; }
 @media (hover: hover) { .nokia-launcher .week-check-in .week-check-in__options button:hover { background: var(--ink); color: var(--lcd); } }
 

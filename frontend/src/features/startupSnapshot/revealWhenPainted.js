@@ -27,9 +27,23 @@ const homeRendered = () => new Promise(resolve => {
   } catch { /* the paint event still reveals */ }
 });
 
+const themeReady = () => new Promise(resolve => {
+  const launcher = document.querySelector('.nokia-launcher[data-theme-ready="false"]');
+  if (!launcher) { resolve(); return; }
+  try {
+    const observer = new MutationObserver(() => {
+      if (launcher.getAttribute('data-theme-ready') !== 'false') {
+        observer.disconnect();
+        resolve();
+      }
+    });
+    observer.observe(launcher, { attributes: true, attributeFilter: ['data-theme-ready'] });
+  } catch { resolve(); }
+});
+
 const skinImages = () => {
   const urls = new Set();
-  for (const el of document.querySelectorAll('.nokia-launcher, .nokia-launcher *')) {
+  for (const el of document.querySelectorAll('.nokia-launcher, .nokia-launcher__screen, .lcd-screen, .nokia-launcher__keypad, .physical-keypad, .sidephone-shell, .sidephone-shell *')) {
     for (const m of getComputedStyle(el).backgroundImage.matchAll(/url\("?([^")]+)"?\)/g)) urls.add(m[1]);
   }
   return Promise.all([...urls].map(src => { const image = new Image(); image.src = src; return image.decode().catch(() => {}); }));
@@ -47,7 +61,7 @@ export default function revealWhenPainted() {
   (async () => {
     await Promise.race([firstContentfulPaint(), homeRendered()]);
     await Promise.race([
-      Promise.all([document.fonts?.ready ?? Promise.resolve(), skinImages()]),
+      Promise.all([document.fonts?.ready ?? Promise.resolve(), themeReady().then(skinImages)]),
       new Promise(resolve => setTimeout(resolve, MAX_IMAGE_WAIT_MS)),
     ]);
     // Recapture under the cover only if Home has already settled; never hold the picture up waiting (the idle

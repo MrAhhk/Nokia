@@ -477,6 +477,7 @@
   overflow-y: auto;
   scrollbar-width: none;
   overscroll-behavior: contain;
+  contain: layout paint;
 }
 
 .lcd-list::-webkit-scrollbar {
@@ -518,6 +519,11 @@
   text-shadow: 0.35px 0 0 currentColor, -0.35px 0 0 currentColor;
 }
 
+.lcd-list-row > span:first-child {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
 .lcd-contact-row {
   display: flex;
   flex-direction: column;
@@ -556,6 +562,10 @@
 }
 
 .lcd-contact-number {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: clamp(14px, 4.2vw, 18px);
   font-weight: 800;
   text-align: right;

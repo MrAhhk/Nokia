@@ -46,6 +46,21 @@ export const showRewardedAdFree = async () => {
   if (!isNativeLauncher() || typeof plugin?.showRewardedAdFree !== 'function') return { ...NO_PASS, granted: false, reason: 'not_eligible' };
   return plugin.showRewardedAdFree();
 };
+export const showRewardedUnlock = async () => {
+  const plugin = getLauncherAppsPlugin();
+  if (!isNativeLauncher() || typeof plugin?.showRewardedUnlock !== 'function') return { granted: false, reason: 'not_eligible' };
+  return plugin.showRewardedUnlock();
+};
+export const subscribeToInterstitialDismissed = callback => {
+  const plugin = getLauncherAppsPlugin();
+  if (!isNativeLauncher() || typeof plugin?.addListener !== 'function') return () => {};
+  let removed = false;
+  let handle = null;
+  Promise.resolve(plugin.addListener('interstitialDismissed', payload => { if (!removed) callback?.(payload); }))
+    .then(h => { if (removed) h?.remove?.(); else handle = h; })
+    .catch(() => {});
+  return () => { removed = true; handle?.remove?.(); };
+};
 export const getAdPrivacyOptionsStatus = async () => {
   const plugin = getLauncherAppsPlugin();
   if (!isNativeLauncher() || typeof plugin?.getAdPrivacyOptionsStatus !== 'function') return { required: false };
@@ -182,6 +197,7 @@ export const getDumbModeState = () => dumbModeCall("getDumbModeState");
 export const getDumbModeApps = () => dumbModeCall("getDumbModeApps");
 export const prepareDumbMode = (input) => dumbModeCall("prepareDumbMode", input);
 export const activateDumbMode = (input) => dumbModeCall("activateDumbMode", input);
+export const setDumbModeSchedule = (input) => dumbModeCall("setDumbModeSchedule", input);
 export const cancelDumbModeSetup = (input) => dumbModeCall("cancelDumbModeSetup", input);
 export const unlockDumbMode = (input) => dumbModeCall("unlockDumbMode", input);
 export const beginDumbModeUnlockChallenge = input => dumbModeCall("beginDumbModeUnlockChallenge", input);
@@ -204,7 +220,7 @@ export const APP_SHARE_TEXT = "Try Nokia Launcher — a calmer way to use your p
 export const openAppReview = async () => {
   const plugin = getLauncherAppsPlugin();
   if (plugin?.openAppReview) return plugin.openAppReview();
-  window.open(APP_STORE_URL, "_blank", "noopener,noreferrer");
+  try { window.open?.(APP_STORE_URL, "_blank", "noopener,noreferrer"); } catch { /* Non-browser test host */ }
 };
 
 export const CHECK_IN_SHARE_TEXT = Object.freeze({
@@ -707,6 +723,29 @@ export const updateStartupSnapshot = async payload => {
   if (!launcherApps?.updateStartupSnapshot) return null;
   try { return (await launcherApps.updateStartupSnapshot(payload))?.outcome ?? null; }
   catch (_e) { return null; }
+};
+
+export const pickMiniscreenPhoto = async () => {
+  const launcherApps = getLauncherAppsPlugin();
+  return launcherApps?.pickMiniscreenPhoto
+    ? launcherApps.pickMiniscreenPhoto()
+    : { cancelled: true };
+};
+
+export const invalidateMiniscreenSnapshot = async () => {
+  const launcherApps = getLauncherAppsPlugin();
+  if (!launcherApps) return { cleared: true };
+  const result = await launcherApps.invalidateMiniscreenSnapshot();
+  if (result?.cleared !== true) throw new Error('snapshot_clear_failed');
+  return result;
+};
+
+export const syncMiniscreenNativeTheme = async palette => {
+  const launcherApps = getLauncherAppsPlugin();
+  if (!launcherApps) return { applied: true };
+  const result = await launcherApps.setMiniscreenNativeTheme(palette);
+  if (result?.applied !== true) throw new Error('miniscreen_palette_failed');
+  return result;
 };
 
 export const isDefaultLauncher = async () => {

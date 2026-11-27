@@ -70,14 +70,29 @@ import org.json.JSONArray;
 @SuppressWarnings({"unused", "SpellCheckingInspection", "deprecation"})
 public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.billing.BillingCommandPolicy.Authority {
     private final AccessibilityConsent accessibilityConsent = new AccessibilityConsent();
+    private com.nokialauncher.themes.MiniscreenPhotoImport miniscreenPhotoImport;
+    private com.nokialauncher.themes.NativeMiniscreenTheme miniscreenNativeTheme =
+            com.nokialauncher.themes.NativeMiniscreenTheme.DEFAULT;
     private com.nokialauncher.billing.BillingRuntime billingRuntime;
     private com.nokialauncher.ads.BannerAdsController bannerAds;
     private com.nokialauncher.ads.InterstitialAdsController interstitialAds;
-    private com.nokialauncher.ads.AppOpenAdsController appOpenAds;
     /** The page allows full-screen ads (free session, not onboarding or Dumb Mode). */
     private volatile boolean fullScreenAdsAllowedByUi;
+    /** Slot geometry reported by the web layer before Play verification finished; bound as soon as confirmedFree settles. */
+    private PendingBannerSlot pendingBannerSlot;
+    private long pendingHomeReturnUntilMs;
+    private boolean pendingHomeReturnSystem;
+    private boolean freeAdsWarmedThisSession;
     private com.nokialauncher.ads.RewardedAdFreeController rewardedAds;
     private com.nokialauncher.ads.AdsConsent adsConsent;
+
+    private static final class PendingBannerSlot {
+        final String id;
+        final int x, y, width, height;
+        PendingBannerSlot(String id, int x, int y, int width, int height) {
+            this.id = id; this.x = x; this.y = y; this.width = width; this.height = height;
+        }
+    }
     private com.nokialauncher.billing.BillingRuntime.Handle billingUiHandle;
     private boolean billingUiForeground = true;
     private final com.nokialauncher.billing.BillingManagementReturn billingManagementReturn = new com.nokialauncher.billing.BillingManagementReturn();
@@ -137,14 +152,74 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         return billingRuntime;
     }
 
+    private void syncAdsWithBilling(com.nokialauncher.billing.BillingSnapshot snapshot) {
+        android.app.Activity host = getActivity();
+        if (snapshot != null && snapshot.access.full) {
+            pendingBannerSlot = null;
+            pendingHomeReturnUntilMs = 0;
+            if (bannerAds != null) bannerAds.onEntitlementChanged(true);
+            if (interstitialAds != null) interstitialAds.onEntitlementChanged(true);
+            if (rewardedAds != null) rewardedAds.release();
+            return;
+        }
+        if (bannerAds != null && snapshot != null) bannerAds.onEntitlementChanged(false);
+        if (interstitialAds != null) interstitialAds.onEntitlementChanged(false);
+        if (host == null || destroyed || !freeBannerEligible()) return;
+
+        // Confirmed free: record immediately so future cold starts prewarm without waiting on Play.
+        com.nokialauncher.ads.AdsPrefs.setFreeLastSession(host, true);
+
+        // Warm UMP consent + MobileAds SDK as soon as Play confirms free (even during onboarding),
+        // so the very first banner / rewarded / due fullscreen ad has zero SDK cold-init delay.
+        if (!freeAdsWarmedThisSession) {
+            freeAdsWarmedThisSession = true;
+            com.nokialauncher.ads.AdsConsent consent = adsConsent(host);
+            if (consent.canRequestAds()) {
+                com.nokialauncher.ads.AdsSdk.warmUpIfEligible(host, consent);
+                bannerAds().prewarm();
+                interstitialAds().prewarm();
+            } else {
+                consent.gather(() -> {
+                    if (!destroyed && adsAllowedNow()) {
+                        com.nokialauncher.ads.AdsSdk.warmUpIfEligible(host, consent);
+                        if (pendingBannerSlot != null) {
+                            PendingBannerSlot slot = pendingBannerSlot;
+                            pendingBannerSlot = null;
+                            bannerAds().bind(slot.id, slot.x, slot.y, slot.width, slot.height);
+                        } else {
+                            bannerAds().prewarm();
+                        }
+                        interstitialAds().prewarm();
+                    }
+                });
+            }
+        }
+
+        if (adsAllowedNow()) {
+            interstitialAds().prewarm();
+            if (pendingBannerSlot != null) {
+                PendingBannerSlot slot = pendingBannerSlot;
+                pendingBannerSlot = null;
+                bannerAds().bind(slot.id, slot.x, slot.y, slot.width, slot.height);
+            }
+            if (fullScreenAdsAllowedByUi) {
+                interstitialAds().prewarm();
+                if (pendingHomeReturnUntilMs > 0) {
+                    boolean fresh = android.os.SystemClock.elapsedRealtime() <= pendingHomeReturnUntilMs;
+                    boolean sys = pendingHomeReturnSystem;
+                    pendingHomeReturnUntilMs = 0;
+                    if (fresh) interstitialAds().onHomeReturn(sys);
+                }
+            }
+        }
+    }
+
     private void bindBillingUi() {
         if (!billingUiForeground || destroyed || billingRuntime == null || billingUiHandle != null || !billingHomeEligible()) return;
         billingUiHandle = billingRuntime.subscribe(state -> {
             if (!destroyed && billingUiForeground && state.snapshot != null) {
                 retireRevokedResources(state.snapshot);
-                if (bannerAds != null) bannerAds.onEntitlementChanged(state.snapshot.access.full);
-                if (interstitialAds != null) interstitialAds.onEntitlementChanged();
-                if (appOpenAds != null) appOpenAds.onEntitlementChanged(state.snapshot.access.full);
+                syncAdsWithBilling(state.snapshot);
                 notifyListeners("billingStateChanged", billingJson(state.snapshot));
             }
         });
@@ -179,9 +254,7 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
 
     private void finishBillingCall(PluginCall call, com.nokialauncher.billing.BillingSnapshot snapshot) {
         retireRevokedResources(snapshot);
-        if (bannerAds != null && snapshot != null) bannerAds.onEntitlementChanged(snapshot.access.full);
-        if (interstitialAds != null) interstitialAds.onEntitlementChanged();
-        if (appOpenAds != null && snapshot != null) appOpenAds.onEntitlementChanged(snapshot.access.full);
+        syncAdsWithBilling(snapshot);
         BillingCallLease lease = billingCalls.remove(call);
         if (lease == null) return;
         lease.close();
@@ -295,7 +368,7 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         final String mode = data.optString("mode", "");
         final com.nokialauncher.home.StartupSnapshot.Spec spec;
         String captureSource = "window";
-        if ("clear".equals(mode) || "reveal".equals(mode) || "debugFidelity".equals(mode)) {
+        if ("cover".equals(mode) || "uncover".equals(mode) || "clear".equals(mode) || "reveal".equals(mode) || "debugFidelity".equals(mode)) {
             if (data.length() != 1) { call.reject("invalid_snapshot_input"); return; }
             spec = null;
         } else if ("status".equals(mode)) {
@@ -322,6 +395,15 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
                     || !((MainActivity) getActivity()).permitsPackagedShell(source)) { call.reject("snapshot_host_not_allowed"); return; }
             MainActivity activity = (MainActivity) getActivity();
             JSObject result = new JSObject();
+            if ("cover".equals(mode) || "uncover".equals(mode)) {
+                java.util.function.Consumer<String> finish = outcome -> {
+                    result.put("outcome", outcome);
+                    call.resolve(result);
+                };
+                if ("cover".equals(mode)) activity.prepareIdleCover(source, finish);
+                else activity.releaseIdleCover(source, finish);
+                return;
+            }
             if ("debugFidelity".equals(mode)) {
                 activity.debugFidelityDump(outcome -> { JSObject done = new JSObject(); done.put("outcome", outcome); call.resolve(done); });
                 return;
@@ -340,6 +422,63 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
                 result.put("outcome", "current"); call.resolve(result); return;
             }
             activity.captureStartupSnapshot(spec, sourceMode, outcome -> { JSObject done = new JSObject(); done.put("outcome", outcome); call.resolve(done); });
+        });
+    }
+
+    @PluginMethod
+    public void pickMiniscreenPhoto(PluginCall call) {
+        withPaidCommand(call, "pickMiniscreenPhoto", () -> withBillingHome(call, () -> {
+            if (!requirePaidCommand(call, "pickMiniscreenPhoto")) return;
+            if (call.getData().length() != 0) { call.reject("invalid_photo_import_input"); return; }
+            if (miniscreenPhotoImport == null) {
+                miniscreenPhotoImport = new com.nokialauncher.themes.MiniscreenPhotoImport(getContext());
+            }
+            miniscreenPhotoImport.pick(call, intent -> startActivityForResult(call, intent, "onMiniscreenPhotoResult"));
+        }));
+    }
+
+    @com.getcapacitor.annotation.ActivityCallback
+    private void onMiniscreenPhotoResult(PluginCall call, androidx.activity.result.ActivityResult result) {
+        if (miniscreenPhotoImport != null) {
+            miniscreenPhotoImport.onResult(call, result, () -> !destroyed && billingHomeEligible()
+                    && permits("pickMiniscreenPhoto"));
+        }
+    }
+
+    @PluginMethod
+    public void invalidateMiniscreenSnapshot(PluginCall call) {
+        withBillingHome(call, () -> {
+            if (call.getData().length() != 0) { call.reject("invalid_snapshot_input"); return; }
+            ((MainActivity) getActivity()).clearStartupSnapshot(cleared -> {
+                if (!cleared || destroyed) { call.reject("snapshot_clear_failed"); return; }
+                JSObject result = new JSObject();
+                result.put("cleared", true);
+                call.resolve(result);
+            });
+        });
+    }
+
+    @PluginMethod
+    public void setMiniscreenNativeTheme(PluginCall call) {
+        withBillingHome(call, () -> {
+            JSObject data = call.getData();
+            Object enabled = data.opt("enabled");
+            if (data.length() != 3 || !(enabled instanceof Boolean)) {
+                call.reject("invalid_miniscreen_palette");
+                return;
+            }
+            try {
+                miniscreenNativeTheme = com.nokialauncher.themes.NativeMiniscreenTheme.parse(
+                        (Boolean) enabled, data.opt("foreground"), data.opt("background"));
+            } catch (IllegalArgumentException invalid) {
+                call.reject("invalid_miniscreen_palette");
+                return;
+            }
+            if (browserController != null) browserController.setMiniscreenTheme(miniscreenNativeTheme);
+            if (cameraController != null) cameraController.setMiniscreenTheme(miniscreenNativeTheme);
+            JSObject result = new JSObject();
+            result.put("applied", true);
+            call.resolve(result);
         });
     }
 
@@ -571,18 +710,22 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         prewarmAds();
     }
 
-    /** On a start that will be due, request the app open ad while the WebView is still building Home. */
+    /** Warm MobileAds + mediation adapters + banner early without issuing wasted full-screen requests. */
     private void prewarmAds() {
         android.app.Activity host = getActivity();
         if (host == null || !BuildConfig.ADS_ROLLOUT_ENABLED) return;
-        bannerAds().prewarm(); // gated inside on the last session being free and consent allowing requests
-        if (com.nokialauncher.ads.AppOpenAdsController.shouldPrewarm(host)) appOpenAds().prewarm();
-        if (appOpenAds == null) appOpenAds(); // owns unlock detection through onPause/onResume
+        com.nokialauncher.ads.AdsConsent consent = adsConsent(host);
+        com.nokialauncher.ads.AdsSdk.warmUpIfEligible(host, consent);
+        if (com.nokialauncher.ads.AdsPrefs.freeLastSession(host) && consent.canRequestAds()
+                && com.nokialauncher.ads.RewardedAdFreeController.activePassExpiry(host) == 0) {
+            bannerAds().prewarm();
+        }
     }
 
     private com.nokialauncher.ads.InterstitialAdsController interstitialAds() {
         if (interstitialAds == null) interstitialAds = new com.nokialauncher.ads.InterstitialAdsController(getActivity(),
-                this::adsAllowedNow, adsConsent(getActivity()));
+                this::adsAllowedNow, () -> fullScreenAdsAllowedByUi, adsConsent(getActivity()),
+                () -> { if (!destroyed) notifyListeners("interstitialDismissed", new JSObject()); });
         return interstitialAds;
     }
 
@@ -591,12 +734,6 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
                 () -> getBridge() == null ? null : getBridge().getWebView(),
                 this::adsAllowedNow, adsConsent(getActivity()));
         return bannerAds;
-    }
-
-    private com.nokialauncher.ads.AppOpenAdsController appOpenAds() {
-        if (appOpenAds == null) appOpenAds = new com.nokialauncher.ads.AppOpenAdsController(getActivity(),
-                this::adsAllowedNow, () -> fullScreenAdsAllowedByUi, adsConsent(getActivity()));
-        return appOpenAds;
     }
 
     private synchronized void initNotificationCountListener() {
@@ -619,7 +756,6 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
     protected void handleOnPause() {
         if (bannerAds != null) bannerAds.onPause();
         if (interstitialAds != null) interstitialAds.onPause();
-        if (appOpenAds != null) appOpenAds.onPause();
         keypadAudio.pause();
         paidHomeAuthority = false;
         billingUiForeground = false;
@@ -636,8 +772,9 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
     @Override
     protected void handleOnNewIntent(android.content.Intent intent) {
         super.handleOnNewIntent(intent);
-        if (interstitialAds != null && intent != null && intent.hasCategory(android.content.Intent.CATEGORY_HOME))
-            interstitialAds.onSystemHome();
+        if (BuildConfig.ADS_ROLLOUT_ENABLED && getActivity() != null && intent != null
+                && intent.hasCategory(android.content.Intent.CATEGORY_HOME))
+            interstitialAds().onSystemHome();
         applySmokeAdFree(intent);
         openSmokeAdInspector(intent);
     }
@@ -658,8 +795,7 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         smokeAdFree = intent.getBooleanExtra("nokia_adsmoke_ad_free", false);
         android.util.Log.d("NokiaAds", "smoke ad-free=" + smokeAdFree);
         if (bannerAds != null) bannerAds.onEntitlementChanged(smokeAdFree);
-        if (interstitialAds != null) interstitialAds.onEntitlementChanged();
-        if (appOpenAds != null) appOpenAds.onEntitlementChanged(smokeAdFree);
+        if (interstitialAds != null) interstitialAds.onEntitlementChanged(smokeAdFree);
     }
 
     @Override
@@ -671,7 +807,6 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         bindBillingHome();
         if (bannerAds != null) bannerAds.onResume();
         if (interstitialAds != null) interstitialAds.onResume();
-        if (appOpenAds != null) appOpenAds.onResume();
         // Consume even without an SDK. Lifecycle never creates/configures a provider.
         if (billingManagementReturn.bindAndResume(android.os.SystemClock.elapsedRealtime(), this::bindBillingUi)
                 && billingRuntime != null && billingRuntime.read().sdkAvailable) {
@@ -694,10 +829,13 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
     protected void handleOnDestroy() {
         if (bannerAds != null) { bannerAds.destroy(); bannerAds = null; }
         if (interstitialAds != null) { interstitialAds.destroy(); interstitialAds = null; }
-        if (appOpenAds != null) { appOpenAds.destroy(); appOpenAds = null; }
         if (rewardedAds != null) { rewardedAds.destroy(); rewardedAds = null; }
         if (adsConsent != null) { adsConsent.cancel(); adsConsent = null; }
         destroyed = true;
+        if (miniscreenPhotoImport != null) {
+            miniscreenPhotoImport.destroy();
+            miniscreenPhotoImport = null;
+        }
         paidHomeAuthority = false;
         billingUiForeground = false;
         unbindBillingHome();
@@ -795,7 +933,7 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
 
     private com.nokialauncher.ads.RewardedAdFreeController rewardedAds() {
         if (rewardedAds == null) rewardedAds = new com.nokialauncher.ads.RewardedAdFreeController(getActivity(),
-                this::adsAllowedNow, adsConsent(getActivity()));
+                this::adsAllowedNow, this::freeBannerEligible, adsConsent(getActivity()));
         return rewardedAds;
     }
 
@@ -817,13 +955,13 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         host.runOnUiThread(() -> call.resolve(adFreePassJson(host)));
     }
 
-    /** The offer is on screen: preload one rewarded video for a confirmed free user. */
+    /** High-intent warm preload: load at most one rewarded video (single-shot, no auto-refill) for a confirmed free user. */
     @PluginMethod
     public void prepareRewardedAdFree(PluginCall call) {
         android.app.Activity host = getActivity();
         if (host == null || destroyed) { call.reject("ads_unavailable"); return; }
         host.runOnUiThread(() -> {
-            if (adsAllowedNow()) rewardedAds().prepare();
+            if (freeBannerEligible()) rewardedAds().prepare();
             call.resolve(adFreePassJson(host));
         });
     }
@@ -847,11 +985,30 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
                 if (granted) {
                     // The pass now suppresses every placement at once, as a purchase would.
                     if (bannerAds != null) bannerAds.onEntitlementChanged(true);
-                    if (interstitialAds != null) interstitialAds.onEntitlementChanged();
-                    if (appOpenAds != null) appOpenAds.onEntitlementChanged(true);
+                    if (interstitialAds != null) interstitialAds.onEntitlementChanged(true);
                     if (rewardedAds != null) rewardedAds.release();
                 }
                 JSObject r = adFreePassJson(host);
+                r.put("granted", granted); r.put("reason", reason);
+                call.resolve(r);
+            });
+        });
+    }
+
+    /** Free user opts in to watch 1 rewarded video to permanently unlock a theme or custom photo upload. */
+    @PluginMethod
+    public void showRewardedUnlock(PluginCall call) {
+        android.app.Activity host = getActivity();
+        if (host == null || destroyed) { call.reject("ads_unavailable"); return; }
+        host.runOnUiThread(() -> {
+            if (!freeBannerEligible()) {
+                JSObject r = new JSObject();
+                r.put("granted", false); r.put("reason", "not_eligible");
+                call.resolve(r);
+                return;
+            }
+            rewardedAds().showForUnlock((granted, expiresAtMs, reason) -> {
+                JSObject r = new JSObject();
                 r.put("granted", granted); r.put("reason", reason);
                 call.resolve(r);
             });
@@ -874,9 +1031,17 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
             String id = call.getString("slotId", "");
             if (!BANNER_PLACEMENTS.contains(call.getString("placement", ""))
                     || id.isEmpty() || id.length() > 80) { call.reject("invalid_banner_slot"); return; }
-            if (!adsAllowedNow()) { call.resolve(flag("shown", false)); return; }
-            call.resolve(flag("shown", bannerAds().bind(id, call.getInt("x", 0), call.getInt("y", 0),
-                    call.getInt("width", 0), call.getInt("height", 0))));
+            int x = call.getInt("x", 0), y = call.getInt("y", 0);
+            int width = call.getInt("width", 0), height = call.getInt("height", 0);
+            if (!adsAllowedNow()) {
+                // Remember the active slot while Play verification is still in flight on cold start,
+                // so syncAdsWithBilling binds it the instant confirmedFree settles.
+                if (width > 0 && height > 0) pendingBannerSlot = new PendingBannerSlot(id, x, y, width, height);
+                call.resolve(flag("shown", false));
+                return;
+            }
+            pendingBannerSlot = null;
+            call.resolve(flag("shown", bannerAds().bind(id, x, y, width, height)));
         });
     }
 
@@ -892,8 +1057,15 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         android.app.Activity host = getActivity();
         if (host == null || destroyed) { call.resolve(flag("shown", false)); return; }
         host.runOnUiThread(() -> {
-            if (!adsAllowedNow()) { call.resolve(flag("shown", false)); return; }
-            call.resolve(flag("shown", interstitialAds().onHomeReturn(call.getBoolean("systemHomeOnHome", false))));
+            boolean sysHome = call.getBoolean("systemHomeOnHome", false);
+            if (!adsAllowedNow()) {
+                pendingHomeReturnSystem = sysHome;
+                pendingHomeReturnUntilMs = android.os.SystemClock.elapsedRealtime() + 10_000L;
+                call.resolve(flag("shown", false));
+                return;
+            }
+            pendingHomeReturnUntilMs = 0;
+            call.resolve(flag("shown", interstitialAds().onHomeReturn(sysHome)));
         });
     }
 
@@ -905,8 +1077,7 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         host.runOnUiThread(() -> {
             fullScreenAdsAllowedByUi = call.getBoolean("allowed", false);
             if (fullScreenAdsAllowedByUi && adsAllowedNow()) {
-                interstitialAds().prewarm(); // fill the buffers now so the first due ad is instant
-                appOpenAds().onUiAllowed();
+                interstitialAds().onUiAllowed(); // cache one fresh ad and consume any deferred return
             }
             call.resolve(flag("allowed", fullScreenAdsAllowedByUi));
         });
@@ -916,8 +1087,11 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
     public void hideLauncherBanner(PluginCall call) {
         android.app.Activity host = getActivity();
         if (host == null || destroyed) { call.resolve(flag("hidden", false)); return; }
-        host.runOnUiThread(() -> call.resolve(flag("hidden",
-                bannerAds != null && bannerAds.unbind(call.getString("slotId", "")))));
+        host.runOnUiThread(() -> {
+            String id = call.getString("slotId", "");
+            if (pendingBannerSlot != null && id.equals(pendingBannerSlot.id)) pendingBannerSlot = null;
+            call.resolve(flag("hidden", bannerAds != null && bannerAds.unbind(id)));
+        });
     }
 
     @PluginMethod
@@ -1036,6 +1210,7 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
                 event.put("control", control);
                 notifyListeners("cameraControl", event);
             }, () -> permits("startCamera"));
+            cameraController.setMiniscreenTheme(miniscreenNativeTheme);
         }
         return cameraController;
     }
@@ -1050,6 +1225,7 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
                 event.put("progress", progress);
                 notifyListeners("browserState", event);
             }, () -> permits("startBrowser"));
+            browserController.setMiniscreenTheme(miniscreenNativeTheme);
         }
         return browserController;
     }
@@ -1070,6 +1246,10 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
     }
 
     private void paidActivateDumbMode(PluginCall call) { dumbMode.activate(call, this); }
+    @PluginMethod public void setDumbModeSchedule(PluginCall call) {
+        withPaidCommand(call, "setDumbModeSchedule", () -> paidSetDumbModeSchedule(call));
+    }
+    private void paidSetDumbModeSchedule(PluginCall call) { dumbMode.setSchedule(call, this); }
     @PluginMethod public void cancelDumbModeSetup(PluginCall call) { dumbMode.cancel(call, this); }
     @PluginMethod public void beginDumbModeUnlockChallenge(PluginCall call) { dumbMode.beginUnlockChallenge(call, this); }
     @PluginMethod public void verifyDumbModeUnlockChallenge(PluginCall call) { dumbMode.verifyUnlockChallenge(call, this); }
@@ -1220,22 +1400,59 @@ public class LauncherAppsPlugin extends Plugin implements com.nokialauncher.bill
         withPaidCommand(call, "openAppReview", () -> paidOpenAppReview(call));
     }
 
+    /** Smart fallback threshold: if Play In-App Review finishes under 400ms, Google silently suppressed the dialog (quota/sideload), so open Play Store directly. */
+    private static final long IN_APP_REVIEW_SILENT_NOOP_MS = 400L;
+
     private void paidOpenAppReview(PluginCall call) {
         android.app.Activity activity = getActivity();
         if (activity == null) { call.reject("activity_unavailable"); return; }
+        boolean forceStore = Boolean.TRUE.equals(call.getBoolean("fallbackStore", false));
         activity.runOnUiThread(() -> {
-            Uri listing = Uri.parse("https://play.google.com/store/apps/details?id=com.nokialauncher");
+            if (forceStore) {
+                openPlayStoreListing(activity, call);
+                return;
+            }
             try {
-                try {
-                    activity.startActivity(new Intent(Intent.ACTION_VIEW, listing).setPackage("com.android.vending"));
-                } catch (android.content.ActivityNotFoundException unavailable) {
-                    activity.startActivity(new Intent(Intent.ACTION_VIEW, listing));
-                }
-                call.resolve();
+                com.google.android.play.core.review.ReviewManager manager =
+                        com.google.android.play.core.review.ReviewManagerFactory.create(activity);
+                manager.requestReviewFlow().addOnCompleteListener(requestTask -> {
+                    if (requestTask.isSuccessful() && requestTask.getResult() != null && !activity.isFinishing()) {
+                        long startedAt = android.os.SystemClock.elapsedRealtime();
+                        manager.launchReviewFlow(activity, requestTask.getResult())
+                                .addOnCompleteListener(flowTask -> {
+                                    long elapsed = android.os.SystemClock.elapsedRealtime() - startedAt;
+                                    if (elapsed < IN_APP_REVIEW_SILENT_NOOP_MS && !activity.isFinishing()) {
+                                        openPlayStoreListing(activity, call);
+                                        return;
+                                    }
+                                    JSObject res = new JSObject();
+                                    res.put("mode", "in_app");
+                                    call.resolve(res);
+                                });
+                    } else {
+                        openPlayStoreListing(activity, call);
+                    }
+                });
             } catch (Exception error) {
-                call.reject("store_unavailable", error);
+                openPlayStoreListing(activity, call);
             }
         });
+    }
+
+    private void openPlayStoreListing(android.app.Activity activity, PluginCall call) {
+        Uri listing = Uri.parse("https://play.google.com/store/apps/details?id=com.nokialauncher");
+        try {
+            try {
+                activity.startActivity(new Intent(Intent.ACTION_VIEW, listing).setPackage("com.android.vending"));
+            } catch (android.content.ActivityNotFoundException unavailable) {
+                activity.startActivity(new Intent(Intent.ACTION_VIEW, listing));
+            }
+            JSObject res = new JSObject();
+            res.put("mode", "store");
+            call.resolve(res);
+        } catch (Exception error) {
+            call.reject("store_unavailable", error);
+        }
     }
 
     @PluginMethod

@@ -5,6 +5,7 @@ import BillingBootstrap from "@/features/billing/BillingBootstrap";
 import About from "@/pages/About";
 import PrivacyPolicy from "@/pages/PrivacyPolicy";
 import TermsOfService from "@/pages/TermsOfService";
+import ThemeProvider from '@/features/customization/ThemeProvider';
 
 function App() {
   const isKeyboardView = typeof window !== "undefined" && 
@@ -26,7 +27,7 @@ function App() {
 
   // Home is the launcher critical path. Loading it eagerly avoids a blank
   // fallback during the first resume after Android has reclaimed WebView.
-  return <BillingBootstrap><LauncherApp /></BillingBootstrap>;
+  return <ThemeProvider><BillingBootstrap><LauncherApp /></BillingBootstrap></ThemeProvider>;
 }
 
 export default App;

@@ -105,6 +105,14 @@ public final class BuiltInCameraController {
     private FrameLayout previewContainer;
     private PreviewView previewView;
     private CameraChromeView cameraChromeView;
+    private com.nokialauncher.themes.NativeMiniscreenTheme miniscreenTheme =
+            com.nokialauncher.themes.NativeMiniscreenTheme.DEFAULT;
+
+    public void setMiniscreenTheme(com.nokialauncher.themes.NativeMiniscreenTheme theme) {
+        if (miniscreenTheme == theme) return;
+        miniscreenTheme = theme;
+        if (cameraChromeView != null) cameraChromeView.setMiniscreenTheme(theme);
+    }
     private View mediaView;
     private ImageCapture imageCapture;
     private VideoCapture<Recorder> videoCapture;
@@ -619,6 +627,7 @@ public final class BuiltInCameraController {
         }
         if (cameraChromeView == null) {
             cameraChromeView = new CameraChromeView(activity);
+            cameraChromeView.setMiniscreenTheme(miniscreenTheme);
             previewContainer.addView(cameraChromeView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -846,6 +855,8 @@ public final class BuiltInCameraController {
         private float focusY = -1f;
         private long focusUntil;
         private Bitmap galleryThumbnail;
+        private com.nokialauncher.themes.NativeMiniscreenTheme miniscreenTheme =
+                com.nokialauncher.themes.NativeMiniscreenTheme.DEFAULT;
 
         CameraChromeView(Context context) {
             super(context);
@@ -860,6 +871,11 @@ public final class BuiltInCameraController {
         void setFlash(String value) { flash = value; invalidate(); }
         void setHasFlash(boolean value) { hasFlash = value; invalidate(); }
         void setGridEnabled(boolean value) { gridEnabled = value; invalidate(); }
+        void setMiniscreenTheme(com.nokialauncher.themes.NativeMiniscreenTheme theme) {
+            if (miniscreenTheme == theme) return;
+            miniscreenTheme = theme;
+            invalidate();
+        }
         void setGalleryThumbnail(Bitmap value) {
             if (galleryThumbnail != null && galleryThumbnail != value && !galleryThumbnail.isRecycled()) galleryThumbnail.recycle();
             galleryThumbnail = value;
@@ -945,26 +961,29 @@ public final class BuiltInCameraController {
 
         private void drawTopBar(Canvas canvas, float width, float top) {
             float centerY = top / 2f;
+            int foreground = miniscreenTheme.foregroundOr(0xffffffff);
             drawPill(canvas, dp(8), centerY - dp(16), dp(82), centerY + dp(16));
             drawBolt(canvas, dp(22), centerY);
-            if (hasFlash) drawText(canvas, flash.toUpperCase(java.util.Locale.ROOT), dp(36), centerY + dp(4), dp(11), Paint.Align.LEFT, 0xffffffff);
+            if (hasFlash) drawText(canvas, flash.toUpperCase(java.util.Locale.ROOT), dp(36), centerY + dp(4), dp(11), Paint.Align.LEFT, foreground);
 
             if (recording) {
+                if (miniscreenTheme.enabled) drawPill(canvas, width / 2f - dp(32), centerY - dp(14),
+                        width / 2f + dp(27), centerY + dp(14));
                 paint.setStyle(Paint.Style.FILL);
                 paint.setColor(0xffe9424a);
                 canvas.drawCircle(width / 2f - dp(22), centerY, dp(3.5f), paint);
-                drawText(canvas, "REC", width / 2f - dp(14), centerY + dp(4), dp(12), Paint.Align.LEFT, 0xffffffff);
+                drawText(canvas, "REC", width / 2f - dp(14), centerY + dp(4), dp(12), Paint.Align.LEFT, foreground);
             } else {
                 drawPill(canvas, width / 2f - dp(24), centerY - dp(14), width / 2f + dp(24), centerY + dp(14));
-                drawText(canvas, "video".equals(mode) ? "FHD" : "4:3", width / 2f, centerY + dp(4), dp(12), Paint.Align.CENTER, 0xffffffff);
+                drawText(canvas, "video".equals(mode) ? "FHD" : "4:3", width / 2f, centerY + dp(4), dp(12), Paint.Align.CENTER, foreground);
             }
         }
 
         private void drawBottomBar(Canvas canvas, float width, float height, float bottom) {
             CameraChromeGeometry chrome = chromeGeometry;
             float modeY = chrome.modeY;
-            int dim = 0x99ffffff;
-            int active = 0xffffffff;
+            int active = miniscreenTheme.foregroundOr(0xffffffff);
+            int dim = (active & 0x00ffffff) | 0x99000000;
             float modeOffset = dp(34);
             drawPill(canvas, width / 2f - dp(67), modeY - dp(19), width / 2f + dp(67), modeY + dp(10));
             paint.setStyle(Paint.Style.STROKE);
@@ -980,10 +999,10 @@ public final class BuiltInCameraController {
             drawControlBackdrop(canvas, width / 2f, controlY, shutterRadius + dp(7));
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(dp(2.2f));
-            paint.setColor(0xffffffff);
+            paint.setColor(active);
             canvas.drawCircle(width / 2f, controlY, shutterRadius + dp(4), paint);
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor("video".equals(mode) ? 0xffe9424a : 0xfff4f5f2);
+            paint.setColor("video".equals(mode) ? 0xffe9424a : miniscreenTheme.foregroundOr(0xfff4f5f2));
             canvas.drawCircle(width / 2f, controlY, recording ? shutterRadius * 0.58f : shutterRadius, paint);
 
             float iconSize = dp(28);
@@ -1003,13 +1022,17 @@ public final class BuiltInCameraController {
             if (recording) {
                 long elapsed = Math.max(0L, SystemClock.elapsedRealtime() - recordingStartedAt) / 1000L;
                 String timer = String.format(java.util.Locale.US, "%02d:%02d", elapsed / 60L, elapsed % 60L);
-                drawText(canvas, timer, width - dp(18), height - bottom - dp(10), dp(12), Paint.Align.RIGHT, 0xffffffff);
+                float timerY = height - bottom - dp(10);
+                if (miniscreenTheme.enabled) drawPill(canvas, width - dp(70), timerY - dp(15),
+                        width - dp(10), timerY + dp(5));
+                drawText(canvas, timer, width - dp(18), timerY, dp(12), Paint.Align.RIGHT, active);
             }
         }
 
         private void drawBolt(Canvas canvas, float x, float y) {
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(hasFlash && !"off".equals(flash) ? 0xffffffff : 0x88ffffff);
+            int foreground = miniscreenTheme.foregroundOr(0xffffffff);
+            paint.setColor(hasFlash && !"off".equals(flash) ? foreground : (foreground & 0x00ffffff) | 0x88000000);
             path.reset();
             path.moveTo(x + dp(2), y - dp(11));
             path.lineTo(x - dp(5), y + dp(1));
@@ -1025,7 +1048,7 @@ public final class BuiltInCameraController {
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(dp(2f));
             paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setColor(0xffffffff);
+            paint.setColor(miniscreenTheme.foregroundOr(0xffffffff));
             RectF orbit = flipOrbit;
             orbit.set(x - radius * 0.72f, y - radius * 0.72f, x + radius * 0.72f, y + radius * 0.72f);
             canvas.drawArc(orbit, 205, 125, false, paint);
@@ -1048,18 +1071,18 @@ public final class BuiltInCameraController {
 
         private void drawControlBackdrop(Canvas canvas, float x, float y, float radius) {
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0xdd080a09);
+            paint.setColor(miniscreenTheme.backgroundOr(0xdd080a09));
             canvas.drawCircle(x, y, radius, paint);
         }
 
         private void drawPill(Canvas canvas, float left, float top, float right, float bottom) {
             paint.setShader(null);
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0x66000000);
+            paint.setColor(miniscreenTheme.backgroundOr(0x66000000));
             canvas.drawRoundRect(left, top, right, bottom, dp(8), dp(8), paint);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(dp(1));
-            paint.setColor(0xffffffff);
+            paint.setColor(miniscreenTheme.foregroundOr(0xffffffff));
             canvas.drawRoundRect(left, top, right, bottom, dp(8), dp(8), paint);
         }
 

@@ -1,0 +1,10 @@
+{
+  "nativeUnit": {
+    "tests": 506,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "packagedWebFiles": 631,
+  "apkSha256": "766a0fa16eae541c49a2c56351c17636dbd78ebedbb5dc47757fa6679c6596b8"
+}

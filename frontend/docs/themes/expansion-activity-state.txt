@@ -1,0 +1,2 @@
+    topResumedActivity=ActivityRecord{187716008 u0 com.nokialauncher.uismoke/com.nokialauncher.MainActivity t227}
+    * Hist  #0: ActivityRecord{187716008 u0 com.nokialauncher.uismoke/com.nokialauncher.MainActivity t227}

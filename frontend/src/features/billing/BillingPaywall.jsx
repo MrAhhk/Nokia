@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { prepareRewardedAdFree, releaseRewardedAdFree, showRewardedAdFree, getBillingSnapshot, purchaseBillingPlan, restoreBillingPurchases, reconcileBillingPurchase, refreshBillingCatalog, refreshBilling, openBillingManagement, getBillingSupportSummary, openBillingRecovery } from '@/lib/launcherApps';
+import { getAdFreePass, releaseRewardedAdFree, showRewardedAdFree, getBillingSnapshot, purchaseBillingPlan, restoreBillingPurchases, reconcileBillingPurchase, refreshBillingCatalog, refreshBilling, openBillingManagement, getBillingSupportSummary, openBillingRecovery } from '@/lib/launcherApps';
 import { KEY_INTENTS } from '@/domain/keyGrammar';
 import { playKeypadTone } from '@/features/sound/nokiaAudioEngine';
 import { loadSoundSettings } from '@/features/sound/soundStorage';
@@ -43,6 +43,7 @@ const BillingPaywall = forwardRef(function BillingPaywall({ billingView, onBilli
   const observedRestore = useRef(null);
   const observedCheck = useRef(null);
   const observedCheckout = useRef(null);
+  const catalogRefreshStarted = useRef(false);
   const latest = useRef(null); latest.current = view;
   const entry = view?.catalog.find(item => item.key === selection?.plan);
   const awaiting = Boolean(pending || view?.unresolvedPurchase || ACTIVE.includes(view?.operation.state));
@@ -156,14 +157,27 @@ const BillingPaywall = forwardRef(function BillingPaywall({ billingView, onBilli
     }
   };
   const refreshPrices = () => run(async () => { publish(await refreshBillingCatalog()); }, 'Prices could not be loaded. Check your connection, then retry.');
+  useEffect(() => {
+    if (catalogRefreshStarted.current || gift || lifetime) return;
+    catalogRefreshStarted.current = true;
+    // The native snapshot starts with an unavailable catalog. Fetch Play's current
+    // products as soon as the offer opens so normal users never need to discover
+    // the secondary "Retry prices" action first.
+    refreshBillingCatalog().then(raw => {
+      if (alive.current && validateBillingView(raw).ok) onBillingView?.(raw);
+    }).catch(() => {
+      if (alive.current) setError('Prices could not be loaded. Check your connection, then retry.');
+    });
+  }, [gift, lifetime, onBillingView]);
   // "Ad-free for 1 day": the user opts in to one rewarded video; only a completed video grants the pass.
   const adFreePass = useAdFreePass();
   const [rewardBusy, setRewardBusy] = useState(false);
   const rewardLock = useRef(false);
   useEffect(() => {
     if (effectivePage !== 'plans') return;
-    prepareRewardedAdFree().then(publishAdFreePass).catch(() => {});
-    // Leaving the offer drops the held video so it never expires unshown.
+    // Check eligibility without preloading a video on screen open (video loads on demand when tapped).
+    getAdFreePass().then(publishAdFreePass).catch(() => {});
+    // Leaving the offer cancels any in-flight on-demand video load cleanly.
     return () => { releaseRewardedAdFree().catch(() => {}); };
   }, [effectivePage]);
   const watchForAdFreeDay = async () => {
@@ -175,9 +189,10 @@ const BillingPaywall = forwardRef(function BillingPaywall({ billingView, onBilli
       // The answer is computed as the video closes, before the launcher is back in front; keep the last
       // known offer and re-ask native once it has resumed.
       publishAdFreePass(result.granted ? result : { ...result, offered: adFreePass.offered });
-      setTimeout(() => { if (alive.current) prepareRewardedAdFree().then(publishAdFreePass).catch(() => {}); }, 800);
+      setTimeout(() => { if (alive.current) getAdFreePass().then(publishAdFreePass).catch(() => {}); }, 800);
       setMessage(result.granted ? 'Thanks for watching. Ads are off for the next 24 hours.'
         : result.reason === 'closed_early' ? 'Watch the video to the end to turn ads off for a day.'
+        : result.reason === 'load_timeout' ? 'The video took too long to load. Check your connection and try again.'
         : result.reason === 'not_ready' ? 'The video is still loading. Try again in a moment.'
         : 'No video is available right now. Try again later.');
     } catch (_) { if (alive.current) setError('The video could not open. Try again later.'); }
@@ -249,7 +264,11 @@ const BillingPaywall = forwardRef(function BillingPaywall({ billingView, onBilli
       const focused = controls.includes(document.activeElement) ? document.activeElement : focusTarget.current;
       const index = controls.indexOf(focused), delta = [KEY_INTENTS.UP, KEY_INTENTS.LEFT].includes(key) ? -1 : 1;
       const next = controls[index < 0 ? 0 : (index + delta + controls.length) % controls.length];
-      next?.focus(); next?.scrollIntoView?.({ block: 'nearest' }); return true;
+      focusTarget.current?.removeAttribute('data-billing-focused');
+      next?.focus();
+      next?.setAttribute('data-billing-focused', 'true');
+      focusTarget.current = next;
+      next?.scrollIntoView?.({ block: 'nearest' }); return true;
     }
     if ([KEY_INTENTS.SELECT, KEY_INTENTS.GREEN, KEY_INTENTS.SEND, KEY_INTENTS.SOFT_LEFT].includes(key)) {
       // The shared keypad emits logical presses rather than browser repeat flags.
@@ -275,11 +294,12 @@ const BillingPaywall = forwardRef(function BillingPaywall({ billingView, onBilli
   const offer = billingOffer(entry);
   const lifetimeOffer = billingOffer(view?.catalog.find(item => item.key === 'lifetime'));
   return <section ref={section} className="lcd-screen billing-lcd" data-page={effectivePage} data-plan={selection?.plan} role="region" aria-label="Launcher payment" aria-busy={busy && ['plans', 'details', 'status'].includes(effectivePage)}
+    onPointerDownCapture={() => { focusTarget.current?.removeAttribute('data-billing-focused'); }}
     onClickCapture={event => { const control = event.target.closest('button, input'); if (control && !control.disabled && !keyActivating.current) playFeedback('SELECT'); }}
     onFocusCapture={event => { if (event.target.matches('button, input')) {
       focusTarget.current?.removeAttribute('data-billing-focused');
       focusTarget.current = event.target;
-      event.target.setAttribute('data-billing-focused', 'true');
+      if (event.target.matches?.(':focus-visible')) event.target.setAttribute('data-billing-focused', 'true');
     } }}>
     <header className="billing-lcd__header"><span>Nokia Launcher</span><span><ShieldCheck size={13} aria-hidden="true" />Google Play</span></header>
     <div className="billing-lcd__body">

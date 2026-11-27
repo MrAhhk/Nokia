@@ -59,7 +59,7 @@ public class FeatureAuditTest {
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
             web=DeviceWebView.await(scenario);scenario.onActivity(activity->host=activity);
             ready("!!document.querySelector('.onboarding-coach,.lcd-home')");
-            js("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Skip guide'))?.click()");
+            js("document.querySelector('.onboarding-coach__skip')?.click()");
             ready("(()=>{document.querySelector('[data-tone-choice=skip]')?.click();document.querySelector('[data-notice-dismiss]')?.click();return !!document.querySelector('.lcd-home')&&!document.querySelector('.onboarding-coach')})()");
             js("window.__auditErrors=0;window.addEventListener('error',e=>{window.__auditErrors++;window.__auditLastError=String(e.error?.stack||e.message)});window.addEventListener('unhandledrejection',e=>{window.__auditErrors++;window.__auditLastError=String(e.reason?.stack||e.reason)})");
 
@@ -95,7 +95,7 @@ public class FeatureAuditTest {
                 assertEquals("browser resources released",Integer.valueOf(1),count.get());
             }
             // Missing permission must settle through the newly deferred native result owner.
-            click("[data-testid=home-menu-item-camera]");ready("!!document.querySelector('[data-testid=screen-camera]')");
+            click(".lcd-shortcut[aria-label='Open Camera']");ready("!!document.querySelector('[data-testid=screen-camera]')");
             DevicePermissions.denyIfPresent();
             ready("document.querySelector('[data-testid=screen-camera]').textContent.includes('permission')||document.querySelector('[data-testid=screen-camera]').textContent.includes('Ready')");
             home();

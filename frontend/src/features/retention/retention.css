@@ -1,0 +1,110 @@
+/* Lightweight static LCD styling for Day-1 muscle memory tip, weekly calm digest, and Dumb Mode schedule. */
+.nokia-launcher .lcd-home .lcd-muscle-tip {
+  position: absolute;
+  top: 63.4%;
+  left: 2.5%;
+  right: 2.5%;
+  text-align: center;
+  font: 800 clamp(9px, 2.75cqw, 12px)/1.15 "Courier New", "Lucida Console", monospace;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.86;
+  pointer-events: none;
+}
+
+.nokia-launcher .weekly-calm-digest strong {
+  font-size: clamp(13px, 3.9cqw, 16px);
+  line-height: 1.28;
+}
+
+.nokia-launcher .weekly-calm-digest__actions {
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.nokia-launcher .weekly-calm-digest__rate {
+  font-weight: 800;
+}
+
+.dm-v2 .dm-schedule {
+  border: 1px solid color-mix(in srgb, var(--ink) 38%, transparent);
+  border-radius: 8px;
+  padding: 7px 9px;
+  margin: 0 0 8px;
+}
+
+.dm-v2 .dm-schedule__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 5px;
+  font-size: 11px;
+}
+
+.dm-v2 .dm-schedule__head strong {
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.dm-v2 .dm-schedule__head span {
+  font-size: 10px;
+  opacity: 0.72;
+}
+
+.dm-v2 .dm-schedule__presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.nokia-launcher .dm-v2 .dm-schedule__chip {
+  min-height: 29px;
+  padding: 4px 3px;
+  border: 1px solid var(--ink);
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: 700 10.5px/1.1 var(--ui-body, sans-serif);
+  text-align: center;
+}
+
+.nokia-launcher .dm-v2 .dm-schedule__chip.is-active {
+  background: var(--ink);
+  color: var(--lcd);
+}
+
+.dm-v2 .dm-schedule__custom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
+  font-size: 11px;
+}
+
+.dm-v2 .dm-schedule__stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.nokia-launcher .dm-v2 .dm-schedule__stepper button {
+  min-width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--ink);
+  border-radius: 4px;
+  background: transparent;
+  font: 800 13px/1 monospace;
+}
+
+.dm-v2 .dm-schedule__note {
+  margin-top: 5px;
+  font-size: 10.5px;
+  opacity: 0.78;
+}

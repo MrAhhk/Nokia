@@ -4,25 +4,33 @@ import { resultTone } from "./checkInState";
 import "./checkIn.css";
 
 export const SUGGEST_URL = "https://insigh.to/b/nokia-launcher";
-const FEEL = [["calmer", "Calmer"], ["same", "About the same"], ["notGreat", "Not great"]];
-const SCREEN = [["yes", "Yes"], ["little", "A little"], ["notYet", "Not yet"]];
+const FEEL = [["calmer", "Calmer & focused"], ["same", "About the same"], ["notGreat", "Needs work"]];
 const RESULT = {
-  positive: { title: "A calmer week. Well done.", body: "A 5-second rating helps more people get their time back.",
-    actions: [["rate", "★ Rate on Google Play"], ["friend", "Share with a friend"], ["social", "Post on social"], ["suggest", "Suggest a feature"]] },
-  other: { title: "Thanks for being honest.", body: "Tell us what would help — we read every idea.",
-    actions: [["suggest", "Suggest a feature"], ["rate", "Rate on Google Play"], ["friend", "Share with a friend"]] },
+  positive: {
+    title: "Glad it feels calmer.",
+    body: "A quick 5-second rating right here helps more people find a calmer phone.",
+    actions: [["rate", "★ Rate in 5 seconds"], ["friend", "Share with a friend"], ["suggest", "Suggest a feature"]],
+  },
+  other: {
+    title: "Thanks for being honest.",
+    body: "Tell us what's getting in the way — we read every idea and fix fast.",
+    actions: [["suggest", "Suggest a fix or feature"], ["rate", "Rate on Google Play"], ["friend", "Share with a friend"]],
+  },
 };
-const RUN = { rate: () => openAppReview(), friend: () => shareLauncherApp("friend"), social: () => shareLauncherApp("social"), suggest: () => openWebUrl(SUGGEST_URL) };
+const RUN = {
+  rate: () => openAppReview(),
+  friend: () => shareLauncherApp("friend"),
+  suggest: () => openWebUrl(SUGGEST_URL),
+};
 
 const WeekCheckIn = forwardRef(function WeekCheckIn({ onClose, onEngaged, final = false }, ref) {
   const panel = useRef(null);
   const pending = useRef(false);
   const [feel, setFeel] = useState(null);
-  const [screen, setScreen] = useState(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
-  const stepId = feel === null ? "feel" : screen === null ? "screen" : "result";
-  const tone = stepId === "result" ? resultTone(feel, screen) : null;
+  const stepId = feel === null ? "feel" : "result";
+  const tone = stepId === "result" ? resultTone(feel) : null;
 
   // Focus the first option of each step so keypad users always start on a real choice.
   useEffect(() => { panel.current?.querySelector("[data-check-in-choice]")?.focus({ preventScroll: true }); }, [stepId]);
@@ -31,9 +39,14 @@ const WeekCheckIn = forwardRef(function WeekCheckIn({ onClose, onEngaged, final 
     if (pending.current) return;
     pending.current = true; setBusy(true); setStatus("");
     onEngaged?.(); // Tapping any action ends the check-in for good, even if the target app can't open.
-    try { await RUN[id](); }
-    catch (error) { if (error?.name !== "AbortError") setStatus("Couldn't open that right now."); }
-    finally { pending.current = false; setBusy(false); }
+    try {
+      await RUN[id]();
+      if (id === "rate") onClose?.();
+    } catch (error) {
+      if (error?.name !== "AbortError") setStatus("Couldn't open that right now.");
+    } finally {
+      pending.current = false; setBusy(false);
+    }
   };
 
   useImperativeHandle(ref, () => ({ handleKey(key) {
@@ -47,20 +60,19 @@ const WeekCheckIn = forwardRef(function WeekCheckIn({ onClose, onEngaged, final 
     } else if (["SELECT", "LONG_SELECT", "SEND", "GREEN", "PHONE"].includes(key)) buttons[current < 0 ? 0 : current].click();
   } }), [onClose]);
 
-  const options = stepId === "feel" ? FEEL : stepId === "screen" ? SCREEN : RESULT[tone].actions;
-  const choose = (id) => (stepId === "feel" ? setFeel(id) : stepId === "screen" ? setScreen(id) : run(id));
+  const options = stepId === "feel" ? FEEL : RESULT[tone].actions;
+  const choose = (id) => (stepId === "feel" ? setFeel(id) : run(id));
 
-  const stepNumber = stepId === "feel" ? 1 : stepId === "screen" ? 2 : 3;
+  const stepNumber = stepId === "feel" ? 1 : 2;
   // A small card over Home (Home stays visible and inert behind it), not a separate screen.
-  return <div className="week-check-in-backdrop"><section ref={panel} className="week-check-in" role="dialog" aria-modal="true" aria-label="One-week check-in" data-testid="week-check-in">
+  return <div className="week-check-in-backdrop"><section ref={panel} className="week-check-in" role="dialog" aria-modal="true" aria-label="Quick check-in" data-testid="week-check-in">
     <header className="week-check-in__header">
-      <span>ONE WEEK IN</span>
-      <span className="week-check-in__dots" aria-label={`Step ${stepNumber} of 3`}>{[1, 2, 3].map((n) => <i key={n} data-on={n <= stepNumber || undefined} />)}</span>
+      <span>QUICK CHECK-IN</span>
+      <span className="week-check-in__dots" aria-label={`Step ${stepNumber} of 2`}>{[1, 2].map((n) => <i key={n} data-on={n <= stepNumber || undefined} />)}</span>
       <button onClick={onClose} aria-label="Close check-in">✕</button>
     </header>
     <div className="week-check-in__body" data-check-in-step={stepId} data-check-in-tone={tone || undefined}>
-      {stepId === "feel" && <h2>How's your first week with Nokia?</h2>}
-      {stepId === "screen" && <h2>Has your screen time gone down?</h2>}
+      {stepId === "feel" && <h2>How's Nokia Launcher feeling so far?</h2>}
       {stepId === "result" && <>{tone === "positive" && <div className="week-check-in__stars" aria-hidden="true">★★★★★</div>}<h2>{RESULT[tone].title}</h2><p>{RESULT[tone].body}</p></>}
       <div className={stepId === "result" ? "week-check-in__actions" : "week-check-in__options"}>
         {options.map(([id, label]) => <button key={id} data-check-in-choice={id} disabled={busy} onClick={() => choose(id)}>{label}</button>)}

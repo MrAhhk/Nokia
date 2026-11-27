@@ -12,7 +12,7 @@ test("the keyboard entry stays eager while Home avoids a blank lazy fallback", (
   expect(source).toContain('import NokiaSystemKeyboard from "@/components/NokiaSystemKeyboard"');
   expect(source).not.toContain("Suspense");
   expect(source).not.toContain('lazy(() => import("@/LauncherApp"))');
-  const homeGate = source.indexOf("return <BillingBootstrap><LauncherApp /></BillingBootstrap>");
+  const homeGate = source.indexOf("<BillingBootstrap><LauncherApp /></BillingBootstrap>");
   expect(homeGate).toBeGreaterThan(-1);
   expect(source.indexOf("if (isKeyboardView)")).toBeLessThan(homeGate);
 });

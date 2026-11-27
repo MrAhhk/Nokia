@@ -30,3 +30,5 @@ yarn-error.log*
 
 # Local Jest cache directories
 .test-cache-*/
+/output
+/output/

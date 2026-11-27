@@ -1,0 +1,319 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/C:/Users/Admin/.gradle/wrapper/dists/gradle-9.5.0-bin/bvnork1r7n8i6kp5cnkibsc9q/gradle-9.5.0/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.0/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+Calculating task graph as no cached configuration is available for tasks: :app:testUiSmokeUnitTest :app:connectedUiSmokeAndroidTest
+
+> Configure project :app
+WARNING: The option setting 'android.usesSdkInManifest.disallowed=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+Add android.sync.suppressAgpWarnings=UNSUPPORTED_PROJECT_OPTION_USE to the gradle.properties file to suppress this warning.
+WARNING: The option setting 'android.sdk.defaultTargetSdkToCompileSdkIfUnset=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+Add android.sync.suppressAgpWarnings=UNSUPPORTED_PROJECT_OPTION_USE to the gradle.properties file to suppress this warning.
+WARNING: The option setting 'android.enableAppCompileTimeRClass=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+Add android.sync.suppressAgpWarnings=UNSUPPORTED_PROJECT_OPTION_USE to the gradle.properties file to suppress this warning.
+WARNING: The option setting 'android.builtInKotlin=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+Add android.sync.suppressAgpWarnings=UNSUPPORTED_PROJECT_OPTION_USE to the gradle.properties file to suppress this warning.
+WARNING: The option setting 'android.newDsl=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+Add android.sync.suppressAgpWarnings=UNSUPPORTED_PROJECT_OPTION_USE to the gradle.properties file to suppress this warning.
+WARNING: The option setting 'android.r8.optimizedResourceShrinking=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+Add android.sync.suppressAgpWarnings=UNSUPPORTED_PROJECT_OPTION_USE to the gradle.properties file to suppress this warning.
+WARNING: The option setting 'android.defaults.buildfeatures.resvalues=true' is deprecated.
+The current default is 'false'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+Add android.sync.suppressAgpWarnings=UNSUPPORTED_PROJECT_OPTION_USE to the gradle.properties file to suppress this warning.
+WARNING: Using flatDir should be avoided because it doesn't support any meta-data formats.
+Add android.sync.suppressAgpWarnings=FLAT_DIR_REPOSITORY_USED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+
+> Configure project :capacitor-android
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+
+> Configure project :capacitor-cordova-android-plugins
+WARNING: Using flatDir should be avoided because it doesn't support any meta-data formats.
+Add android.sync.suppressAgpWarnings=FLAT_DIR_REPOSITORY_USED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+
+> Task :capacitor-cordova-android-plugins:generateDebugAssets UP-TO-DATE
+> Task :app:generateUiSmokeAssets UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:preBuild UP-TO-DATE
+> Task :app:generateUiSmokeAndroidTestAssets UP-TO-DATE
+> Task :capacitor-android:preBuild UP-TO-DATE
+> Task :app:preBuild UP-TO-DATE
+> Task :capacitor-android:generateDebugAssets UP-TO-DATE
+> Task :app:preUiSmokeUnitTestBuild UP-TO-DATE
+> Task :capacitor-android:preDebugBuild UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:preDebugBuild UP-TO-DATE
+> Task :app:preUiSmokeBuild UP-TO-DATE
+> Task :app:processUiSmokeUnitTestJavaRes NO-SOURCE
+> Task :app:processUiSmokeJavaRes NO-SOURCE
+> Task :capacitor-cordova-android-plugins:processDebugJavaRes NO-SOURCE
+> Task :capacitor-android:processDebugJavaRes NO-SOURCE
+> Task :app:processUiSmokeAndroidTestJavaRes NO-SOURCE
+> Task :app:preUiSmokeAndroidTestBuild SKIPPED
+> Task :capacitor-cordova-android-plugins:writeDebugAarMetadata UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:javaPreCompileDebug UP-TO-DATE
+> Task :capacitor-android:generateDebugResValues UP-TO-DATE
+> Task :capacitor-android:writeDebugAarMetadata UP-TO-DATE
+> Task :capacitor-android:javaPreCompileDebug UP-TO-DATE
+> Task :capacitor-android:processDebugNavigationResources UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:processDebugNavigationResources UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:generateDebugResValues UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:processDebugManifest UP-TO-DATE
+> Task :capacitor-android:processDebugManifest UP-TO-DATE
+> Task :capacitor-android:generateDebugResources UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:generateDebugResources UP-TO-DATE
+> Task :capacitor-android:extractDeepLinksDebug UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:extractDeepLinksDebug UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:mapDebugSourceSetPaths UP-TO-DATE
+> Task :capacitor-android:mapDebugSourceSetPaths UP-TO-DATE
+> Task :capacitor-android:mergeDebugAssets UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:mergeDebugAssets UP-TO-DATE
+> Task :capacitor-android:packageDebugResources UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:packageDebugResources UP-TO-DATE
+> Task :app:generateUiSmokeResValues
+> Task :app:generateUiSmokeAndroidTestResValues
+> Task :capacitor-cordova-android-plugins:compileDebugLibraryResources UP-TO-DATE
+> Task :app:createUiSmokeCompatibleScreenManifests
+> Task :capacitor-cordova-android-plugins:parseDebugLocalResources UP-TO-DATE
+> Task :capacitor-android:parseDebugLocalResources UP-TO-DATE
+> Task :capacitor-android:compileDebugLibraryResources UP-TO-DATE
+> Task :app:processUiSmokeAndroidTestNavigationResources
+> Task :capacitor-cordova-android-plugins:generateDebugRFile UP-TO-DATE
+> Task :capacitor-android:generateDebugRFile UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:compileDebugJavaWithJavac NO-SOURCE
+> Task :app:mapUiSmokeAndroidTestSourceSetPaths
+> Task :app:mapUiSmokeSourceSetPaths
+> Task :capacitor-cordova-android-plugins:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :app:extractDeepLinksUiSmoke
+> Task :app:generateUiSmokeResources
+> Task :app:generateUiSmokeAndroidTestResources
+> Task :app:generateUiSmokeBuildConfig
+> Task :capacitor-android:compileDebugJavaWithJavac UP-TO-DATE
+> Task :capacitor-android:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :capacitor-android:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :app:packageUiSmokeResources
+> Task :app:desugarUiSmokeFileDependencies
+> Task :capacitor-android:bundleLibRuntimeToDirDebug UP-TO-DATE
+> Task :app:checkUiSmokeAndroidTestAarMetadata
+> Task :capacitor-cordova-android-plugins:bundleLibRuntimeToDirDebug UP-TO-DATE
+> Task :app:processUiSmokeNavigationResources
+> Task :app:javaPreCompileUiSmokeAndroidTest
+> Task :app:mergeUiSmokeJniLibFolders
+> Task :capacitor-android:mergeDebugJniLibFolders UP-TO-DATE
+> Task :capacitor-android:mergeDebugNativeLibs NO-SOURCE
+> Task :capacitor-android:copyDebugJniLibsProjectOnly UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:mergeDebugJniLibFolders UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:mergeDebugNativeLibs NO-SOURCE
+> Task :capacitor-cordova-android-plugins:copyDebugJniLibsProjectOnly UP-TO-DATE
+> Task :app:compileUiSmokeAndroidTestNavigationResources
+> Task :app:checkUiSmokeAarMetadata
+> Task :app:writeUiSmokeAppMetadata
+> Task :app:writeUiSmokeSigningConfigVersions
+> Task :app:parseUiSmokeLocalResources
+> Task :app:compileUiSmokeNavigationResources
+> Task :app:validateSigningUiSmoke
+> Task :app:desugarUiSmokeAndroidTestFileDependencies
+> Task :app:javaPreCompileUiSmoke
+> Task :app:mergeUiSmokeAndroidTestJniLibFolders
+> Task :app:validateSigningUiSmokeAndroidTest
+> Task :app:writeUiSmokeAndroidTestSigningConfigVersions
+> Task :app:mergeUiSmokeAndroidTestAssets
+> Task :app:compressUiSmokeAndroidTestAssets
+> Task :app:mergeUiSmokeAndroidTestManifest
+> Task :app:javaPreCompileUiSmokeUnitTest
+> Task :app:processUiSmokeAndroidTestManifest
+> Task :app:generateUiSmokeAndroidTestBuildConfig
+> Task :app:checkUiSmokeAndroidTestDuplicateClasses
+> Task :app:checkUiSmokeDuplicateClasses
+> Task :app:mergeUiSmokeNativeLibs
+> Task :app:mergeUiSmokeAndroidTestJavaResource
+> Task :app:processUiSmokeMainManifest
+> Task :app:mergeUiSmokeAndroidTestResources
+> Task :app:mergeLibDexUiSmoke
+> Task :app:processUiSmokeManifest
+> Task :app:generateUiSmokeGlobalSynthetics
+> Task :app:processUiSmokeManifestForPackage
+> Task :app:generateUiSmokeAndroidTestGlobalSynthetics
+> Task :app:mergeUiSmokeAndroidTestNativeLibs NO-SOURCE
+> Task :app:stripUiSmokeAndroidTestDebugSymbols NO-SOURCE
+> Task :app:mergeLibDexUiSmokeAndroidTest
+
+> Task :app:stripUiSmokeDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libapplovin-native-crash-reporter.so, libimage_processing_util_jni.so, libsurface_util_jni.so. Run with --info option to learn more.
+
+> Task :app:processUiSmokeAndroidTestResources
+> Task :app:mergeExtDexUiSmokeAndroidTest
+> Task :app:mergeUiSmokeAssets
+> Task :app:mergeUiSmokeJavaResource
+> Task :app:compressUiSmokeAssets
+> Task :app:mergeUiSmokeResources
+> Task :app:l8DexDesugarLibUiSmoke
+> Task :app:processUiSmokeResources
+> Task :app:mergeExtDexUiSmoke
+
+> Task :app:compileUiSmokeJavaWithJavac
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+
+> Task :app:bundleUiSmokeClassesToCompileJar
+> Task :app:bundleUiSmokeClassesToRuntimeJar
+> Task :app:dexBuilderUiSmoke
+> Task :app:mergeProjectDexUiSmoke
+
+> Task :app:compileUiSmokeAndroidTestJavaWithJavac
+Note: S:\Money Printer\app\frontend\android\app\src\androidTest\java\com\nokialauncher\dumbmode\DumbModeMigrationTest.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+
+> Task :app:compileUiSmokeUnitTestJavaWithJavac
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+
+> Task :app:dexBuilderUiSmokeAndroidTest
+> Task :app:mergeProjectDexUiSmokeAndroidTest
+> Task :app:packageUiSmokeAndroidTest
+> Task :app:createUiSmokeAndroidTestApkListingFileRedirect
+> Task :app:packageUiSmoke
+> Task :app:createUiSmokeApkListingFileRedirect
+> Task :app:testUiSmokeUnitTest
+Starting 6 tests on Nokia_S25_Audit_20261102(AVD) - 16
+Nokia_S25_Audit_20261102(AVD) - 16 Tests 0/6 completed. (0 skipped) (0 failed)
+> Task :app:connectedUiSmokeAndroidTest
+
+
+com.nokialauncher.MiniscreenThemeUiTest > themesPersistWithoutColoredRimAndPickerCancellationKeepsSelection[Nokia_S25_Audit_20261102(AVD) - 16] [31mFAILED [0m
+	java.lang.AssertionError: UI condition timed out: !!document.querySelector("[data-testid=settings-item-customization]")
+	at org.junit.Assert.fail(Assert.java:89)
+Nokia_S25_Audit_20261102(AVD) - 16 Tests 1/6 completed. (0 skipped) (1 failed)
+
+com.nokialauncher.FeatureAuditTest > routesAndResourceTeardownRemainUsableAcrossRepeatedCycles[Nokia_S25_Audit_20261102(AVD) - 16] [31mFAILED [0m
+	java.lang.AssertionError: Route readiness: (()=>{let e=document.querySelector("[data-testid=home-menu-item-camera]");return !!e&&!e.disabled})() state="{\"screens\":[\"screen-home\"],\"coaches\":0,\"hidden\":false}"
+	at org.junit.Assert.fail(Assert.java:89)
+Nokia_S25_Audit_20261102(AVD) - 16 Tests 3/6 completed. (0 skipped) (2 failed)
+
+com.nokialauncher.DeferredBridgeLifecycleTest > deferredBridgeRegistersPluginCallbacksAndSurvivesRecreation[Nokia_S25_Audit_20261102(AVD) - 16] [31mFAILED [0m
+	java.lang.AssertionError: Packaged bridge did not become ready after native window startup
+	at com.nokialauncher.DeviceWebView.await(DeviceWebView.java:20)
+Nokia_S25_Audit_20261102(AVD) - 16 Tests 4/6 completed. (0 skipped) (3 failed)
+Tests on Nokia_S25_Audit_20261102(AVD) - 16 failed: There was 3 failure(s).
+Finished 6 tests on Nokia_S25_Audit_20261102(AVD) - 16
+Execute com.nokialauncher.MiniscreenThemeUiTest.themesPersistWithoutColoredRimAndPickerCancellationKeepsSelection: FAILED
+java.lang.AssertionError: java.lang.AssertionError: UI condition timed out: !!document.querySelector("[data-testid=settings-item-customization]")
+at org.junit.Assert.fail(Assert.java:89)
+at com.nokialauncher.MiniscreenThemeUiTest.ready(MiniscreenThemeUiTest.java:26)
+at com.nokialauncher.MiniscreenThemeUiTest.click(MiniscreenThemeUiTest.java:29)
+at com.nokialauncher.MiniscreenThemeUiTest.customize(MiniscreenThemeUiTest.java:34)
+at com.nokialauncher.MiniscreenThemeUiTest.themesPersistWithoutColoredRimAndPickerCancellationKeepsSelection(MiniscreenThemeUiTest.java:44)
+
+java.lang.AssertionError: UI condition timed out: !!document.querySelector("[data-testid=settings-item-customization]")
+at org.junit.Assert.fail(Assert.java:89)
+at com.nokialauncher.MiniscreenThemeUiTest.ready(MiniscreenThemeUiTest.java:26)
+at com.nokialauncher.MiniscreenThemeUiTest.click(MiniscreenThemeUiTest.java:29)
+at com.nokialauncher.MiniscreenThemeUiTest.customize(MiniscreenThemeUiTest.java:34)
+at com.nokialauncher.MiniscreenThemeUiTest.themesPersistWithoutColoredRimAndPickerCancellationKeepsSelection(MiniscreenThemeUiTest.java:44)
+Execute com.nokialauncher.FeatureAuditTest.routesAndResourceTeardownRemainUsableAcrossRepeatedCycles: FAILED
+java.lang.AssertionError: java.lang.AssertionError: Route readiness: (()=>{let e=document.querySelector("[data-testid=home-menu-item-camera]");return !!e&&!e.disabled})() state="{\"screens\":[\"screen-home\"],\"coaches\":0,\"hidden\":false}"
+at org.junit.Assert.fail(Assert.java:89)
+at com.nokialauncher.FeatureAuditTest.ready(FeatureAuditTest.java:31)
+at com.nokialauncher.FeatureAuditTest.click(FeatureAuditTest.java:34)
+at com.nokialauncher.FeatureAuditTest.routesAndResourceTeardownRemainUsableAcrossRepeatedCycles(FeatureAuditTest.java:98)
+
+java.lang.AssertionError: Route readiness: (()=>{let e=document.querySelector("[data-testid=home-menu-item-camera]");return !!e&&!e.disabled})() state="{\"screens\":[\"screen-home\"],\"coaches\":0,\"hidden\":false}"
+at org.junit.Assert.fail(Assert.java:89)
+at com.nokialauncher.FeatureAuditTest.ready(FeatureAuditTest.java:31)
+at com.nokialauncher.FeatureAuditTest.click(FeatureAuditTest.java:34)
+at com.nokialauncher.FeatureAuditTest.routesAndResourceTeardownRemainUsableAcrossRepeatedCycles(FeatureAuditTest.java:98)
+Execute com.nokialauncher.DeferredBridgeLifecycleTest.deferredBridgeRegistersPluginCallbacksAndSurvivesRecreation: FAILED
+java.lang.AssertionError: java.lang.AssertionError: Packaged bridge did not become ready after native window startup
+at com.nokialauncher.DeviceWebView.await(DeviceWebView.java:20)
+at com.nokialauncher.DeferredBridgeLifecycleTest.deferredBridgeRegistersPluginCallbacksAndSurvivesRecreation(DeferredBridgeLifecycleTest.java:27)
+
+java.lang.AssertionError: Packaged bridge did not become ready after native window startup
+at com.nokialauncher.DeviceWebView.await(DeviceWebView.java:20)
+at com.nokialauncher.DeferredBridgeLifecycleTest.deferredBridgeRegistersPluginCallbacksAndSurvivesRecreation(DeferredBridgeLifecycleTest.java:27)
+
+> Task :app:connectedUiSmokeAndroidTest FAILED
+
+[Incubating] Problems report is available at: file:///S:/Money%20Printer/app/frontend/android/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:connectedUiSmokeAndroidTest' (registered by plugin 'com.android.internal.application').
+> There were failing tests. See the report at: file:///S:/Money%20Printer/app/frontend/android/app/build/reports/androidTests/connected/uiSmoke/index.html
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.5.0/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 2m 5s
+108 actionable tasks: 71 executed, 37 up-to-date
+Configuration cache entry stored.

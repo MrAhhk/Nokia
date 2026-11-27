@@ -9,13 +9,14 @@
 .nokia-launcher[data-keyboard-color="indigo"], [data-color="indigo"] { --deck-color: #585779; --deck-ink: #eff0f2; }
 .nokia-launcher[data-keyboard-color="violet"], [data-color="violet"] { --deck-color: #92718f; --deck-ink: #f7f1f6; }
 .nokia-launcher[data-keyboard-color="white"], [data-color="white"] { --deck-color: #dddeda; --deck-ink: #30322e; }
-.keyboard-color-screen { display: flex; flex-direction: column; gap: 4px; }
-.keyboard-color-screen .customization-heading { margin: 0; }
+.keyboard-color-screen { display: flex; flex-direction: column; gap: 4px; padding-bottom: calc(6px + var(--ui-softkey-hit-height) + 2%); }
+.nokia-launcher .lcd-screen.lcd-list-screen.keyboard-color-screen { padding-bottom: calc(38px + 2%); }
+.keyboard-color-screen .customization-heading { margin: 0; min-width: 0; overflow-wrap: break-word; }
 .keyboard-color-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; flex: 1; min-height: 0; overflow-y: auto; }
-.keyboard-color-option { min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1px solid transparent; background: transparent; color: var(--ink); font-size: 14px; text-transform: capitalize; }
+.keyboard-color-option { min-height: 52px; min-width: 0; padding: 4px 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1px solid transparent; background: transparent; color: var(--ink); font-size: 14px; text-transform: capitalize; overflow-wrap: break-word; }
 .keyboard-color-option.is-focused { border-color: var(--ink); outline: 1px solid var(--ink); outline-offset: -3px; }
 .keyboard-color-swatch { width: 38px; height: 23px; border-radius: 4px; border: 1px solid #111; background: linear-gradient(110deg, #ffffff0a, #00000008), var(--deck-color, #414342); }
-.keyboard-color-message { margin: 0; font-size: 12px; }
+.keyboard-color-message { margin: 0; min-width: 0; font-size: 12px; overflow-wrap: break-word; }
 
 /* One offline fiber material, color-washed to retain the nine saved hues.
  * Tokens are consumed only by keypad surfaces and their picker swatches. */

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { GENERIC_ICONS } from "./genericIcons.generated";
+import { ThemeIcon } from "../customization/icons/ThemeIcon";
 
 // The brand subset loads once, after the first Home commit, and is shared by every slot.
 let loaded = null, pending = null;
@@ -19,7 +20,12 @@ export function useBrandIcons() {
 
 const STROKE = { fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" };
 
-export default function PinIcon({ icon, className }) {
+export default function PinIcon({ icon, className, semantic, packageName }) {
+  return <ThemeIcon semantic={semantic} packageName={packageName} className={className}
+    fallback={<DefaultPinIcon icon={icon} className={className} />} />;
+}
+
+function DefaultPinIcon({ icon, className }) {
   const brands = useBrandIcons();
   const data = (icon?.type === "brand" ? brands?.BRAND_ICONS?.[icon.slug] : null)
     || (icon?.type === "generic" ? GENERIC_ICONS[icon.name] : null) || GENERIC_ICONS["app-window"];

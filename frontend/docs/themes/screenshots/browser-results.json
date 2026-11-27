@@ -1,0 +1,16 @@
+{
+  "passed": true,
+  "checks": [
+    "default",
+    "catalog preview/apply",
+    "restart persistence",
+    "independent icons",
+    "nature universal settings",
+    "custom file import/crop/apply",
+    "wallpaper reset preserves icons",
+    "compact viewport"
+  ],
+  "nokia": 125,
+  "nature": 122,
+  "pageErrors": []
+}

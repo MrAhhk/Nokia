@@ -32,7 +32,6 @@ def adsRollout = adsProperties.getProperty('rolloutEnabled', 'false')
 if (!(adsRollout in ['true', 'false'])) {
     throw new GradleException('Invalid public ads configuration: rolloutEnabled')
 }
-
 // A disabled rollout remains buildable without provider setup. An enabled release
 // must not ship a paywall whose native provider can never initialize.
 def registerBillingVerification = { String taskName, boolean requiresBilling -> tasks.register(taskName) {
@@ -97,8 +96,8 @@ android {
         applicationId "com.nokialauncher"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 29
-        versionName "1.3.0"
+        versionCode 34
+        versionName "1.3.4"
         testInstrumentationRunner project.hasProperty('nokiaOptimizedDeviceTest') ? 'com.nokialauncher.OptimizedSmokeRunner' : 'androidx.test.runner.AndroidJUnitRunner'
         buildConfigField 'String', 'BILLING_PUBLIC_KEY', billingString('publicSdkKey')
         buildConfigField 'String', 'BILLING_SUBSCRIPTION_PRODUCT', billingString('subscriptionProductId')
@@ -114,7 +113,6 @@ android {
         // Live unit for release only; debuggable builds always request Google's demo unit (BannerAdsController).
         buildConfigField 'String', 'ADS_BANNER_UNIT', '"ca-app-pub-5441692529715561/4000262552"'
         buildConfigField 'String', 'ADS_INTERSTITIAL_UNIT', '"ca-app-pub-5441692529715561/6312912773"'
-        buildConfigField 'String', 'ADS_APP_OPEN_UNIT', '"ca-app-pub-5441692529715561/6466538591"'
         buildConfigField 'String', 'ADS_REWARDED_UNIT', '"ca-app-pub-5441692529715561/1750851233"'
         buildConfigField 'long', 'TRIAL_DURATION_MS', '259200000L'
         aaptOptions {
@@ -251,6 +249,7 @@ dependencies {
     implementation "androidx.camera:camera-video:1.4.2"
     implementation "androidx.exifinterface:exifinterface:1.3.7"
     implementation "com.google.android.play:integrity:1.6.0"
+    implementation "com.google.android.play:review:2.0.2"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     // Real JSONObject parsing for public RevenueCat DTO tests instead of Android JVM stubs.

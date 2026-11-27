@@ -1,0 +1,34 @@
+
+> frontend@1.3.0 test
+> craco test --watchAll=false --runInBand src/features/startupSnapshot/useStartupSnapshot.test.jsx
+
+PASS src/features/startupSnapshot/useStartupSnapshot.test.jsx
+  √ does not hide live Home values until native confirms a protective cover (37 ms)
+  √ captures once after Home is idle, with the live values hidden only during the capture (9 ms)
+  √ leaving Home before it settles captures nothing (3 ms)
+  √ a theme change cancels a plate waiting for animation frames before native submission (4 ms)
+  √ never captures during the guide, while a key is pressed, or off the resting Home screen (4 ms)
+  √ an unreproducible screen is never captured and the plate is never left hidden (3 ms)
+  √ a failing native call still restores the live values (3 ms)
+  √ a skin change clears the stored picture at once, then recaptures on Home (8 ms)
+  settled Home content
+    √ while Home is not settled nothing clears or captures, even when the stored skin differs (1 ms)
+    √ once Home settles the normal flow runs: stale picture cleared, then captured when idle (4 ms)
+    √ a cold start whose stored skin equals the settled skin captures nothing (3 ms)
+    √ the device corner radii are part of the skin (2 ms)
+  currentSkin on a real Home fixture
+    √ live values never change the skin (4 ms)
+    √ a shortcut label, the carrier or a notice changes the skin (3 ms)
+  captureCovered
+    √ recaptures from the webview only when the covered picture is stale (4 ms)
+    √ covered-current captures nothing (2 ms)
+    √ uncovered captures nothing (2 ms)
+    √ null captures nothing (2 ms)
+  captureCovered before Home settles
+    √ returns false without asking native when Home is not settled within 800 ms, and proceeds once settled (7 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       19 passed, 19 total
+Snapshots:   0 total
+Time:        4.436 s
+Ran all test suites matching /src\\features\\startupSnapshot\\useStartupSnapshot.test.jsx/i.

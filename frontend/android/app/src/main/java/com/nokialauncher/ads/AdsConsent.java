@@ -28,12 +28,12 @@ public final class AdsConsent {
         this.statusChanged = statusChanged;
     }
 
-    boolean canRequestAds() {
+    public boolean canRequestAds() {
         return info.canRequestAds();
     }
 
     /** Runs {@code onSettled} once consent has been gathered (or could not be). Never runs it twice per call. */
-    void gather(Runnable onSettled) {
+    public void gather(Runnable onSettled) {
         if (gathered) { onSettled.run(); return; }
         waiting.add(onSettled);
         if (inFlight) return;

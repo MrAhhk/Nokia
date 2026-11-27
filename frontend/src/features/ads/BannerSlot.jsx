@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { isNativeLauncher, showLauncherBanner, hideLauncherBanner } from '@/lib/launcherApps';
+import { isNativeLauncher, showLauncherBanner, hideLauncherBanner, subscribeToBillingUpdates } from '@/lib/launcherApps';
 import './bannerSlot.css';
 
 let nextSlotId = 0;
@@ -41,7 +41,9 @@ export default function BannerSlot({ children, placement, suspended = false }) {
         const key = `${bounds.x},${bounds.y},${bounds.width},${bounds.height}`;
         if (key === lastKey) return;
         lastKey = key;
-        showLauncherBanner({ slotId: id, placement, ...bounds }).catch(() => {});
+        showLauncherBanner({ slotId: id, placement, ...bounds })
+          .then(res => { if (res?.shown === false) lastKey = ''; })
+          .catch(() => { lastKey = ''; });
       });
     };
     // Observe the LCD too: rows above the slot can move it without resizing it.
@@ -50,8 +52,11 @@ export default function BannerSlot({ children, placement, suspended = false }) {
     const lcd = element.current?.closest('.lcd-screen');
     if (lcd) observer?.observe(lcd);
     window.addEventListener('resize', publish);
+    const billingSub = subscribeToBillingUpdates(publish);
+    billingSub?.ready?.catch?.(() => {});
     publish();
     return () => {
+      billingSub?.remove?.();
       observer?.disconnect();
       window.removeEventListener('resize', publish);
       cancelAnimationFrame(frame);

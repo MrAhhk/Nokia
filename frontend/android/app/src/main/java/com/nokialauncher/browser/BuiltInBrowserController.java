@@ -1,6 +1,5 @@
 package com.nokialauncher.browser;
 
-import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -33,6 +32,8 @@ import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.lifecycle.Lifecycle;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PluginCall;
 import java.util.ArrayList;
@@ -40,6 +41,15 @@ import java.util.List;
 
 /** Owns the isolated native WebView surface used by the launcher browser. */
 public final class BuiltInBrowserController {
+    private com.nokialauncher.themes.NativeMiniscreenTheme miniscreenTheme =
+            com.nokialauncher.themes.NativeMiniscreenTheme.DEFAULT;
+    private Integer pageChromeColor;
+
+    public void setMiniscreenTheme(com.nokialauncher.themes.NativeMiniscreenTheme theme) {
+        if (miniscreenTheme == theme) return;
+        miniscreenTheme = theme;
+        if (chromeBar != null) renderChromePalette();
+    }
     private static final String START_URL = "https://www.google.com";
     private static final int MAX_TABS = 4;
     private static final int OLIVE = Color.rgb(157, 168, 77);
@@ -82,7 +92,7 @@ public final class BuiltInBrowserController {
     }
 
     private final java.util.function.BooleanSupplier paidAccess;
-    private final Activity activity;
+    private final AppCompatActivity activity;
     private final com.nokialauncher.dumbmode.DumbModeController dumbMode;
     private final Runnable restrictionChanged = this::refreshBlockedTabs;
     private boolean blockExitPending;
@@ -222,7 +232,7 @@ public final class BuiltInBrowserController {
     private int surfaceWidth;
     private int surfaceHeight;
 
-    public BuiltInBrowserController(Activity activity, BrowserStateListener stateListener, java.util.function.BooleanSupplier paidAccess) {
+    public BuiltInBrowserController(AppCompatActivity activity, BrowserStateListener stateListener, java.util.function.BooleanSupplier paidAccess) {
         this.paidAccess = java.util.Objects.requireNonNull(paidAccess);
         this.activity = activity;
         this.dumbMode = com.nokialauncher.dumbmode.DumbModeController.get(activity);
@@ -236,7 +246,6 @@ public final class BuiltInBrowserController {
     }
 
     public void startBrowser(PluginCall call) {
-        updateBounds(call);
         String requestedUrl = normalizeHttpUrl(call.getString("url", START_URL));
         if (requestedUrl == null) {
             call.reject("Only http and https URLs are supported");
@@ -244,6 +253,11 @@ public final class BuiltInBrowserController {
         }
         activity.runOnUiThread(() -> {
             if (!requirePaid(call)) return;
+            if (!activity.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) {
+                call.reject("browser_host_inactive");
+                return;
+            }
+            updateBounds(call);
             blockExitPending = false;
             if (dumbMode.isWebUrlBlocked(requestedUrl)
                     || (webView != null && dumbMode.isWebUrlBlocked(webView.getUrl()))) {
@@ -444,6 +458,7 @@ public final class BuiltInBrowserController {
     private void ensureBrowserView() {
         if (browserContainer != null) return;
 
+        pageChromeColor = null;
         browserContainer = new FrameLayout(activity);
         browserContainer.setBackgroundColor(Color.rgb(8, 10, 9));
 
@@ -478,6 +493,7 @@ public final class BuiltInBrowserController {
             0,
             1f
         ));
+        if (miniscreenTheme.enabled) renderChromePalette();
     }
 
     private View createTopBar() {
@@ -708,11 +724,17 @@ public final class BuiltInBrowserController {
     }
 
     private void applyChromeColor(int pageColor) {
+        pageChromeColor = pageColor;
+        if (!miniscreenTheme.enabled) renderChromePalette();
+    }
+
+    private void renderChromePalette() {
+        int pageColor = miniscreenTheme.backgroundOr(pageChromeColor == null ? CHROME : pageChromeColor);
         int red = Color.red(pageColor);
         int green = Color.green(pageColor);
         int blue = Color.blue(pageColor);
         boolean light = (red * 299 + green * 587 + blue * 114) >= 150000;
-        int foreground = light ? INK : Color.WHITE;
+        int foreground = miniscreenTheme.foregroundOr(pageChromeColor == null || light ? INK : Color.WHITE);
         if (chromeBar != null) {
             chromeBar.setBackgroundColor(pageColor);
             applyTextColor(chromeBar, foreground);
@@ -720,9 +742,20 @@ public final class BuiltInBrowserController {
         if (browserSurface != null) {
             browserSurface.setBackground(roundedDrawable(pageColor, dp(9), 0, Color.TRANSPARENT));
         }
-        if (addressField != null) addressField.setHintTextColor(Color.argb(150, Color.red(foreground), Color.green(foreground), Color.blue(foreground)));
-        if (chromeDivider != null) chromeDivider.setBackgroundColor(Color.argb(80, Color.red(foreground), Color.green(foreground), Color.blue(foreground)));
-        if (progressBar != null) progressBar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(pageColor));
+        boolean defaultChrome = !miniscreenTheme.enabled && pageChromeColor == null;
+        int dividerColor = defaultChrome ? CHROME_LINE : (foreground & 0x00ffffff) | 0x50000000;
+        if (addressField != null) {
+            addressField.setHintTextColor(defaultChrome ? Color.rgb(104, 108, 99) : (foreground & 0x00ffffff) | 0x96000000);
+            if (addressField.getParent() instanceof View) {
+                ((View) addressField.getParent()).setBackground(roundedDrawable(Color.TRANSPARENT, dp(8), dpInt(1),
+                        miniscreenTheme.enabled ? dividerColor : CHROME_LINE));
+            }
+        }
+        if (chromeDivider != null) chromeDivider.setBackgroundColor(dividerColor);
+        if (progressBar != null) {
+            progressBar.setProgressTintList(android.content.res.ColorStateList.valueOf(miniscreenTheme.foregroundOr(OLIVE)));
+            progressBar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(pageColor));
+        }
     }
 
     private void applyTextColor(View view, int color) {

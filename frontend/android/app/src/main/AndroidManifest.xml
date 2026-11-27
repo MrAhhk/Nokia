@@ -9,6 +9,8 @@
     <!-- CAMERA and RECORD_AUDIO otherwise imply a required rear camera and microphone; both features are optional. -->
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- The ads SDK requests Wi-Fi state, but the launcher also works without Wi-Fi hardware. -->
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
 
     <queries>
         <package android:name="com.google.android.apps.wellbeing" />
@@ -37,6 +39,12 @@
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="ca-app-pub-5441692529715561~2039158671" />
+        <meta-data
+            android:name="com.google.android.gms.ads.flag.OPTIMIZE_INITIALIZATION"
+            android:value="true" />
+        <meta-data
+            android:name="com.google.android.gms.ads.flag.OPTIMIZE_AD_LOADING"
+            android:value="true" />
 
         <activity
             android:name=".LauncherEntryActivity"

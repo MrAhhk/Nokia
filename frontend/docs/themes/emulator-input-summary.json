@@ -1,0 +1,23 @@
+[
+  {
+    "profile": "default",
+    "count": 20,
+    "p50": 25.95,
+    "p90": 30.1,
+    "maximum": 66
+  },
+  {
+    "profile": "nokia",
+    "count": 20,
+    "p50": 24.6,
+    "p90": 28,
+    "maximum": 75
+  },
+  {
+    "profile": "nature",
+    "count": 20,
+    "p50": 23.55,
+    "p90": 44.5,
+    "maximum": 75.2
+  }
+]

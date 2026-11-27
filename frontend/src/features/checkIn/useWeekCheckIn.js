@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { isNativeLauncher } from "@/lib/launcherApps";
 import { claimPaidCheckIn, markCheckInEngaged } from "./checkInState";
 
-export default function useWeekCheckIn(eligible, paid) {
+export default function useWeekCheckIn(eligible, paid = false) {
   const [visible, setVisible] = useState(false);
   const [final, setFinal] = useState(false);
   const engage = useCallback(() => { try { markCheckInEngaged(window.localStorage); } catch { /* Storage may be disabled. */ } }, []);
@@ -21,7 +21,7 @@ export default function useWeekCheckIn(eligible, paid) {
       } catch { /* Storage may be disabled by the host. */ }
     };
     check();
-    if (!eligible || !paid) return;
+    if (!eligible) return;
     window.addEventListener("focus", check);
     document.addEventListener("visibilitychange", check);
     return () => {

@@ -1,7 +1,11 @@
 package com.nokialauncher.ads;
 
 import android.app.Activity;
+import android.content.Context;
+import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
@@ -9,189 +13,330 @@ import androidx.annotation.NonNull;
 import com.google.android.gms.ads.AdError;
 import com.google.android.gms.ads.AdRequest;
 import com.google.android.gms.ads.FullScreenContentCallback;
-import com.google.android.gms.ads.ResponseInfo;
+import com.google.android.gms.ads.LoadAdError;
 import com.google.android.gms.ads.interstitial.InterstitialAd;
-import com.google.android.gms.ads.interstitial.InterstitialAdPreloader;
-import com.google.android.gms.ads.preload.PreloadCallbackV2;
-import com.google.android.gms.ads.preload.PreloadConfiguration;
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback;
 import com.nokialauncher.BuildConfig;
 
 import java.util.function.BooleanSupplier;
 
 /**
- * Full-screen interstitial (video or display; AdMob's own player provides the skip control) for
- * the free version. The web page reports each return to Home (in-launcher navigation and, by owner
- * decision, the system Home key from another app); every {@link HomeReturnCadence#EVERY}th one shows
- * an ad at once from Google's preloader, which keeps {@link #BUFFER} ready ads, refills itself after
- * each one is taken and replaces expired ones. The preloader stops when the session turns ad-free.
- * Main thread only.
+ * One-shot interstitial owner for the free launcher.
+ *
+ * <p>Exactly one fresh ad may be cached. Each real Home return advances the persisted cadence;
+ * the fourth return consumes that ad once and resets only after show admission. The consumed
+ * object is never returned to the cache or shown again. Main thread only.
  */
 public final class InterstitialAdsController {
-    private static final String TEST_UNIT = "ca-app-pub-3940256099942544/1033173712"; // Google's interstitial demo unit
+    private static final String TEST_UNIT = "ca-app-pub-3940256099942544/1033173712";
+    private static final long INTERSTITIAL_TTL_MS = 55L * 60_000L;
+    private static final long LOAD_RETRY_MS = 5_000L;
+    private static final long EXTERNAL_APP_MIN_PAUSE_MS = 280L;
+    private static final long POST_DISMISS_IGNORE_MS = 800L;
+    private static final long RETURN_DEDUP_MS = 350L;
+    private static final long PENDING_EXTERNAL_RETURN_MS = 2_000L;
 
     private final Activity activity;
-    private final BooleanSupplier eligible;
+    private final BooleanSupplier adsAllowed;
+    private final BooleanSupplier uiAllows;
     private final AdsConsent consent;
-    private final HomeReturnCadence cadence = new HomeReturnCadence();
+    private final Runnable onDismissed;
+    private final HomeReturnCadence cadence;
+    private final Handler main = new Handler(Looper.getMainLooper());
 
-    /** Google's guidance for transition-triggered interstitials. */
-    static final int BUFFER = 2;
-    private boolean preloading;
+    private InterstitialAd cachedAd;
+    private long cachedAtMs;
+    private boolean loading;
+    private int loadGeneration;
+    private Runnable scheduledRetry;
     private boolean showing;
     private boolean foreground = true;
     private boolean destroyed;
-    private boolean systemHomeSeen;   // a HOME intent arrived; its report may land before onResume
-    private boolean systemHomeInForeground; // that intent arrived while the launcher was already in front
-    private long pausedAt;
-    /** Android pauses an activity just before re-delivering an intent to it; a longer pause means another app was in front. */
-    private static final long REDELIVERY_PAUSE_MS = 800;
-    private boolean queuedReturn;
+    private boolean pausedForExternalApp;
+    private long pausedAtMs;
+    private long lastAdDismissedAtMs;
+    private long lastCountedAtMs;
+    private long pendingExternalReturnUntilMs;
 
     public InterstitialAdsController(Activity activity, BooleanSupplier eligible, AdsConsent consent) {
-        this.activity = activity;
-        this.eligible = eligible;
-        this.consent = consent;
+        this(activity, eligible, eligible, consent, null);
     }
 
-    /**
-     * @param systemHomeOnHome the report comes from the system Home key while the LCD already showed Home
-     * @return whether an ad was shown for this return.
-     */
+    public InterstitialAdsController(Activity activity, BooleanSupplier eligible, AdsConsent consent, Runnable onDismissed) {
+        this(activity, eligible, eligible, consent, onDismissed);
+    }
+
+    public InterstitialAdsController(Activity activity, BooleanSupplier adsAllowed, BooleanSupplier uiAllows,
+            AdsConsent consent, Runnable onDismissed) {
+        this.activity = activity;
+        this.adsAllowed = adsAllowed;
+        this.uiAllows = uiAllows;
+        this.consent = consent;
+        this.onDismissed = onDismissed;
+        this.cadence = new HomeReturnCadence(AdsPrefs.homeReturns(activity));
+    }
+
+    /** @return true only when this return admitted and showed the due interstitial. */
     public boolean onHomeReturn(boolean systemHomeOnHome) {
         requireMain();
-        // Pressing Home while the launcher is already on its Home screen is not a return.
-        if (systemHomeOnHome && systemHomeInForeground) { systemHomeSeen = false; trace("re-press"); return false; }
-        // A report that lands while another app is in front (the WebView still reads as visible) is
-        // not a return; ignore it without losing the count. Only lost eligibility resets the count.
-        trace("report");
-        if (destroyed || !eligible.getAsBoolean()) { trace("ineligible"); release(); return false; }
-        if (!foreground) {
-            // Only a return started by the system Home key is kept for onResume; a report from an
-            // app launch (launcher going to the background) is not a return.
-            if (systemHomeSeen) queuedReturn = true;
+        if (destroyed || !canPreload() || !uiAllows.getAsBoolean()) return false;
+        if (systemHomeOnHome && activity.hasWindowFocus()) {
+            trace("home-repress-ignored");
             return false;
         }
-        systemHomeSeen = false;
+        pendingExternalReturnUntilMs = 0;
         return countReturn();
     }
 
-    /** The system Home key brought the launcher back from another app (Plugin#handleOnNewIntent). */
+    /** Kept as the native HOME-intent seam; lifecycle resume is the single external-return counter. */
     public void onSystemHome() {
         requireMain();
-        systemHomeSeen = true;
-        long sincePause = android.os.SystemClock.elapsedRealtime() - pausedAt;
-        systemHomeInForeground = foreground || activity.hasWindowFocus() || sincePause < REDELIVERY_PAUSE_MS;
-        trace("system-home sincePause=" + sincePause + " focus=" + activity.hasWindowFocus() + " inFront=" + systemHomeInForeground);
+        trace("system-home-intent");
     }
 
-    private boolean countReturn() {
-        if (!canServe()) return false;
-        boolean due = cadence.record();
-        startPreloader();
-        if (!due || showing || FullScreenAdGate.isShowing()) return false;
-        if (!InterstitialAdPreloader.isAdAvailable(unit())) { trace("due, buffer empty"); return false; } // stays due
-        InterstitialAd ad = InterstitialAdPreloader.pollAd(unit());
-        if (ad == null || !FullScreenAdGate.tryAcquire()) return false;
-        show(ad);
-        return true;
-    }
-
-    public void onEntitlementChanged() {
+    public void onEntitlementChanged(boolean adFree) {
         requireMain();
-        if (destroyed || !eligible.getAsBoolean()) release(); // a background billing update keeps the count
+        if (adFree || destroyed) releaseForIneligibility();
+        else if (canPreload()) fillCache();
     }
 
-    /** Consent changed: restart the buffer so later ads reflect it. */
     public void onPrivacyChanged() {
         requireMain();
-        stopPreloader();
-        if (canServe()) startPreloader();
+        dropCachedAd();
+        if (canPreload()) fillCache();
     }
 
-    /** Fill the buffer early (launcher start) so even the first due return is instant. */
+    /** Called when the resting-Home UI gate opens; preloads and consumes any deferred external return. */
+    public void onUiAllowed() {
+        requireMain();
+        if (!canShow()) return;
+        prewarm();
+        long now = SystemClock.elapsedRealtime();
+        if (pendingExternalReturnUntilMs > now && !showing && !FullScreenAdGate.isShowing()) {
+            pendingExternalReturnUntilMs = 0;
+            countReturn();
+        } else {
+            pendingExternalReturnUntilMs = 0;
+            maybeShowDue();
+        }
+    }
+
+    /** Load exactly one future ad as soon as the session is confirmed free. */
     public void prewarm() {
         requireMain();
-        if (canServe()) startPreloader();
+        if (!canPreload()) return;
+        if (!consent.canRequestAds()) {
+            consent.gather(this::prewarm);
+            return;
+        }
+        AdsSdk.warmUpIfEligible(activity, consent);
+        fillCache();
     }
 
-    public void onPause() { requireMain(); foreground = false; pausedAt = android.os.SystemClock.elapsedRealtime(); }
+    public void onPause() {
+        requireMain();
+        foreground = false;
+        pausedAtMs = SystemClock.elapsedRealtime();
+        PowerManager power = (PowerManager) activity.getSystemService(Context.POWER_SERVICE);
+        boolean screenInteractive = power == null || power.isInteractive();
+        pausedForExternalApp = screenInteractive && !showing && !FullScreenAdGate.isShowing();
+        cancelScheduledRetry();
+    }
 
     public void onResume() {
         requireMain();
         foreground = true;
-        if (destroyed || !eligible.getAsBoolean()) { release(); return; }
-        if (queuedReturn) {
-            trace("resume-queued");
-            queuedReturn = false;
-            systemHomeSeen = false;
-            countReturn();
+        long now = SystemClock.elapsedRealtime();
+        boolean wasExternal = pausedForExternalApp && pausedAtMs > 0
+                && (now - pausedAtMs) >= EXTERNAL_APP_MIN_PAUSE_MS;
+        pausedForExternalApp = false;
+        if (destroyed || !adsAllowed.getAsBoolean()) {
+            pendingExternalReturnUntilMs = 0;
+            return;
+        }
+        fillCache();
+        if (wasExternal && !showing && !FullScreenAdGate.isShowing()) {
+            if (uiAllows.getAsBoolean()) {
+                pendingExternalReturnUntilMs = 0;
+                countReturn();
+            } else {
+                // External app was launched from Menu/Settings; if System Home restores Home right after
+                // onResume, onUiAllowed() consumes this return once WebView settles on Home.
+                pendingExternalReturnUntilMs = now + PENDING_EXTERNAL_RETURN_MS;
+                trace("external-return-deferred");
+            }
+        } else if (uiAllows.getAsBoolean()) {
+            maybeShowDue();
         }
     }
 
     public void destroy() {
         requireMain();
         destroyed = true;
-        release();
+        pendingExternalReturnUntilMs = 0;
+        dropCachedAd();
     }
 
-    private void startPreloader() {
-        if (preloading || !canServe()) return;
-        if (!consent.canRequestAds()) { consent.gather(this::startPreloader); return; }
-        preloading = true;
+    private boolean countReturn() {
+        if (!canShow()) return false;
+        long now = SystemClock.elapsedRealtime();
+        if (lastAdDismissedAtMs > 0 && now - lastAdDismissedAtMs < POST_DISMISS_IGNORE_MS) {
+            trace("post-dismiss-ignored");
+            return false;
+        }
+        if (lastCountedAtMs > 0 && now - lastCountedAtMs < RETURN_DEDUP_MS) {
+            trace("duplicate-return-ignored");
+            return maybeShowDue();
+        }
+        lastCountedAtMs = now;
+        boolean due = cadence.record();
+        persistCadence();
+        trace("counted=" + cadence.count() + "/" + HomeReturnCadence.EVERY);
+        fillCache();
+        return due && maybeShowDue();
+    }
+
+    private boolean maybeShowDue() {
+        if (cadence.count() < HomeReturnCadence.EVERY || !canShow() || showing || FullScreenAdGate.isShowing())
+            return false;
+        pruneExpired();
+        if (cachedAd == null) {
+            fillCache();
+            return false;
+        }
+        if (!FullScreenAdGate.tryAcquire()) return false;
+        InterstitialAd ad = cachedAd;
+        cachedAd = null;
+        cachedAtMs = 0;
+        show(ad);
+        return true;
+    }
+
+    private void fillCache() {
+        pruneExpired();
+        if (!canPreload() || cachedAd != null || loading) return;
+        if (!consent.canRequestAds()) {
+            consent.gather(this::fillCache);
+            return;
+        }
+        cancelScheduledRetry();
+        loading = true;
+        final int generation = ++loadGeneration;
         AdsSdk.whenReady(activity, () -> {
-            if (!canServe()) { preloading = false; return; }
-            PreloadConfiguration config = new PreloadConfiguration.Builder(unit())
-                    .setAdRequest(new AdRequest.Builder().build()).setBufferSize(BUFFER).build();
-            boolean started = InterstitialAdPreloader.start(unit(), config, new PreloadCallbackV2() {
-                @Override public void onAdPreloaded(@NonNull String id, @NonNull ResponseInfo info) {
-                    trace("preloaded available=" + InterstitialAdPreloader.getNumAdsAvailable(id));
+            if (generation != loadGeneration || !canPreload()) {
+                if (generation == loadGeneration) loading = false;
+                return;
+            }
+            InterstitialAd.load(activity, unit(), new AdRequest.Builder().build(), new InterstitialAdLoadCallback() {
+                @Override public void onAdLoaded(@NonNull InterstitialAd ad) {
+                    if (generation != loadGeneration) return;
+                    loading = false;
+                    if (destroyed || !adsAllowed.getAsBoolean()) return;
+                    cachedAd = ad;
+                    cachedAtMs = SystemClock.elapsedRealtime();
+                    trace("loaded");
+                    maybeShowDue();
                 }
-                @Override public void onAdFailedToPreload(@NonNull String id, @NonNull AdError error) {
-                    trace("preload-failed " + error.getCode()); // the preloader retries itself
-                }
-                @Override public void onAdsExhausted(@NonNull String id) { trace("exhausted"); }
-            });
-            trace("preloader started=" + started);
-        });
-    }
 
-    private void stopPreloader() {
-        if (!preloading) return;
-        preloading = false;
-        InterstitialAdPreloader.destroy(unit());
+                @Override public void onAdFailedToLoad(@NonNull LoadAdError error) {
+                    if (generation != loadGeneration) return;
+                    loading = false;
+                    trace("load-failed code=" + error.getCode());
+                    scheduleRetry();
+                }
+            });
+        });
     }
 
     private void show(InterstitialAd ad) {
         showing = true;
+        pausedForExternalApp = false;
+        pendingExternalReturnUntilMs = 0;
         cadence.reset();
+        persistCadence();
         ad.setFullScreenContentCallback(new FullScreenContentCallback() {
-            @Override public void onAdDismissedFullScreenContent() { showing = false; FullScreenAdGate.release(); }
+            @Override public void onAdDismissedFullScreenContent() {
+                showing = false;
+                lastAdDismissedAtMs = SystemClock.elapsedRealtime();
+                FullScreenAdGate.release();
+                if (onDismissed != null && !destroyed) onDismissed.run();
+                if (canPreload()) fillCache();
+            }
+
             @Override public void onAdFailedToShowFullScreenContent(@NonNull AdError error) {
-                showing = false; FullScreenAdGate.release(); cadence.markDue();
+                showing = false;
+                lastAdDismissedAtMs = SystemClock.elapsedRealtime();
+                FullScreenAdGate.release();
+                cadence.markDue();
+                persistCadence();
+                if (canPreload()) fillCache();
             }
         });
+        trace("show");
         ad.show(activity);
+    }
+
+    private void scheduleRetry() {
+        if (!canPreload() || cachedAd != null) return;
+        cancelScheduledRetry();
+        scheduledRetry = () -> {
+            scheduledRetry = null;
+            if (canPreload() && cachedAd == null) fillCache();
+        };
+        main.postDelayed(scheduledRetry, LOAD_RETRY_MS);
+    }
+
+    private void cancelScheduledRetry() {
+        if (scheduledRetry != null) {
+            main.removeCallbacks(scheduledRetry);
+            scheduledRetry = null;
+        }
+    }
+
+    private void pruneExpired() {
+        if (cachedAd != null && SystemClock.elapsedRealtime() - cachedAtMs >= INTERSTITIAL_TTL_MS) {
+            cachedAd = null;
+            cachedAtMs = 0;
+            trace("expired-dropped");
+        }
+    }
+
+    private void dropCachedAd() {
+        loadGeneration++;
+        loading = false;
+        cachedAd = null;
+        cachedAtMs = 0;
+        cancelScheduledRetry();
+    }
+
+    private void releaseForIneligibility() {
+        dropCachedAd();
+        pausedForExternalApp = false;
+        pendingExternalReturnUntilMs = 0;
+        cadence.reset();
+        persistCadence();
+    }
+
+    private void persistCadence() {
+        AdsPrefs.setHomeReturns(activity, cadence.count());
+    }
+
+    private boolean canPreload() {
+        return !destroyed && foreground && !activity.isFinishing() && !activity.isDestroyed()
+                && adsAllowed.getAsBoolean();
+    }
+
+    private boolean canShow() {
+        return canPreload() && uiAllows.getAsBoolean();
     }
 
     private static String unit() {
         return BuildConfig.DEBUG ? TEST_UNIT : BuildConfig.ADS_INTERSTITIAL_UNIT;
     }
 
-    private void release() {
-        stopPreloader();
-        queuedReturn = false;
-        systemHomeSeen = false;
-        cadence.reset();
-    }
-
-    private boolean canServe() {
-        return !destroyed && foreground && !activity.isFinishing() && !activity.isDestroyed() && eligible.getAsBoolean();
-    }
-
-    /** Debug builds only; carries no user data. */
     private void trace(String event) {
         if (BuildConfig.DEBUG) Log.d("NokiaAds", "interstitial " + event + " count=" + cadence.count()
-                + " fg=" + foreground + " sysHome=" + systemHomeSeen);
+                + " fg=" + foreground);
     }
 
     private static void requireMain() {

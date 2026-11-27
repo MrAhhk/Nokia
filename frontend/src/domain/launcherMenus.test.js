@@ -144,9 +144,10 @@ describe("launcher menu models", () => {
       "Display",
       "Sound",
       "Suggest & Report",
+      "Report a bug",
       "Keyboard",
       "Digital Wellbeing",
-      "Review on Google Play",
+      "Rate Nokia Launcher",
       "Share with a friend",
       "Privacy",
       "About",
@@ -171,11 +172,16 @@ describe("launcher menu models", () => {
     expect(resolveSettingAction(sound)).toEqual({ type: "internal-feature", view: "sound" });
   });
 
-  test("opens the feedback board between Sound and Keyboard", () => {
+  test("opens the feedback board and bug report between Sound and Keyboard", () => {
     const index = SETTINGS_ITEMS.findIndex(item => item.id === 'suggest-report');
+    const bugIndex = SETTINGS_ITEMS.findIndex(item => item.id === 'report-bug');
+    const rateItem = SETTINGS_ITEMS.find(item => item.id === 'review-app');
     expect(SETTINGS_ITEMS[index - 1].id).toBe('sound');
-    expect(SETTINGS_ITEMS[index + 1].id).toBe('keyboard');
+    expect(bugIndex).toBe(index + 1);
+    expect(SETTINGS_ITEMS[bugIndex + 1].id).toBe('keyboard');
     expect(resolveSettingAction(SETTINGS_ITEMS[index])).toEqual({type:'web-url',url:'https://insigh.to/b/nokia-launcher'});
+    expect(resolveSettingAction(SETTINGS_ITEMS[bugIndex])).toEqual({type:'web-url',url:'https://insigh.to/b/nokia-launcher'});
+    expect(resolveSettingAction(rateItem)).toEqual({type:'app-action',action:'review'});
   });
 
   test("routes Privacy and About to their published Notion pages", () => {

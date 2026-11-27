@@ -9,7 +9,7 @@
         "banner",
         "ad-free"
       ],
-      "trace": "Confirmed-free gate: native AdEntitlement (no Lifetime/subscription/billing problem, legacy decision sealed INELIGIBLE so early installers never see ads, Google Play actually read, no pending purchase) is the authority for every banner/interstitial/app-open request and display; page mirror selectAdsEligible -> free screen -> one measured BannerSlot on menu/contacts/settings/dial (suspended under web dialogs) -> launcherApps facade -> native BannerAdsController (bind/unbind, SlotGeometry maps web px to content px) -> AdsConsent (UMP, once per process) -> Google Mobile Ads inline adaptive banner; conditional Settings privacy options; paid/full entitlement suppresses requests; debuggable builds always use Google's demo unit; Home returns (useHomeReturnAds: in-launcher and system Home from another app) -> reportHomeReturn -> InterstitialAdsController (HomeReturnCadence: every 5th) -> preloaded full-screen interstitial; AdsSdk starts the SDK once and AdsConsent is shared; page gate (useFullScreenAdsAllowed: free, not onboarding/Dumb Mode) -> setFullScreenAdsAllowed; ACTION_USER_PRESENT + launcher resume -> AppOpenAdsController (UnlockCadence, persisted: every 5th unlock that lands in the launcher); FullScreenAdGate allows one full-screen ad at a time; preloading: InterstitialAdPreloader (buffer 2, started at launcher start), AppOpenAdPreloader (buffer 1, kept ready while allowed, stopped on confirmed ad-free), banner prewarmed at process start at the last slot size; requests before billing is known require AdsPrefs.freeLastSession and stored consent; Remove Ads screen offers 'Ad-free for 1 day' (RewardedAdFreeController, RewardedAdPreloader buffer 1, prepared when the offer opens): one video watched to the end (onUserEarnedReward) grants AdFreePass (24 h, AdsPrefs); closing early grants nothing, which suppresses every placement natively (adsAllowedNow) and in the page (useAdFreePass)",
+      "trace": "Confirmed-free gate: native AdEntitlement (no Lifetime/subscription/billing problem, legacy decision sealed INELIGIBLE, Google Play read, no pending purchase) is the authority for every ad request and display; page mirror selectAdsEligible -> one measured BannerSlot on menu/contacts/settings/dial (never Home, suspended under web dialogs) -> launcherApps facade -> one native BannerAdsController AdView (request immediately, refresh every 30 seconds while visible, no banner pool) -> AdsConsent (UMP) -> Google Mobile Ads inline adaptive banner; paid/full entitlement suppresses requests; Home returns use one native InterstitialAdsController cadence: the web reports in-launcher returns, native lifecycle reports external-app returns, HomeReturnCadence persists the count in AdsPrefs, and exactly the fourth return consumes one cached 55-minute fresh InterstitialAd once; there is no automatic App Open placement; FullScreenAdGate and useFullScreenAdsAllowed restrict full-screen display to unobscured Home; requests before billing is known require AdsPrefs.freeLastSession and stored consent; Remove Ads offers one on-demand rewarded video for a 24-hour AdFreePass and a purchase suppresses every placement",
       "files": [
         "src/features/ads/BannerSlot.jsx",
         "src/features/ads/bannerSlot.css",
@@ -26,14 +26,15 @@
         "android/app/src/main/java/com/nokialauncher/ads/HomeReturnCadence.java",
         "android/app/src/main/java/com/nokialauncher/ads/AdsSdk.java",
         "src/features/ads/useFullScreenAdsAllowed.js",
-        "android/app/src/main/java/com/nokialauncher/ads/AppOpenAdsController.java",
-        "android/app/src/main/java/com/nokialauncher/ads/UnlockCadence.java",
         "android/app/src/main/java/com/nokialauncher/ads/FullScreenAdGate.java",
         "android/app/src/main/java/com/nokialauncher/ads/AdsPrefs.java",
         "android/app/src/main/java/com/nokialauncher/ads/AdEntitlement.java",
         "android/app/src/main/java/com/nokialauncher/ads/AdFreePass.java",
         "android/app/src/main/java/com/nokialauncher/ads/RewardedAdFreeController.java",
         "src/features/ads/useAdFreePass.js",
+        "src/features/ads/useQuietDayPrompt.js",
+        "src/features/ads/QuietDayPrompt.jsx",
+        "src/features/ads/quietDayPrompt.css",
         "android/app/build.gradle",
         "android/app/src/main/AndroidManifest.xml"
       ],
@@ -46,7 +47,7 @@
         "src/features/ads/useHomeReturnAds.test.js",
         "android/app/src/test/java/com/nokialauncher/ads/HomeReturnCadenceTest.java",
         "src/features/ads/useFullScreenAdsAllowed.test.js",
-        "android/app/src/test/java/com/nokialauncher/ads/UnlockCadenceTest.java",
+        "src/features/ads/QuietDayPrompt.test.jsx",
         "android/app/src/test/java/com/nokialauncher/ads/AdEntitlementTest.java",
         "android/app/src/test/java/com/nokialauncher/ads/AdFreePassTest.java"
       ]
@@ -328,7 +329,9 @@
         "src/features/browser/browserCommands.test.js",
         "src/lib/launcherApps.browser.test.js",
         "android/app/src/androidTest/java/com/nokialauncher/NativeHomeSurfaceTest.java",
-        "src/auditRegression.test.js"
+        "src/auditRegression.test.js",
+        "src/features/browser/BrowserFeature.themeLifecycle.test.jsx",
+        "android/app/src/androidTest/java/com/nokialauncher/themes/NativeBrowserThemeLifecycleTest.java"
       ]
     },
     {
@@ -615,9 +618,12 @@
       "aliases": [
         "appearance",
         "sidephone",
-        "theme"
+        "theme",
+        "wallpaper",
+        "miniscreen-theme",
+        "icon-style"
       ],
-      "trace": "Settings -> CustomizationFeature -> appearanceStorage -> NokiaLauncher/SidephoneShell -> scalable Sidephone layers; shared Keypad accepts appearance for vector legends and retains input behavior",
+      "trace": "Settings -> CustomizationFeature -> appearanceStorage -> NokiaLauncher/SidephoneShell -> scalable Sidephone layers; shared Keypad accepts appearance for vector legends and retains input behavior; Customization -> ThemeFeature -> ThemeProvider/themeStorage -> shared NokiaFrame LCD palette/background; icons/ThemeIcon resolves semantic or exact package -> glyph with original-icon fallback; photo picker -> launcherApps facade -> MiniscreenPhotoImport bounded background decode; commit invalidates JS/native startup snapshot generations before saving local theme",
       "files": [
         "src/features/customization/CustomizationFeature.jsx",
         "src/features/customization/KeyboardColorFeature.jsx",
@@ -632,13 +638,42 @@
         "src/features/customization/SidephoneHardware.jsx",
         "src/features/customization/appearanceStorage.js",
         "src/features/customization/customization.css",
-        "src/features/customization/sidephone.css"
+        "src/features/customization/sidephone.css",
+        "src/features/customization/ThemeFeature.jsx",
+        "src/features/customization/ThemeProvider.jsx",
+        "src/features/customization/themeState.js",
+        "src/features/customization/themeStorage.js",
+        "src/features/customization/themeUnlockStorage.js",
+        "src/features/customization/themeCatalog.json",
+        "src/features/customization/themeRuntimeCatalog.json",
+        "src/features/customization/photoImport.js",
+        "src/features/customization/miniscreenTheme.css",
+        "src/features/customization/icons/ThemeIcon.jsx",
+        "src/features/customization/icons/iconSemantics.js",
+        "src/features/customization/icons/glyphs.js",
+        "src/features/customization/icons/themeIcons.css",
+        "android/app/src/main/java/com/nokialauncher/themes/MiniscreenPhotoImport.java",
+        "android/app/src/main/java/com/nokialauncher/themes/PhotoImportLimits.java",
+        "src/App.js",
+        "src/features/customization/nativeThemePalette.js",
+        "android/app/src/main/java/com/nokialauncher/themes/NativeMiniscreenTheme.java"
       ],
       "tests": [
         "src/features/customization/CustomizationFeature.test.jsx",
         "src/features/customization/KeyboardColorFeature.test.jsx",
         "src/features/customization/PhoneNameFeature.test.jsx",
-        "src/features/customization/FontFeature.test.jsx"
+        "src/features/customization/FontFeature.test.jsx",
+        "src/features/customization/ThemeFeature.test.jsx",
+        "src/features/customization/themeState.test.js",
+        "src/features/customization/themeUnlockStorage.test.js",
+        "src/features/customization/photoImport.test.js",
+        "src/features/customization/icons/ThemeIcon.test.jsx",
+        "android/app/src/test/java/com/nokialauncher/themes/PhotoImportLimitsTest.java",
+        "src/features/customization/ThemeProvider.test.jsx",
+        "src/features/customization/nativeThemePalette.test.js",
+        "android/app/src/test/java/com/nokialauncher/themes/NativeMiniscreenThemeTest.java",
+        "src/features/customization/themeRegression.test.jsx",
+        "android/app/src/androidTest/java/com/nokialauncher/MiniscreenThemeUiTest.java"
       ]
     },
     {
@@ -673,7 +708,7 @@
         "perceived-startup",
         "splash"
       ],
-      "trace": "Retained snapshot bridge and diagnostics for compatibility. Launcher startup renders the live WebView without loading or capturing a Home image.",
+      "trace": "NokiaLauncher committed skin/theme identity -> useStartupSnapshot settled Home capture -> launcherApps -> MainActivity/StartupSnapshot; native can load cached plate at startup; theme Apply invalidates JS generation and acknowledges serialized native clear before persisting. Preview suspends plate changes.",
       "files": [
         "src/features/startupSnapshot/snapshotPayload.js",
         "src/features/startupSnapshot/useStartupSnapshot.js",
@@ -743,10 +778,37 @@
         "src/components/Keypad.speedDial.test.jsx",
         "src/components/NokiaLauncher.speedDial.test.jsx"
       ]
+    },
+    {
+      "id": "retention",
+      "aliases": [
+        "muscle-memory",
+        "endowment",
+        "calm-digest",
+        "schedule",
+        "rating-loop"
+      ],
+      "trace": "Resting Home -> retentionState (localStorage only: 3-use muscle memory tip, 24h endowment theme/pin nudge, Sunday/Monday Weekly Calm Digest) -> Screen / EndowmentNotice / WeeklyCalmDigest; DumbModeFeature -> setDumbModeSchedule -> DumbModeController/DumbModeSchedule (Work 9a-5p, Night 10p-7a, Custom); completed Dumb Mode session -> markCheckInDelight + recordCalmDumbSession",
+      "files": [
+        "src/features/retention/retentionState.js",
+        "src/features/retention/EndowmentNotice.jsx",
+        "src/features/retention/WeeklyCalmDigest.jsx",
+        "src/features/retention/retention.css",
+        "android/app/src/main/java/com/nokialauncher/dumbmode/DumbModeSchedule.java",
+        "android/app/src/main/java/com/nokialauncher/dumbmode/DumbModeController.java",
+        "src/features/dumbMode/DumbModeFeature.jsx",
+        "src/components/NokiaLauncher.jsx",
+        "src/components/Screen.jsx"
+      ],
+      "tests": [
+        "src/features/retention/retentionState.test.js",
+        "android/app/src/test/java/com/nokialauncher/dumbmode/DumbModeScheduleTest.java"
+      ]
     }
   ],
   "pureRules": [
     "src/domain/keyGrammar.js",
+    "src/features/retention/retentionState.js",
     "src/domain/multiTapComposer.js",
     "src/features/browser/browserAddress.js",
     "src/features/browser/browserCommands.js",
@@ -756,7 +818,10 @@
     "src/features/snake/snakeEngine.js",
     "src/features/sound/soundState.js",
     "src/domain/alphabetIndex.js",
-    "src/features/speedDial/speedDialState.js"
+    "src/features/speedDial/speedDialState.js",
+    "src/features/customization/themeState.js",
+    "src/features/customization/icons/iconSemantics.js",
+    "src/features/customization/nativeThemePalette.js"
   ],
   "nativeAccessOwners": {
     "src/lib/launcherApps.js": "Public launcher facade and existing haptic IME fallback",

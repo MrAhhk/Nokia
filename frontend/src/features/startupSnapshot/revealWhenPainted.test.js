@@ -49,3 +49,40 @@ test('the Home screen being in the page reveals without waiting for the paint ev
   expect(updateStartupSnapshot).toHaveBeenCalledWith({ mode: 'reveal' });
   root.remove();
 });
+
+test('waits for non-default theme readiness before revealing, then reveals once ready', async () => {
+  performance.getEntriesByName = jest.fn(name => (name === 'first-contentful-paint' ? [{}] : []));
+  const root = document.createElement('div');
+  root.className = 'nokia-launcher';
+  root.setAttribute('data-theme-ready', 'false');
+  const lcd = document.createElement('section'); lcd.className = 'lcd-screen lcd-home'; root.appendChild(lcd);
+  document.body.appendChild(root);
+
+  ({ updateStartupSnapshot } = require('@/lib/launcherApps'));
+  require('./revealWhenPainted').default();
+  await flush();
+  expect(updateStartupSnapshot).not.toHaveBeenCalled();
+
+  root.setAttribute('data-theme-ready', 'true');
+  await flush();
+  expect(updateStartupSnapshot).toHaveBeenCalledWith({ mode: 'reveal' });
+  root.remove();
+});
+
+test('reveals by the 300ms backstop even if theme readiness never finishes', async () => {
+  performance.getEntriesByName = jest.fn(name => (name === 'first-contentful-paint' ? [{}] : []));
+  const root = document.createElement('div');
+  root.className = 'nokia-launcher';
+  root.setAttribute('data-theme-ready', 'false');
+  const lcd = document.createElement('section'); lcd.className = 'lcd-screen lcd-home'; root.appendChild(lcd);
+  document.body.appendChild(root);
+
+  ({ updateStartupSnapshot } = require('@/lib/launcherApps'));
+  require('./revealWhenPainted').default();
+  await flush();
+  expect(updateStartupSnapshot).not.toHaveBeenCalled();
+
+  await new Promise(resolve => setTimeout(resolve, 260));
+  expect(updateStartupSnapshot).toHaveBeenCalledWith({ mode: 'reveal' });
+  root.remove();
+});

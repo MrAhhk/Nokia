@@ -1,0 +1,23 @@
+[
+  {
+    "profile": "default",
+    "count": 20,
+    "p50": 23.65,
+    "p90": 40.6,
+    "maximum": 106.1
+  },
+  {
+    "profile": "lcd",
+    "count": 20,
+    "p50": 21.25,
+    "p90": 29.1,
+    "maximum": 79.7
+  },
+  {
+    "profile": "nature",
+    "count": 20,
+    "p50": 19.35,
+    "p90": 28.5,
+    "maximum": 82.5
+  }
+]

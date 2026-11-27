@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getAdFreePass } from '@/lib/launcherApps';
+import { getAdFreePass, isNativeLauncher, subscribeToBillingUpdates } from '@/lib/launcherApps';
 
 /**
  * The rewarded 1-day ad-free pass, shared by Home (to stop reserving ad slots) and the Remove Ads screen.
@@ -26,10 +26,16 @@ export default function useAdFreePass() {
     listeners.add(setPass);
     setPass(current);
     refresh();
-    // Timers pause while the WebView is hidden; re-check when the launcher is shown again.
+    // Timers pause while the WebView is hidden; re-check when the launcher is shown again or when Play verification settles.
     const onVisible = () => { if (document.visibilityState === 'visible') refresh(); };
     document.addEventListener('visibilitychange', onVisible);
-    return () => { listeners.delete(setPass); document.removeEventListener('visibilitychange', onVisible); };
+    const billingSub = isNativeLauncher() ? subscribeToBillingUpdates(() => refresh()) : null;
+    billingSub?.ready?.catch?.(() => {});
+    return () => {
+      listeners.delete(setPass);
+      document.removeEventListener('visibilitychange', onVisible);
+      billingSub?.remove?.();
+    };
   }, [refresh]);
   useEffect(() => {
     if (!pass.active) return undefined;

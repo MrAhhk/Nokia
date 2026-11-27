@@ -11,8 +11,11 @@ import {
   controlBuiltInBrowser,
   startBuiltInBrowser,
   stopBuiltInBrowser,
+  syncMiniscreenNativeTheme,
   updateBrowserSurfaceBounds,
 } from "../../lib/launcherApps";
+import { useMiniscreenTheme } from "../customization/ThemeProvider";
+import { nativeThemePalette } from "../customization/nativeThemePalette";
 import { BROWSER_START_URL } from "./browserAddress";
 import { createBrowserKeypadController } from "./browserKeypad";
 import "./browser.css";
@@ -37,6 +40,10 @@ const BrowserFeature = forwardRef(({ initialUrl = BROWSER_START_URL, onExit, ope
   const tabsModeRef = useRef(openTabs);
   const capsLockRef = useRef(false);
   const startGenerationRef = useRef(0);
+  const startedRef = useRef(false);
+  const { committed } = useMiniscreenTheme();
+  const committedThemeRef = useRef(committed);
+  committedThemeRef.current = committed;
   const [nativeReady, setNativeReady] = useState(true);
   onExitRef.current = onExit;
 
@@ -57,13 +64,18 @@ const BrowserFeature = forwardRef(({ initialUrl = BROWSER_START_URL, onExit, ope
   }
 
   const startBrowser = useCallback(async (generation) => {
-    const valid = () => startGenerationRef.current === generation;
+    const valid = () => startGenerationRef.current === generation && surfaceRef.current && document.visibilityState !== 'hidden';
     if (!valid()) return;
-    const bounds = getNativeBounds(surfaceRef.current);
-    if (!bounds) return;
     try {
+      const palette = nativeThemePalette(committedThemeRef.current);
+      // Explicit Default also retires a previous native palette after recovery.
+      await Promise.resolve().then(() => syncMiniscreenNativeTheme(palette)).catch(() => {});
+      if (!valid()) return;
+      const bounds = getNativeBounds(surfaceRef.current);
+      if (!bounds) return;
       const result = await startBuiltInBrowser({ ...bounds, url: initialUrlRef.current });
       if (!valid()) return;
+      startedRef.current = true;
       setNativeReady(result?.native !== false);
       if (openTabs) {
         tabsModeRef.current = true;
@@ -81,13 +93,22 @@ const BrowserFeature = forwardRef(({ initialUrl = BROWSER_START_URL, onExit, ope
   }, [openTabs]);
 
   useEffect(() => {
-    const generation = ++startGenerationRef.current;
-    const frame = requestAnimationFrame(() => startBrowser(generation));
+    let frame;
+    const schedule = () => {
+      const generation = ++startGenerationRef.current;
+      frame = requestAnimationFrame(() => startBrowser(generation));
+    };
+    const visibility = () => {
+      if (document.visibilityState === 'hidden') { startGenerationRef.current++; cancelAnimationFrame(frame); }
+      else if (!startedRef.current) schedule();
+    };
+    schedule(); document.addEventListener('visibilitychange', visibility);
     return () => {
       // Native completion may arrive after a replacement browser has mounted.
       // Only the generation that requested it may update state or route Home.
       startGenerationRef.current += 1;
       cancelAnimationFrame(frame);
+      document.removeEventListener('visibilitychange', visibility);
       stopBuiltInBrowser().catch(() => {});
     };
   }, [startBrowser]);

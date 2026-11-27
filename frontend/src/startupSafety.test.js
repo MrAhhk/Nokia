@@ -28,12 +28,21 @@ test("startup policy returns prepared rights without revealing an intermediate l
   // Owner decision 2026-11-09: a native picture of the user's own resting skin (LCD blanked) may cover the window until
   // the page reports its first contentful paint. The visual-state wait is allowed only inside that handover; the old
   // branded cover and any other reveal wait stay forbidden.
-  expect(source.match(/postVisualStateCallback/g) || []).toHaveLength(1);
   const reveal = source.match(/public void revealStartupSnapshot\(WebView webView\) \{([\s\S]*?)\r?\n    \}/)?.[1] || '';
+  expect(reveal.match(/postVisualStateCallback/g) || []).toHaveLength(1);
   expect(reveal).toContain('postVisualStateCallback');
   expect(source).toContain('SNAPSHOT_MAX_MS');
-  expect(source).not.toContain('postOnAnimation');
-  expect(source).toContain('if (bridgeLoadPending)');
+  expect(reveal).not.toContain('postOnAnimation');
+  // Recreated windows can retain focus without another focus callback. The bounded
+  // top-resumed recovery may cross two frame boundaries; cold entry cannot wait here.
+  const recovery = source.match(/public void onTopResumedActivityChanged\(boolean isTopResumedActivity\) \{([\s\S]*?)\r?\n    \}/)?.[1] || '';
+  expect(recovery).toContain('recreated');
+  expect(recovery).toContain('bridgeLoadPending');
+  expect(recovery.match(/postOnAnimation/g)).toHaveLength(2);
+  expect(source.match(/postOnAnimation/g)).toHaveLength(2);
+  const consume = source.match(/private void startPendingBridge\(\) \{([\s\S]*?)\r?\n    \}/)?.[1] || '';
+  expect(consume).toContain('!bridgeLoadPending || bridge != null || isFinishing() || isDestroyed()');
+  expect(consume.indexOf('bridgeLoadPending = false')).toBeLessThan(consume.indexOf('startWebView()'));
 });
 
 test("native recovery exposes only user-triggered system escapes without a new Home host", () => {

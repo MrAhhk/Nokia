@@ -1,0 +1,481 @@
+{
+  "activityAliases": [],
+  "artifact": "S:\\Money Printer\\app\\frontend\\android\\app\\build\\outputs\\apk\\debug\\app-debug.apk",
+  "artifactSha256": "cd643ed6df379fb6a1a1bc88c1a42c14aa6a065df2008a6ab504451b33e0b7b7",
+  "components": [
+    {
+      "declared_name": "com.nokialauncher.LauncherEntryActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.nokialauncher.LauncherEntryActivity"
+    },
+    {
+      "declared_name": "com.nokialauncher.MainActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.nokialauncher.MainActivity"
+    },
+    {
+      "declared_name": "com.nokialauncher.billing.BillingActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.nokialauncher.billing.BillingActivity"
+    },
+    {
+      "declared_name": "com.revenuecat.purchases.amazon.purchasing.ProxyAmazonBillingActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.revenuecat.purchases.amazon.purchasing.ProxyAmazonBillingActivity"
+    },
+    {
+      "declared_name": "com.revenuecat.purchases.SimulatedStoreErrorDialogActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.revenuecat.purchases.SimulatedStoreErrorDialogActivity"
+    },
+    {
+      "declared_name": "com.google.android.gms.ads.AdActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.google.android.gms.ads.AdActivity"
+    },
+    {
+      "declared_name": "com.google.android.gms.ads.OutOfContextTestingActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.google.android.gms.ads.OutOfContextTestingActivity"
+    },
+    {
+      "declared_name": "com.google.android.gms.ads.NotificationHandlerActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.google.android.gms.ads.NotificationHandlerActivity"
+    },
+    {
+      "declared_name": "com.inmobi.ads.rendering.InMobiAdActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.inmobi.ads.rendering.InMobiAdActivity"
+    },
+    {
+      "declared_name": "com.inmobi.ads.rendering.InMobiInAppBrowserActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.inmobi.ads.rendering.InMobiInAppBrowserActivity"
+    },
+    {
+      "declared_name": "com.google.android.play.core.hsdp.service.HsdpShimActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.google.android.play.core.hsdp.service.HsdpShimActivity"
+    },
+    {
+      "declared_name": "com.vungle.ads.internal.ui.VungleActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.vungle.ads.internal.ui.VungleActivity"
+    },
+    {
+      "declared_name": "com.vungle.ads.internal.embeddedbrowser.EmbeddedBrowserActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.vungle.ads.internal.embeddedbrowser.EmbeddedBrowserActivity"
+    },
+    {
+      "declared_name": "com.android.billingclient.api.ProxyBillingActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.android.billingclient.api.ProxyBillingActivity"
+    },
+    {
+      "declared_name": "com.android.billingclient.api.ProxyBillingActivityV2",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.android.billingclient.api.ProxyBillingActivityV2"
+    },
+    {
+      "declared_name": "com.applovin.adview.AppLovinFullscreenActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.applovin.adview.AppLovinFullscreenActivity"
+    },
+    {
+      "declared_name": "com.applovin.adview.AppLovinFullscreenImmersiveActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.applovin.adview.AppLovinFullscreenImmersiveActivity"
+    },
+    {
+      "declared_name": "com.applovin.sdk.AppLovinWebViewActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.applovin.sdk.AppLovinWebViewActivity"
+    },
+    {
+      "declared_name": "com.applovin.mediation.MaxDebuggerActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.applovin.mediation.MaxDebuggerActivity"
+    },
+    {
+      "declared_name": "com.applovin.mediation.MaxDebuggerDetailActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.applovin.mediation.MaxDebuggerDetailActivity"
+    },
+    {
+      "declared_name": "com.applovin.mediation.MaxDebuggerMultiAdActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.applovin.mediation.MaxDebuggerMultiAdActivity"
+    },
+    {
+      "declared_name": "com.applovin.mediation.MaxDebuggerAdUnitsListActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.applovin.mediation.MaxDebuggerAdUnitsListActivity"
+    },
+    {
+      "declared_name": "com.applovin.mediation.MaxDebuggerAdUnitWaterfallsListActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.applovin.mediation.MaxDebuggerAdUnitWaterfallsListActivity"
+    },
+    {
+      "declared_name": "com.applovin.mediation.MaxDebuggerAdUnitDetailActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.applovin.mediation.MaxDebuggerAdUnitDetailActivity"
+    },
+    {
+      "declared_name": "com.applovin.mediation.MaxDebuggerCmpNetworksListActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.applovin.mediation.MaxDebuggerCmpNetworksListActivity"
+    },
+    {
+      "declared_name": "com.applovin.mediation.MaxDebuggerTcfConsentStatusesListActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.applovin.mediation.MaxDebuggerTcfConsentStatusesListActivity"
+    },
+    {
+      "declared_name": "com.applovin.mediation.MaxDebuggerTcfInfoListActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.applovin.mediation.MaxDebuggerTcfInfoListActivity"
+    },
+    {
+      "declared_name": "com.applovin.mediation.MaxDebuggerTcfStringActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.applovin.mediation.MaxDebuggerTcfStringActivity"
+    },
+    {
+      "declared_name": "com.applovin.mediation.MaxDebuggerTestLiveNetworkActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.applovin.mediation.MaxDebuggerTestLiveNetworkActivity"
+    },
+    {
+      "declared_name": "com.applovin.mediation.MaxDebuggerTestModeNetworkActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.applovin.mediation.MaxDebuggerTestModeNetworkActivity"
+    },
+    {
+      "declared_name": "com.applovin.mediation.MaxDebuggerUnifiedFlowActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.applovin.mediation.MaxDebuggerUnifiedFlowActivity"
+    },
+    {
+      "declared_name": "com.applovin.mediation.MaxDebuggerWaterfallSegmentsActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.applovin.mediation.MaxDebuggerWaterfallSegmentsActivity"
+    },
+    {
+      "declared_name": "com.applovin.mediation.MaxDebuggerAxonEventsListActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.applovin.mediation.MaxDebuggerAxonEventsListActivity"
+    },
+    {
+      "declared_name": "com.applovin.creative.MaxCreativeDebuggerActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.applovin.creative.MaxCreativeDebuggerActivity"
+    },
+    {
+      "declared_name": "com.applovin.creative.MaxCreativeDebuggerDisplayedAdActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.applovin.creative.MaxCreativeDebuggerDisplayedAdActivity"
+    },
+    {
+      "declared_name": "com.google.android.gms.common.api.GoogleApiActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.google.android.gms.common.api.GoogleApiActivity"
+    },
+    {
+      "declared_name": "com.facebook.ads.AudienceNetworkActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.facebook.ads.AudienceNetworkActivity"
+    },
+    {
+      "declared_name": "com.mbridge.msdk.config.activity.MBRewardVideoActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.mbridge.msdk.config.activity.MBRewardVideoActivity"
+    },
+    {
+      "declared_name": "com.mbridge.msdk.activity.MBCommonActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.mbridge.msdk.activity.MBCommonActivity"
+    },
+    {
+      "declared_name": "com.mbridge.msdk.out.LoadingActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.mbridge.msdk.out.LoadingActivity"
+    },
+    {
+      "declared_name": "com.mbridge.msdk.reward.player.MBRewardVideoActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.mbridge.msdk.reward.player.MBRewardVideoActivity"
+    },
+    {
+      "declared_name": "com.google.android.play.core.common.PlayCoreDialogWrapperActivity",
+      "kind": "activity",
+      "present": true,
+      "resolved_name": "com.google.android.play.core.common.PlayCoreDialogWrapperActivity"
+    },
+    {
+      "declared_name": "com.nokialauncher.NokiaIME",
+      "kind": "service",
+      "present": true,
+      "resolved_name": "com.nokialauncher.NokiaIME"
+    },
+    {
+      "declared_name": "com.nokialauncher.NokiaNotificationListener",
+      "kind": "service",
+      "present": true,
+      "resolved_name": "com.nokialauncher.NokiaNotificationListener"
+    },
+    {
+      "declared_name": "com.nokialauncher.NokiaAccessibilityService",
+      "kind": "service",
+      "present": true,
+      "resolved_name": "com.nokialauncher.NokiaAccessibilityService"
+    },
+    {
+      "declared_name": "com.google.android.gms.ads.AdService",
+      "kind": "service",
+      "present": true,
+      "resolved_name": "com.google.android.gms.ads.AdService"
+    },
+    {
+      "declared_name": "androidx.camera.core.impl.MetadataHolderService",
+      "kind": "service",
+      "present": true,
+      "resolved_name": "androidx.camera.core.impl.MetadataHolderService"
+    },
+    {
+      "declared_name": "com.applovin.impl.adview.activity.FullscreenAdService",
+      "kind": "service",
+      "present": true,
+      "resolved_name": "com.applovin.impl.adview.activity.FullscreenAdService"
+    },
+    {
+      "declared_name": "com.applovin.impl.adview.activity.AppRestartDuringAdDetectionService",
+      "kind": "service",
+      "present": true,
+      "resolved_name": "com.applovin.impl.adview.activity.AppRestartDuringAdDetectionService"
+    },
+    {
+      "declared_name": "androidx.work.impl.background.systemalarm.SystemAlarmService",
+      "kind": "service",
+      "present": true,
+      "resolved_name": "androidx.work.impl.background.systemalarm.SystemAlarmService"
+    },
+    {
+      "declared_name": "androidx.work.impl.background.systemjob.SystemJobService",
+      "kind": "service",
+      "present": true,
+      "resolved_name": "androidx.work.impl.background.systemjob.SystemJobService"
+    },
+    {
+      "declared_name": "androidx.work.impl.foreground.SystemForegroundService",
+      "kind": "service",
+      "present": true,
+      "resolved_name": "androidx.work.impl.foreground.SystemForegroundService"
+    },
+    {
+      "declared_name": "com.google.android.datatransport.runtime.backends.TransportBackendDiscovery",
+      "kind": "service",
+      "present": true,
+      "resolved_name": "com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+    },
+    {
+      "declared_name": "com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService",
+      "kind": "service",
+      "present": true,
+      "resolved_name": "com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService"
+    },
+    {
+      "declared_name": "androidx.room.MultiInstanceInvalidationService",
+      "kind": "service",
+      "present": true,
+      "resolved_name": "androidx.room.MultiInstanceInvalidationService"
+    },
+    {
+      "declared_name": "com.mbridge.msdk.config.activity.MBAdTaskWatchService",
+      "kind": "service",
+      "present": true,
+      "resolved_name": "com.mbridge.msdk.config.activity.MBAdTaskWatchService"
+    },
+    {
+      "declared_name": "androidx.work.impl.utils.ForceStopRunnable$BroadcastReceiver",
+      "kind": "receiver",
+      "present": true,
+      "resolved_name": "androidx.work.impl.utils.ForceStopRunnable$BroadcastReceiver"
+    },
+    {
+      "declared_name": "androidx.work.impl.background.systemalarm.ConstraintProxy$BatteryChargingProxy",
+      "kind": "receiver",
+      "present": true,
+      "resolved_name": "androidx.work.impl.background.systemalarm.ConstraintProxy$BatteryChargingProxy"
+    },
+    {
+      "declared_name": "androidx.work.impl.background.systemalarm.ConstraintProxy$BatteryNotLowProxy",
+      "kind": "receiver",
+      "present": true,
+      "resolved_name": "androidx.work.impl.background.systemalarm.ConstraintProxy$BatteryNotLowProxy"
+    },
+    {
+      "declared_name": "androidx.work.impl.background.systemalarm.ConstraintProxy$StorageNotLowProxy",
+      "kind": "receiver",
+      "present": true,
+      "resolved_name": "androidx.work.impl.background.systemalarm.ConstraintProxy$StorageNotLowProxy"
+    },
+    {
+      "declared_name": "androidx.work.impl.background.systemalarm.ConstraintProxy$NetworkStateProxy",
+      "kind": "receiver",
+      "present": true,
+      "resolved_name": "androidx.work.impl.background.systemalarm.ConstraintProxy$NetworkStateProxy"
+    },
+    {
+      "declared_name": "androidx.work.impl.background.systemalarm.RescheduleReceiver",
+      "kind": "receiver",
+      "present": true,
+      "resolved_name": "androidx.work.impl.background.systemalarm.RescheduleReceiver"
+    },
+    {
+      "declared_name": "androidx.work.impl.background.systemalarm.ConstraintProxyUpdateReceiver",
+      "kind": "receiver",
+      "present": true,
+      "resolved_name": "androidx.work.impl.background.systemalarm.ConstraintProxyUpdateReceiver"
+    },
+    {
+      "declared_name": "androidx.work.impl.diagnostics.DiagnosticsReceiver",
+      "kind": "receiver",
+      "present": true,
+      "resolved_name": "androidx.work.impl.diagnostics.DiagnosticsReceiver"
+    },
+    {
+      "declared_name": "androidx.profileinstaller.ProfileInstallReceiver",
+      "kind": "receiver",
+      "present": true,
+      "resolved_name": "androidx.profileinstaller.ProfileInstallReceiver"
+    },
+    {
+      "declared_name": "com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver",
+      "kind": "receiver",
+      "present": true,
+      "resolved_name": "com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver"
+    },
+    {
+      "declared_name": "com.mbridge.msdk.foundation.same.broadcast.NetWorkChangeReceiver",
+      "kind": "receiver",
+      "present": true,
+      "resolved_name": "com.mbridge.msdk.foundation.same.broadcast.NetWorkChangeReceiver"
+    },
+    {
+      "declared_name": "androidx.core.content.FileProvider",
+      "kind": "provider",
+      "present": true,
+      "resolved_name": "androidx.core.content.FileProvider"
+    },
+    {
+      "declared_name": "com.google.android.gms.ads.MobileAdsInitProvider",
+      "kind": "provider",
+      "present": true,
+      "resolved_name": "com.google.android.gms.ads.MobileAdsInitProvider"
+    },
+    {
+      "declared_name": "com.squareup.picasso.PicassoProvider",
+      "kind": "provider",
+      "present": true,
+      "resolved_name": "com.squareup.picasso.PicassoProvider"
+    },
+    {
+      "declared_name": "com.vungle.ads.VungleProvider",
+      "kind": "provider",
+      "present": true,
+      "resolved_name": "com.vungle.ads.VungleProvider"
+    },
+    {
+      "declared_name": "com.applovin.sdk.AppLovinInitProvider",
+      "kind": "provider",
+      "present": true,
+      "resolved_name": "com.applovin.sdk.AppLovinInitProvider"
+    },
+    {
+      "declared_name": "com.facebook.ads.AudienceNetworkContentProvider",
+      "kind": "provider",
+      "present": true,
+      "resolved_name": "com.facebook.ads.AudienceNetworkContentProvider"
+    },
+    {
+      "declared_name": "androidx.startup.InitializationProvider",
+      "kind": "provider",
+      "present": true,
+      "resolved_name": "androidx.startup.InitializationProvider"
+    },
+    {
+      "declared_name": "com.mbridge.msdk.config.component.status.MBComponentLifecycleProvider",
+      "kind": "provider",
+      "present": true,
+      "resolved_name": "com.mbridge.msdk.config.component.status.MBComponentLifecycleProvider"
+    }
+  ],
+  "dexClassCount": 40201,
+  "dexEntries": [
+    "classes.dex",
+    "classes10.dex",
+    "classes11.dex",
+    "classes12.dex",
+    "classes13.dex",
+    "classes14.dex",
+    "classes15.dex",
+    "classes16.dex",
+    "classes2.dex",
+    "classes3.dex",
+    "classes4.dex",
+    "classes5.dex",
+    "classes6.dex",
+    "classes7.dex",
+    "classes8.dex",
+    "classes9.dex"
+  ],
+  "manifest": "S:\\Money Printer\\app\\frontend\\android\\app\\build\\intermediates\\merged_manifests\\debug\\processDebugManifest\\AndroidManifest.xml",
+  "missing": [],
+  "package": "com.nokialauncher",
+  "versionCode": "31",
+  "versionName": "1.3.1"
+}

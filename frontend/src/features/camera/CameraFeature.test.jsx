@@ -1,7 +1,8 @@
 import { act, createRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import CameraFeature from './CameraFeature';
-import { startBuiltInCamera, stopBuiltInCamera, addCameraControlListener, listCameraMedia, hideCameraMedia, showCameraMedia, controlCameraMedia, captureCameraPhoto } from '@/lib/launcherApps';
+import { ThemeContext } from '../customization/ThemeProvider';
+import { startBuiltInCamera, stopBuiltInCamera, addCameraControlListener, listCameraMedia, hideCameraMedia, showCameraMedia, controlCameraMedia, captureCameraPhoto, syncMiniscreenNativeTheme } from '@/lib/launcherApps';
 
 jest.mock('@/lib/launcherApps', () => ({
   startBuiltInCamera: jest.fn(), stopBuiltInCamera: jest.fn(() => Promise.resolve()),
@@ -10,6 +11,7 @@ jest.mock('@/lib/launcherApps', () => ({
   setCameraFlash: jest.fn(() => Promise.resolve()), setCameraGrid: jest.fn(() => Promise.resolve()),
   listCameraMedia: jest.fn(), hideCameraMedia: jest.fn(),
   showCameraMedia: jest.fn(), controlCameraMedia: jest.fn(), captureCameraPhoto: jest.fn(),
+  syncMiniscreenNativeTheme: jest.fn(),
 }));
 
 let root, container, frames;
@@ -105,6 +107,34 @@ test('failed preview can retry successfully without leaving an error overlay', a
   await act(async () => [...container.querySelectorAll('button')].find(b => b.textContent === 'Try again').click());
   expect(startBuiltInCamera).toHaveBeenCalledTimes(2);
   expect(container.querySelector('.camera-unavailable')).toBeNull();
+});
+
+test('hidden camera discards pending palette sync and starts only after returning visible', async () => {
+  let resolvePalette;
+  const visibility = jest.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  syncMiniscreenNativeTheme.mockImplementationOnce(() => new Promise(resolve => { resolvePalette = resolve; }));
+  startBuiltInCamera.mockResolvedValue({ sessionId: 'native' });
+  await act(async () => root.render(
+    <ThemeContext.Provider value={{ committed: { wallpaperId: 'nature', foreground: '#ffffff' } }}>
+      <CameraFeature onExit={jest.fn()} />
+    </ThemeContext.Provider>,
+  ));
+  await act(async () => { frames.splice(0).forEach(fn => fn()); });
+  expect(syncMiniscreenNativeTheme).toHaveBeenCalledWith({
+    enabled: true, foreground: '#ffffff', background: '#111111',
+  });
+  expect(startBuiltInCamera).not.toHaveBeenCalled();
+
+  visibility.mockReturnValue('hidden');
+  await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+  expect(stopBuiltInCamera).toHaveBeenCalledTimes(1);
+  await act(async () => resolvePalette({ applied: true }));
+  expect(startBuiltInCamera).not.toHaveBeenCalled();
+
+  visibility.mockReturnValue('visible');
+  await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+  await act(async () => { frames.splice(0).forEach(fn => fn()); });
+  expect(startBuiltInCamera).toHaveBeenCalledTimes(1);
 });
 test('Back from failed preview stops native resources before leaving', async () => {
   startBuiltInCamera.mockRejectedValue(Error('unavailable')); const exit = jest.fn();

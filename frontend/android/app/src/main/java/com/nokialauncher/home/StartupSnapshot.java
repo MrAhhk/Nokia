@@ -254,10 +254,14 @@ public final class StartupSnapshot {
         return true;
     }
 
-    public static void clear(Context context) {
+    public static boolean clear(Context context) {
         File folder = dir(context);
-        for (String name : new String[]{META, IMAGE, META + ".tmp", IMAGE + ".tmp"}) //noinspection ResultOfMethodCallIgnored
-            new File(folder, name).delete();
+        boolean cleared = true;
+        for (String name : new String[]{META, IMAGE, META + ".tmp", IMAGE + ".tmp"}) {
+            File file = new File(folder, name);
+            if (file.exists() && !file.delete()) cleared = false;
+        }
+        return cleared;
     }
 
     /** Test seam for the calendar-independent format check. */

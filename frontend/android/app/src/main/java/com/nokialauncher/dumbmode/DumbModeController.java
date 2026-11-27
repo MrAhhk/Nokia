@@ -59,7 +59,10 @@ public final class DumbModeController {
     private final DumbModeUnlockChallenge challenges = new DumbModeUnlockChallenge(new SecureRandom());
     private DumbModeUnlockChallenge.Attempt challenge;
     private volatile Set<String> essential = Collections.emptySet();
+    private volatile DumbModeSchedule scheduleState = DumbModeSchedule.defaults();
+    private final Runnable scheduleBoundaryRunnable = () -> submitInternal(this::evaluateScheduleAndPublish);
     private final BroadcastReceiver packageReceiver;
+    private final BroadcastReceiver timeReceiver;
 
     private DumbModeController(Context context) {
         this.context = context; store = new DumbModeStore(context); publish();
@@ -74,8 +77,18 @@ public final class DumbModeController {
         filter.addDataScheme("package");
         if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(packageReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
         else context.registerReceiver(packageReceiver, filter);
+        timeReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent intent) { submitInternal(DumbModeController.this::evaluateScheduleAndPublish); }
+        };
+        IntentFilter timeFilter = new IntentFilter();
+        timeFilter.addAction(Intent.ACTION_TIME_CHANGED);
+        timeFilter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        timeFilter.addAction(Intent.ACTION_DATE_CHANGED);
+        if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(timeReceiver, timeFilter, Context.RECEIVER_NOT_EXPORTED);
+        else context.registerReceiver(timeReceiver, timeFilter);
         executor.execute(() -> {
             try {
+                scheduleState = DumbModeSchedule.load(context);
                 JSONObject data = store.read(); boolean migrate = data == null;
                 if (migrate) data = store.readLegacyMode();
                 if (data != null) load(data, migrate);
@@ -85,6 +98,7 @@ public final class DumbModeController {
                 store.cleanLegacy();
                 refreshApps();
                 paymentLaunchGate.commit(active ? DumbModeLaunchGate.State.ACTIVE : DumbModeLaunchGate.State.OFF, () -> {});
+                evaluateScheduleAndPublish();
             } catch (Exception failure) {
                 if (revision < 0 || revision == Long.MAX_VALUE) revision = 0;
                 paymentLaunchGate.commit(DumbModeLaunchGate.State.ERROR, () -> {
@@ -120,6 +134,8 @@ public final class DumbModeController {
     /** Native rejection returns to the one canonical Home task. Notice is a bounded, transient UI event. */
     public void observeForegroundPackage(String packageName) {
         homeForeground = context.getPackageName().equals(packageName);
+        DumbModeSchedule s = scheduleState;
+        if (s.enabled && s.isInWindowNow(Calendar.getInstance()) != active) availabilityChanged();
     }
     public void returnHomeAfterBlock() {
         if (!blockedHomePosted.compareAndSet(false, true)) return;
@@ -170,8 +186,11 @@ public final class DumbModeController {
     public void availabilityChanged() {
         if (!availabilityQueued.compareAndSet(false, true)) return;
         submitInternal(() -> {
-            try { essential = essentialPackages(context.getPackageManager()); publish(); }
-            finally { availabilityQueued.set(false); }
+            try {
+                essential = essentialPackages(context.getPackageManager());
+                evaluateSchedule();
+                publish();
+            } finally { availabilityQueued.set(false); }
         });
     }
     public void packagesChanged() {
@@ -291,8 +310,111 @@ public final class DumbModeController {
             sessionId = nextSession; active = true; revision++; blocked = next; saved = new HashSet<>(next); hasSavedSelection = true;
             seen = nextSeen; state = "ACTIVE"; error = null; storageUnavailableBlock = false;
         });
+        if (scheduleState.scheduledSession) {
+            scheduleState = scheduleState.withSessionState(false, scheduleState.skippedWindowKey, scheduleState.completedSessions);
+            scheduleState.save(context);
+        }
         invalidateChallenge(); publish(); call.resolve(snapshot());
     }); }
+
+    public void setSchedule(PluginCall call, Object owner) { run(call, () -> {
+        requirePaid(owner, "setDumbModeSchedule"); requireOwner(owner); ready();
+        boolean nextEnabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        String nextPreset = call.getString("preset", nextEnabled ? DumbModeSchedule.PRESET_CUSTOM : DumbModeSchedule.PRESET_OFF);
+        int nextStart = call.getInt("startMinutes", DumbModeSchedule.WORK_START);
+        int nextEnd = call.getInt("endMinutes", DumbModeSchedule.WORK_END);
+        JSONArray selectedIds = call.getData().optJSONArray("selectedIds");
+        if (selectedIds != null && !active) {
+            Map<String,Integer> current = categories(scan());
+            Set<String> chosen = stringSet(selectedIds); chosen.remove("snake");
+            if (current.keySet().containsAll(chosen)) {
+                chosen = DumbModePolicy.reconcile(chosen, current.keySet(), current);
+                chosen.removeAll(essential);
+                if (!chosen.isEmpty()) {
+                    if (hasSavedSelection) chosen = DumbModePolicy.preserveMissingSelection(chosen, saved, current.keySet());
+                    chosen.removeAll(essential);
+                    Set<String> nextSeen = DumbModePolicy.rememberSeen(seen, current.keySet());
+                    store.write(modeJson(false, revision + 1, Collections.emptySet(), nextSeen, chosen, true, null));
+                    revision++; saved = new HashSet<>(chosen); seen = nextSeen; hasSavedSelection = true;
+                }
+            }
+        }
+        boolean wasScheduledSession = scheduleState.scheduledSession;
+        scheduleState = scheduleState.withConfig(nextEnabled, nextPreset, nextStart, nextEnd);
+        if (!scheduleState.enabled && wasScheduledSession && active) {
+            // Turning off the schedule ends a schedule-owned session cleanly without affecting manual locks.
+            store.write(modeJson(false, revision + 1, Collections.emptySet(), seen, saved, hasSavedSelection, null));
+            paymentLaunchGate.commit(DumbModeLaunchGate.State.OFF, () -> {
+                active = false; revision++; blocked = new HashSet<>(); sessionId = null;
+                state = "OFF"; error = null; storageUnavailableBlock = false;
+            });
+            scheduleState = scheduleState.withSessionState(false, "", scheduleState.completedSessions);
+            invalidateChallenge();
+        }
+        scheduleState.save(context);
+        evaluateSchedule();
+        publish();
+        call.resolve(snapshot());
+    }); }
+
+    private void evaluateScheduleAndPublish() {
+        if (evaluateSchedule()) publish();
+    }
+
+    private boolean evaluateSchedule() {
+        main.removeCallbacks(scheduleBoundaryRunnable);
+        if ("LOADING".equals(state) || "ERROR".equals(state) || storageUnavailableBlock) return false;
+        DumbModeSchedule s = scheduleState;
+        if (!s.enabled) {
+            if (s.scheduledSession) {
+                scheduleState = s.withSessionState(false, s.skippedWindowKey, s.completedSessions);
+                scheduleState.save(context);
+                return true;
+            }
+            return false;
+        }
+        Calendar now = Calendar.getInstance();
+        long delay = s.nextBoundaryDelayMs(now);
+        if (delay > 0) main.postDelayed(scheduleBoundaryRunnable, delay);
+        boolean inWindow = s.isInWindowNow(now);
+        String winKey = s.windowKey(now);
+        try {
+            if (inWindow && !active) {
+                if (winKey.equals(s.skippedWindowKey) || !hasSavedSelection || !enforcementAvailable()) return false;
+                Map<String,Integer> current = categories(scan());
+                Set<String> next = DumbModePolicy.reconcileGames(saved, current); next.removeAll(essential);
+                Set<String> installed = new HashSet<>(next); installed.retainAll(current.keySet());
+                if (installed.isEmpty()) return false;
+                Set<String> nextSeen = DumbModePolicy.rememberClassifiedSeen(seen, current);
+                String nextSession = UUID.randomUUID().toString();
+                JSONObject mode = modeJson(true, revision + 1, next, nextSeen, next, true, nextSession);
+                paymentLaunchGate.reserveActivation();
+                store.write(mode);
+                paymentLaunchGate.commit(DumbModeLaunchGate.State.ACTIVE, () -> {
+                    sessionId = nextSession; active = true; revision++; blocked = next; saved = new HashSet<>(next);
+                    hasSavedSelection = true; seen = nextSeen; state = "ACTIVE"; error = null; storageUnavailableBlock = false;
+                });
+                scheduleState = s.withSessionState(true, s.skippedWindowKey, s.completedSessions);
+                scheduleState.save(context);
+                invalidateChallenge();
+                return true;
+            } else if (!inWindow && active && s.scheduledSession) {
+                store.write(modeJson(false, revision + 1, Collections.emptySet(), seen, saved, hasSavedSelection, null));
+                store.cleanLegacy();
+                paymentLaunchGate.commit(DumbModeLaunchGate.State.OFF, () -> {
+                    active = false; revision++; blocked = new HashSet<>(); sessionId = null;
+                    state = "OFF"; error = null; storageUnavailableBlock = false;
+                });
+                scheduleState = s.withSessionState(false, "", s.completedSessions + 1);
+                scheduleState.save(context);
+                invalidateChallenge();
+                return true;
+            }
+        } catch (Exception ignored) {
+            // Keep existing durable state on transient schedule error; next boundary or resume retries.
+        }
+        return false;
+    }
     public void cancel(PluginCall call, Object owner) { run(call, () -> {
         synchronized (this) { requireOwner(owner); if (setupOwner == owner && Objects.equals(setupId, call.getString("setupId"))) clearSetup(); }
         call.resolve(snapshot());
@@ -339,6 +461,11 @@ public final class DumbModeController {
             active = false; revision++; blocked = new HashSet<>(); sessionId = null;
             state = "OFF"; error = null; storageUnavailableBlock = false;
         });
+        Calendar now = Calendar.getInstance();
+        String skipKey = scheduleState.enabled && scheduleState.isInWindowNow(now)
+                ? scheduleState.windowKey(now) : scheduleState.skippedWindowKey;
+        scheduleState = scheduleState.withSessionState(false, skipKey, scheduleState.completedSessions + 1);
+        scheduleState.save(context);
         invalidateChallenge(); publish(); call.resolve(snapshot());
     }); }
     private synchronized void invalidateChallenge() { if (challenge != null) challenge.cancel(); challenge = null; }
@@ -382,6 +509,8 @@ public final class DumbModeController {
         if (error != null) result.put("error", error); else if (active && !available) result.put("error", "enforcement_unavailable");
         if (com.nokialauncher.BuildConfig.DEBUG) result.put("blockingDiagnostics", DumbModeEnforcer.diagnostics());
         result.put("notificationBlockingAvailable", com.nokialauncher.NokiaNotificationListener.hasAccess(context));
+        result.put("completedSessions", scheduleState.completedSessions);
+        result.put("schedule", scheduleState.toJson());
         published = result;
         if (!previousEnforced.equals(enforced)) for (Runnable listener : enforcementListeners)
             main.post(() -> { if (enforcementListeners.contains(listener)) listener.run(); });

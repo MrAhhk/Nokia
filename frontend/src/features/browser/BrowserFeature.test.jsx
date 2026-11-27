@@ -82,7 +82,7 @@ test("a late blocked rejection from an old mount cannot exit the new browser", a
   const oldExit = jest.fn(), newExit = jest.fn();
   try {
     await act(async () => h.root.render(<BrowserFeature key="old" onExit={oldExit} />));
-    act(() => { h.frames[0](); });
+    await act(async () => { h.frames[0](); });
     await act(async () => h.root.render(<BrowserFeature key="new" onExit={newExit} />));
     await act(async () => h.frames[1]());
     await act(async () => rejectOld(new Error("dumb_mode_blocked")));
@@ -100,7 +100,7 @@ test("a late successful start cannot open tabs after its browser mount is dispos
   jest.spyOn(browser, "startBuiltInBrowser").mockReturnValueOnce(oldStart).mockResolvedValue({ native: true });
   try {
     await act(async () => h.root.render(<BrowserFeature key="old" openTabs onExit={jest.fn()} />));
-    act(() => { h.frames[0](); });
+    await act(async () => { h.frames[0](); });
     await act(async () => h.root.render(<BrowserFeature key="new" onExit={jest.fn()} />));
     await act(async () => h.frames[1]());
     await act(async () => finishOld({ native: true }));

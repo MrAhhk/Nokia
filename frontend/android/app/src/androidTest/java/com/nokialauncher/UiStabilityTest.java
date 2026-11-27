@@ -39,10 +39,22 @@ public class UiStabilityTest {
         assertEquals("com.nokialauncher.uismoke",InstrumentationRegistry.getInstrumentation().getTargetContext().getPackageName());
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             web=DeviceWebView.await(scenario);ready("!!document.querySelector('.onboarding-coach,.lcd-home,[data-tone-choice=skip]')");
-            js("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Skip guide'))?.click()");
+            js("document.querySelector('.onboarding-coach__skip')?.click()");
             ready("(()=>{document.querySelector('[data-tone-choice=skip]')?.click();document.querySelector('[data-notice-dismiss]')?.click();Array.from(document.querySelectorAll('.lcd-home .lcd-softkeys button')).find(b=>b.textContent==='Settings')?.click();return !!document.querySelector('[data-testid=screen-settings]')})()");
             js("window.dispatchEvent(new Event('nokia-home-request'))");ready("(()=>{document.querySelector('[data-notice-dismiss]')?.click();document.querySelector('[data-tone-choice=skip]')?.click();return !!document.querySelector('[data-testid=home-dumb-lock]')})()");
-            js("window.__tapFrames=[];window.__tapClicks=[];window.__clickObserver=e=>{if(e.target.closest('[data-testid=keypad-btn-2]'))window.__tapClicks.push({detail:e.detail,pointerType:e.pointerType,touch:e.sourceCapabilities?.firesTouchEvents})};document.addEventListener('click',window.__clickObserver,true);window.__tapCount=0;window.__tapObserver=e=>{if(!e.target.closest('[data-testid=keypad-btn-2]'))return;let start=performance.now(),n=++window.__tapCount,check=()=>{let text=document.querySelector('.lcd-dial-number')?.textContent;if(text?.length>=n)requestAnimationFrame(t=>window.__tapFrames.push({n,ms:t-start}));else requestAnimationFrame(check)};requestAnimationFrame(check)};document.addEventListener('pointerdown',window.__tapObserver,true)");
+            String profile=InstrumentationRegistry.getArguments().getString("themeProfile");
+            if(profile!=null){
+                assertTrue(profile.matches("default|lcd|nokia|nature"));
+                click(".lcd-home .lcd-softkeys button:last-child");click("[data-testid=settings-item-customization]");click("[data-testid=open-miniscreen-theme]");
+                click("[data-theme-group="+profile+"]");
+                ready("document.querySelector('.nokia-launcher').dataset.themeReady==='true'");
+                click("[data-testid=theme-apply]");ready("document.querySelector('.theme-feedback').textContent==='Applied'");
+                js("window.dispatchEvent(new Event('nokia-home-request'))");ready("!!document.querySelector('.lcd-home')");
+            }
+            // RAF's supplied timestamp can precede the input event within the same
+            // frame. Read the monotonic clock in the callback instead of subtracting
+            // an older frame-start timestamp and reporting impossible negative latency.
+            js("window.__tapFrames=[];window.__tapClicks=[];window.__clickObserver=e=>{if(e.target.closest('[data-testid=keypad-btn-2]'))window.__tapClicks.push({detail:e.detail,pointerType:e.pointerType,touch:e.sourceCapabilities?.firesTouchEvents})};document.addEventListener('click',window.__clickObserver,true);window.__tapCount=0;window.__tapObserver=e=>{if(!e.target.closest('[data-testid=keypad-btn-2]'))return;let start=performance.now(),n=++window.__tapCount,check=()=>{let text=document.querySelector('.lcd-dial-number')?.textContent;if(text?.length>=n)requestAnimationFrame(()=>window.__tapFrames.push({n,ms:performance.now()-start}));else requestAnimationFrame(check)};requestAnimationFrame(check)};document.addEventListener('pointerdown',window.__tapObserver,true)");
             String expected="";
             for(int i=0;i<20;i++){
                 JSONObject point=new JSONObject(js("(()=>{let r=document.querySelector('[data-testid=keypad-btn-2]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,width:innerWidth}})()"));
@@ -55,6 +67,8 @@ public class UiStabilityTest {
             }
             ready("window.__tapFrames.length===20");js("document.removeEventListener('pointerdown',window.__tapObserver,true);document.removeEventListener('click',window.__clickObserver,true)");
             String raw=new JSONTokener(js("JSON.stringify({count:window.__tapCount,frames:window.__tapFrames,clicks:window.__tapClicks,oneFrame:document.querySelectorAll('[data-testid=nokia-launcher]').length})")).nextValue().toString();
+            org.json.JSONArray measured=new JSONObject(raw).getJSONArray("frames");
+            for(int i=0;i<measured.length();i++)assertTrue("Invalid input latency",measured.getJSONObject(i).getDouble("ms")>=0);
             String label=InstrumentationRegistry.getArguments().getString("evidence","probe");assertTrue(label.matches("[a-z-]+"));
             File target=new File(InstrumentationRegistry.getInstrumentation().getTargetContext().getExternalFilesDir(null),"ui-input-"+label+".json");
             try(FileOutputStream out=new FileOutputStream(target)){out.write(raw.getBytes(StandardCharsets.UTF_8));}
@@ -67,7 +81,7 @@ public class UiStabilityTest {
         assertEquals("com.nokialauncher.uismoke",InstrumentationRegistry.getInstrumentation().getTargetContext().getPackageName());
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             web=DeviceWebView.await(scenario);ready("!!document.querySelector('.onboarding-coach,.lcd-home,[data-tone-choice=skip]')");
-            js("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Skip guide'))?.click()");
+            js("document.querySelector('.onboarding-coach__skip')?.click()");
             ready("(()=>{document.querySelector('[data-tone-choice=skip]')?.click();document.querySelector('[data-notice-dismiss]')?.click();return !!document.querySelector('[data-testid=home-dumb-lock]')&&!document.querySelector('.onboarding-coach')})()");
             js("window.__stability={scroll:[],frames:[],mutations:[]};window.__phase='idle';window.__oldScroll=Element.prototype.scrollTo;Element.prototype.scrollTo=function(o){if(this.classList.contains('lcd-list'))window.__stability.scroll.push({time:performance.now(),phase:window.__phase,top:o?.top,behavior:o?.behavior,before:this.scrollTop});return window.__oldScroll.apply(this,arguments)};window.__sample=(kind,t)=>{let f=document.querySelector('.dm-footer'),b=document.querySelector('.dm-step-body');if(f)window.__stability[kind].push({time:t,phase:window.__phase,footer:f.getBoundingClientRect().height,footerTop:f.getBoundingClientRect().top,opacity:b?Number(getComputedStyle(b).opacity):null,step:document.querySelector('.dumb-mode')?.dataset.step})};window.__record=true;window.__raf=t=>{if(!window.__record)return;window.__sample('frames',t);requestAnimationFrame(window.__raf)};requestAnimationFrame(window.__raf);window.__mo=new MutationObserver(()=>window.__sample('mutations',performance.now()));window.__mo.observe(document.querySelector('[data-testid=nokia-launcher]'),{subtree:true,childList:true})");
             ready("(()=>{document.querySelector('[data-tone-choice=skip]')?.click();document.querySelector('[data-notice-dismiss]')?.click();Array.from(document.querySelectorAll('.lcd-home .lcd-softkeys button')).find(b=>b.textContent==='Settings')?.click();return !!document.querySelector('[data-testid=screen-settings] [role=slider]')})()");SystemClock.sleep(150);

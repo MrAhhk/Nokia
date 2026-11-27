@@ -1,0 +1,45 @@
+
+> frontend@1.3.2 prebuild
+> node scripts/patch-capacitor-lifecycle.cjs
+
+Capacitor Android 6.2.1: WebView fallback lifecycle guards verified.
+
+> frontend@1.3.2 build
+> craco build
+
+(node:50400) [DEP0176] DeprecationWarning: fs.F_OK is deprecated, use fs.constants.F_OK instead
+(Use `node --trace-deprecation ...` to show where the warning was created)
+Creating an optimized production build...
+Compiled with warnings.
+
+[eslint] 
+src\features\dumbMode\DumbModeFeature.jsx
+  Line 117:62:  The ref value 'catalog.current' will likely have changed by the time this effect cleanup function runs. If this ref points to a node rendered by React, copy 'catalog.current' to a variable inside the effect, and use that variable in the cleanup function  react-hooks/exhaustive-deps
+
+Search for the keywords to learn more about each warning.
+To ignore, add // eslint-disable-next-line to the line before.
+
+File sizes after gzip:
+
+  187.63 kB (+112 B)  build\static\js\main.100910df.js
+  32.93 kB (+180 B)   build\static\css\main.21b96bca.css
+  11.23 kB            build\static\js\580.db123938.chunk.js
+  8.22 kB             build\static\js\288.1bcbb835.chunk.js
+  6.94 kB             build\static\js\191.53b1295d.chunk.js
+  6.76 kB             build\static\js\809.412bee2b.chunk.js
+  3.57 kB             build\static\css\288.e42c3318.chunk.css
+  1.8 kB              build\static\js\394.070a6499.chunk.js
+  1.05 kB             build\static\css\394.1eb72c68.chunk.css
+
+The project was built assuming it is hosted at ./.
+You can control this with the homepage field in your package.json.
+
+The build folder is ready to be deployed.
+
+Find out more about deployment here:
+
+  https://cra.link/deployment
+
+√ Copying web assets from build to android\app\src\main\assets\public in 1.59s
+√ Creating capacitor.config.json in android\app\src\main\assets in 713.50μs
+√ copy android in 1.71s

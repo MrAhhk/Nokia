@@ -63,6 +63,7 @@ const Screen = ({
   selectedHomeTarget,
   homeNotice,
   homeDumbLock,
+  muscleTip = null,
   currentTime,
   searchActive,
   searchQuery,
@@ -188,6 +189,12 @@ const Screen = ({
           <span>{formattedTime}</span>
         </button>
 
+        {muscleTip && (
+          <div className="lcd-muscle-tip" data-testid="home-muscle-tip">
+            {muscleTip}
+          </div>
+        )}
+
         <div className="lcd-shortcuts" data-testid="home-menu">
           {menuItems.map((item, index) => (
             <HomeShortcut
@@ -291,6 +298,7 @@ const Screen = ({
                 <div className="alphabet-section-heading" aria-hidden="true">{section}</div>}
               <ListRow
                 item={item}
+                isSettings={isSettings}
                 isSelected={isSelected}
                 testId={isSettings ? `settings-item-${item.id}` : `app-list-item-${item.id}`}
                 onClick={() => isSettings ? onSettingClick(item) : onAppClick(item)}
@@ -443,7 +451,9 @@ const HomeShortcut = memo(({ item, isSelected, onClick, onLongPress }) => {
       aria-label={item.state === "empty" ? "Empty slot, add an app" : `Open ${item.label}`}
     >
       <span className="lcd-shortcut__icon">
-        <PinIcon icon={item.icon} />
+        <PinIcon icon={item.icon}
+          semantic={item.state === "builtin" ? item.entry?.id : undefined}
+          packageName={item.state === "app" ? item.app?.packageName : undefined} />
         {item.badgeCount > 0 && <b>{Math.min(item.badgeCount, 99)}</b>}
       </span>
     </button>
@@ -460,7 +470,7 @@ export const firstCommitRows = (items, selectedIndex, settled) =>
   settled || items.length <= LIST_FIRST_COMMIT_ROWS || selectedIndex >= LIST_FIRST_COMMIT_ROWS
     ? items : items.slice(0, LIST_FIRST_COMMIT_ROWS);
 
-const ListRow = memo(({ item, isSelected, onClick, onLongPress, testId }) => {
+const ListRow = memo(({ item, isSelected, isSettings, onClick, onLongPress, testId }) => {
   const itemName = getAppDisplayName(item) || "Unknown item";
   const timer = useRef(null); const held = useRef(false);
   const cancelHold = () => { clearTimeout(timer.current); timer.current = null; };

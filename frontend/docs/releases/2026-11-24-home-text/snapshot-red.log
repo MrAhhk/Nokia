@@ -1,0 +1,51 @@
+
+> frontend@1.3.0 test
+> craco test --watchAll=false --runInBand src/features/startupSnapshot/useStartupSnapshot.test.jsx --testNamePattern=does not hide live
+
+FAIL src/features/startupSnapshot/useStartupSnapshot.test.jsx
+  × does not hide live Home values until native confirms a protective cover (45 ms)
+  ○ skipped captures once after Home is idle, with the live values hidden only during the capture
+  ○ skipped leaving Home before it settles captures nothing
+  ○ skipped a theme change cancels a plate waiting for animation frames before native submission
+  ○ skipped never captures during the guide, while a key is pressed, or off the resting Home screen
+  ○ skipped an unreproducible screen is never captured and the plate is never left hidden
+  ○ skipped a failing native call still restores the live values
+  ○ skipped a skin change clears the stored picture at once, then recaptures on Home
+  settled Home content
+    ○ skipped while Home is not settled nothing clears or captures, even when the stored skin differs
+    ○ skipped once Home settles the normal flow runs: stale picture cleared, then captured when idle
+    ○ skipped a cold start whose stored skin equals the settled skin captures nothing
+    ○ skipped the device corner radii are part of the skin
+  currentSkin on a real Home fixture
+    ○ skipped live values never change the skin
+    ○ skipped a shortcut label, the carrier or a notice changes the skin
+  captureCovered
+    ○ skipped recaptures from the webview only when the covered picture is stale
+    ○ skipped covered-current captures nothing
+    ○ skipped uncovered captures nothing
+    ○ skipped null captures nothing
+  captureCovered before Home settles
+    ○ skipped returns false without asking native when Home is not settled within 800 ms, and proceeds once settled
+
+  ● does not hide live Home values until native confirms a protective cover
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: false
+    Received: true
+
+      52 |   await render(true);
+      53 |   await act(async()=>{jest.advanceTimersByTime(SNAPSHOT_SETTLE_MS);});
+    > 54 |   expect(frame.hasAttribute('data-startup-plate')).toBe(false);
+         |                                                    ^
+      55 |   expect(updateStartupSnapshot).toHaveBeenCalledWith({mode:'cover'});
+      56 |   await act(async()=>cover('not_ready'));
+      57 |   expect(frame.hasAttribute('data-startup-plate')).toBe(false);
+
+      at Object.<anonymous> (src/features/startupSnapshot/useStartupSnapshot.test.jsx:54:52)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 18 skipped, 19 total
+Snapshots:   0 total
+Time:        5.538 s
+Ran all test suites matching /src\\features\\startupSnapshot\\useStartupSnapshot.test.jsx/i with tests matching "does not hide live".

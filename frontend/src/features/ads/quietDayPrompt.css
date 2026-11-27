@@ -1,0 +1,98 @@
+.quiet-day-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  background: rgba(0, 0, 0, 0.52);
+}
+
+.quiet-day-card {
+  width: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 11px;
+  border: 2px solid var(--ink, #171919);
+  border-radius: 10px;
+  background: var(--lcd, #8c8f16);
+  color: var(--ink, #171919);
+  font-family: var(--ui-body, sans-serif);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.quiet-day-header {
+  border-bottom: 1px solid currentColor;
+  padding-bottom: 5px;
+}
+
+.quiet-day-header h3 {
+  margin: 0;
+  font-size: clamp(15px, 4.4cqw, 19px);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.quiet-day-copy {
+  margin: 0;
+  font-size: clamp(11.5px, 3.2cqw, 13px);
+  line-height: 1.35;
+  overflow-wrap: break-word;
+}
+
+.quiet-day-copy--lifetime {
+  padding: 5px 7px;
+  border: 1px dashed currentColor;
+  border-radius: 6px;
+}
+
+.quiet-day-status {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.quiet-day-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.quiet-day-btn {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1.5px solid currentColor;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+}
+
+.quiet-day-btn--primary {
+  background: var(--ink, #171919);
+  color: var(--lcd, #8c8f16);
+}
+
+.quiet-day-btn--muted {
+  border-style: dashed;
+  font-weight: 600;
+}
+
+.quiet-day-btn.is-focused {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.quiet-day-btn:disabled {
+  opacity: 0.65;
+}

@@ -10,8 +10,8 @@ const hash = text => {
 };
 
 /** Everything visible on the resting skin that the user can change. Same inputs give the same signature. */
-export function skinSignature({ appearance, font, keyboardColor, nativeDisplay, cornerStyle, wordmark, lcdContent, width, height, dpr, corners }) {
-  const parts = [appearance, font, keyboardColor, nativeDisplay, cornerStyle, wordmark, lcdContent, width, height, dpr, corners]
+export function skinSignature({ appearance, font, keyboardColor, nativeDisplay, cornerStyle, wordmark, lcdContent, width, height, dpr, corners, themeRevision, wallpaper, iconSet, iconColor }) {
+  const parts = [appearance, font, keyboardColor, nativeDisplay, cornerStyle, wordmark, lcdContent, width, height, dpr, corners, themeRevision, wallpaper, iconSet, iconColor]
     .map(value => String(value ?? ''));
   const readable = `${parts[0]}.${parts[2]}`.replace(/[^A-Za-z0-9._-]/g, '').slice(0, 40) || 'skin';
   return `${readable}|${hash(parts.join('\u0001'))}`;

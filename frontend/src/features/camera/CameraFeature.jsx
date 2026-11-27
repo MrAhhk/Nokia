@@ -22,7 +22,10 @@ import {
   startCameraVideo,
   stopBuiltInCamera,
   stopCameraVideo,
+  syncMiniscreenNativeTheme,
 } from "@/lib/launcherApps";
+import { useMiniscreenTheme } from "../customization/ThemeProvider";
+import { nativeThemePalette } from "../customization/nativeThemePalette";
 import { getCameraCommand, getCameraTouchCommand } from "./cameraCommands";
 import { CAMERA_MODES, CAMERA_VIEWS, createCameraState, reduceCameraState } from "./cameraState";
 import "./camera.css";
@@ -51,6 +54,7 @@ const CameraFeature = forwardRef(({ onExit, currentTime }, ref) => {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const mountedRef = useRef(true);
+  const previewGenerationRef = useRef(0);
   const galleryRequest = useRef(0);
   const [galleryStatus, setGalleryStatus] = useState('idle');
   const [viewerError, setViewerError] = useState(false);
@@ -59,18 +63,36 @@ const CameraFeature = forwardRef(({ onExit, currentTime }, ref) => {
   const galleryRef = useRef(null);
   const cameraConfigRef = useRef({ lens: state.lens, mode: state.mode, grid: state.grid });
   const stateRef = useRef(state);
+  const { committed } = useMiniscreenTheme();
+  const committedThemeRef = useRef(committed);
+  const synchronizedThemeRef = useRef(null);
+  committedThemeRef.current = committed;
   cameraConfigRef.current = { lens: state.lens, mode: state.mode, grid: state.grid };
   stateRef.current = state;
 
   const startPreview = useCallback(async () => {
-    const bounds = getNativeBounds(surfaceRef.current);
-    if (!bounds) return;
+    const generation = ++previewGenerationRef.current;
+    const canStart = () => generation === previewGenerationRef.current
+      && mountedRef.current && surfaceRef.current && stateRef.current.view === CAMERA_VIEWS.CAMERA
+      && document.visibilityState !== "hidden";
+    if (!canStart()) return;
     dispatch({ type: "CLEAR_ERROR" });
     setStatus("Starting camera");
     try {
+      const theme = committedThemeRef.current;
+      const palette = nativeThemePalette(theme);
+      if (synchronizedThemeRef.current !== theme) {
+        await Promise.resolve().then(() => syncMiniscreenNativeTheme(palette))
+          .then(() => { synchronizedThemeRef.current = theme; })
+          .catch(() => {});
+        if (!canStart()) return;
+      }
+      const bounds = getNativeBounds(surfaceRef.current);
+      if (!bounds) return;
       const result = await startBuiltInCamera({ ...bounds, ...cameraConfigRef.current });
-      setStatus(result?.sessionId === "browser-camera" ? "Camera preview on Android" : "Ready");
+      if (canStart()) setStatus(result?.sessionId === "browser-camera" ? "Camera preview on Android" : "Ready");
     } catch (error) {
+      if (!canStart()) return;
       const message = String(error?.message || error || "camera_error");
       dispatch({ type: "ERROR", error: message });
       setStatus(message.includes("permission") ? "Camera permission needed" : "Camera unavailable");
@@ -80,7 +102,10 @@ const CameraFeature = forwardRef(({ onExit, currentTime }, ref) => {
   useEffect(() => {
     if (state.view !== CAMERA_VIEWS.CAMERA) return undefined;
     const frame = requestAnimationFrame(startPreview);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      previewGenerationRef.current += 1;
+      cancelAnimationFrame(frame);
+    };
   }, [state.view, startPreview]);
 
   useEffect(() => {
@@ -95,6 +120,7 @@ const CameraFeature = forwardRef(({ onExit, currentTime }, ref) => {
   useEffect(() => {
     const handleVisibility = () => {
       if (document.visibilityState === "hidden") {
+        previewGenerationRef.current += 1;
         if (stateRef.current.recording) {
           dispatch({ type: "RECORDING_STOPPING" });
           stopCameraVideo()

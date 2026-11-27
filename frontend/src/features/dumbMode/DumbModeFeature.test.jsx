@@ -2,7 +2,7 @@ import { act, createRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import DumbModeFeature from './DumbModeFeature';
 import * as api from '@/lib/launcherApps';
-jest.mock('@/lib/launcherApps',()=>({getDumbModeState:jest.fn(),getDumbModeApps:jest.fn(),prepareDumbMode:jest.fn(),activateDumbMode:jest.fn(),cancelDumbModeSetup:jest.fn(),unlockDumbMode:jest.fn(),subscribeToDumbModeUpdates:jest.fn(),subscribeToInstalledAppsUpdates:jest.fn(),subscribeToSystemSettingReturns:jest.fn(),beginDumbModeUnlockChallenge:jest.fn(),verifyDumbModeUnlockChallenge:jest.fn(),cancelDumbModeUnlockChallenge:jest.fn(),openSystemSetting:jest.fn(),openNotificationAccessSettings:jest.fn(),acceptAccessibilityDisclosure:jest.fn()}));
+jest.mock('@/lib/launcherApps',()=>({getDumbModeState:jest.fn(),getDumbModeApps:jest.fn(),prepareDumbMode:jest.fn(),activateDumbMode:jest.fn(),setDumbModeSchedule:jest.fn(),cancelDumbModeSetup:jest.fn(),unlockDumbMode:jest.fn(),subscribeToDumbModeUpdates:jest.fn(),subscribeToInstalledAppsUpdates:jest.fn(),subscribeToSystemSettingReturns:jest.fn(),beginDumbModeUnlockChallenge:jest.fn(),verifyDumbModeUnlockChallenge:jest.fn(),cancelDumbModeUnlockChallenge:jest.fn(),openSystemSetting:jest.fn(),openNotificationAccessSettings:jest.fn(),acceptAccessibilityDisclosure:jest.fn()}));
 global.IS_REACT_ACT_ENVIRONMENT=true;
 let root, host, ref, installedChanged;
 const off={state:'OFF',active:false,revision:1,blockedIds:[],mandatoryIds:['game'],savedIds:[],enforcementAvailable:true,accessibilityAvailable:true,defaultLauncherAvailable:true};

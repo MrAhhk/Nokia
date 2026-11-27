@@ -5,8 +5,11 @@ import { sortAlphabetically } from '@/domain/alphabetIndex';
 import { resolveContextualIntent, NOKIA_MULTI_TAP_CYCLES } from '@/domain/keyGrammar';
 import { createMultiTapComposer } from '@/domain/multiTapComposer';
 import { ACCESSIBILITY_DISCLOSURE, ACCESSIBILITY_DISCLOSURE_VERSION } from '@/features/onboarding/accessibilityDisclosure';
+import { markCheckInDelight } from '@/features/checkIn/checkInState';
+import { formatUsTimeMinutes } from '@/features/retention/retentionState';
 import { sameDumbModeSnapshot, olderDumbModeSnapshot } from './snapshot';
 import './dumbMode.css';
+import '@/features/retention/retention.css';
 
 const OFF = { state: 'LOADING', active: false, revision: -1, blockedIds: [], mandatoryIds: [], savedIds: [] };
 const appLabel = app => app.name;
@@ -29,6 +32,9 @@ const DumbModeFeature = forwardRef(function DumbModeFeature({ onExit, onStateCha
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [challenge, setChallenge] = useState(null), [digits, setDigits] = useState(() => Array(8).fill('')), [cursor, setCursor] = useState(0);
   const [disclosure, setDisclosure] = useState(false);
+  const [customOpen, setCustomOpen] = useState(() => dumbModeSnapshot?.schedule?.preset === 'custom');
+  const [customStart, setCustomStart] = useState(() => dumbModeSnapshot?.schedule?.startMinutes ?? 540);
+  const [customEnd, setCustomEnd] = useState(() => dumbModeSnapshot?.schedule?.endMinutes ?? 1020);
   const panel = useRef(null), list = useRef(null), focused = useRef(null), composer = useRef(null);
   const alive = useRef(false), epoch = useRef(0), working = useRef(false), setup = useRef(initialSetup || null), attempt = useRef(null);
   const latest = useRef(dumbModeSnapshot), current = useRef({}), changes = useRef(onStateChange), settingsArmed = useRef(false);
@@ -179,7 +185,15 @@ const DumbModeFeature = forwardRef(function DumbModeFeature({ onExit, onStateCha
   const prepare=()=>run(async valid=>{composer.current?.reset();cancelSetup();const value=await api.prepareDumbMode({selectedIds,expectedRevision:snapshot.revision});if(!valid()){api.cancelDumbModeSetup({setupId:value.setupId}).catch(()=>{});return;}setup.current=value;apply(value.snapshot);setStep('confirm');});
   const activate=()=>run(async valid=>{const value=await api.activateDumbMode({setupId:setup.current?.setupId,expectedRevision:snapshot.revision});if(valid()){setup.current=null;apply(value);onExit?.();}});
   const verify=()=>run(async valid=>{const value=await api.verifyDumbModeUnlockChallenge({challengeId:attempt.current?.challengeId,digits:digits.join(''),expectedRevision:snapshot.revision});if(valid()&&value.validated===true)setStep('final');});
-  const unlock=()=>run(async valid=>{const value=await api.unlockDumbMode({challengeId:attempt.current?.challengeId,expectedRevision:snapshot.revision});if(valid()){attempt.current=null;apply(value);onExit?.();}});
+  const unlock=()=>run(async valid=>{const value=await api.unlockDumbMode({challengeId:attempt.current?.challengeId,expectedRevision:snapshot.revision});if(valid()){try{markCheckInDelight(window.localStorage);}catch{}attempt.current=null;apply(value);onExit?.();}});
+  const saveSchedule=(nextPreset,nextStart=customStart,nextEnd=customEnd)=>run(async valid=>{
+    if(typeof api.setDumbModeSchedule!=='function')return;
+    const enabled=nextPreset!=='off';
+    const payload={enabled,preset:nextPreset,startMinutes:nextStart,endMinutes:nextEnd};
+    if(enabled&&!snapshot.active&&selectedIds.length>0)payload.selectedIds=selectedIds;
+    const value=await api.setDumbModeSchedule(payload);
+    if(valid()&&value){setCustomOpen(nextPreset==='custom');apply(value);}
+  });
   const openSetting=key=>run(async()=>{settingsArmed.current=true;await api.openSystemSetting(key);});
   const agree=()=>run(async()=>{settingsArmed.current=true;await api.acceptAccessibilityDisclosure(ACCESSIBILITY_DISCLOSURE_VERSION);setDisclosure(false);});
   const names=(snapshot.blockedIds||[]).map(id=>apps.find(app=>app.id===id)?.name||id);
@@ -197,6 +211,41 @@ const DumbModeFeature = forwardRef(function DumbModeFeature({ onExit, onStateCha
     {snapshot.notificationBlockingAvailable === false && <div className="dm-setup__row"><span>Notifications</span><button disabled={busy} aria-label="Enable notification blocking" onClick={()=>run(async()=>{settingsArmed.current=true;await api.openNotificationAccessSettings();})}>Enable <span aria-hidden="true">&#8599;</span></button></div>}
   </section>;
   const reviewApps = (labels, caption) => <details className="dm-app-review"><summary><span>{caption}</span><span aria-hidden="true">⌄</span></summary><ul>{labels.map((name,index)=><li key={`${index}-${name}`}>{name}</li>)}</ul></details>;
+  const sched = snapshot.schedule || { enabled: false, preset: 'off', startMinutes: 540, endMinutes: 1020 };
+  const activePreset = sched.enabled ? (sched.preset || 'custom') : 'off';
+  const scheduleSummary = sched.enabled
+    ? `Daily ${formatUsTimeMinutes(sched.startMinutes)} – ${formatUsTimeMinutes(sched.endMinutes)}`
+    : 'Manual only';
+  const scheduleSection = !recoveryOnly && !snapshot.storageUnavailableBlock && (
+    <section className="dm-schedule" aria-label="Daily schedule" data-testid="dumb-mode-schedule">
+      <div className="dm-schedule__head">
+        <strong>Auto-schedule</strong>
+        <span>{scheduleSummary}</span>
+      </div>
+      <div className="dm-schedule__presets">
+        <button type="button" disabled={busy} aria-label="Schedule Off" className={`dm-schedule__chip ${activePreset==='off'&&!customOpen?'is-active':''}`} onClick={()=>{setCustomOpen(false);if(sched.enabled)saveSchedule('off');}}>Off</button>
+        <button type="button" disabled={busy} aria-label="Schedule Work 9 AM to 5 PM" className={`dm-schedule__chip ${activePreset==='work'&&!customOpen?'is-active':''}`} onClick={()=>saveSchedule('work',540,1020)}>9a–5p</button>
+        <button type="button" disabled={busy} aria-label="Schedule Night 10 PM to 7 AM" className={`dm-schedule__chip ${activePreset==='night'&&!customOpen?'is-active':''}`} onClick={()=>saveSchedule('night',1320,420)}>10p–7a</button>
+        <button type="button" disabled={busy} aria-label="Schedule Custom hours" className={`dm-schedule__chip ${customOpen||activePreset==='custom'?'is-active':''}`} onClick={()=>{setCustomOpen(true);saveSchedule('custom',customStart,customEnd);}}>Custom</button>
+      </div>
+      {(customOpen || activePreset === 'custom') && (
+        <div className="dm-schedule__custom">
+          <div className="dm-schedule__stepper">
+            <button type="button" disabled={busy} aria-label="Earlier start hour" onClick={()=>{const s=(customStart+1380)%1440;setCustomStart(s);saveSchedule('custom',s,customEnd);}}>−</button>
+            <span>{formatUsTimeMinutes(customStart)}</span>
+            <button type="button" disabled={busy} aria-label="Later start hour" onClick={()=>{const s=(customStart+60)%1440;setCustomStart(s);saveSchedule('custom',s,customEnd);}}>+</button>
+          </div>
+          <span>to</span>
+          <div className="dm-schedule__stepper">
+            <button type="button" disabled={busy} aria-label="Earlier end hour" onClick={()=>{const e=(customEnd+1380)%1440;setCustomEnd(e);saveSchedule('custom',customStart,e);}}>−</button>
+            <span>{formatUsTimeMinutes(customEnd)}</span>
+            <button type="button" disabled={busy} aria-label="Later end hour" onClick={()=>{const e=(customEnd+60)%1440;setCustomEnd(e);saveSchedule('custom',customStart,e);}}>+</button>
+          </div>
+        </div>
+      )}
+      {sched.enabled && !ready && <p className="dm-schedule__note">Finish setup above so scheduled blocking can start automatically.</p>}
+    </section>
+  );
   const mark = locked => <svg className="dm-mode-mark" viewBox="0 0 48 48" aria-hidden="true"><path d={locked?'M14 22v-7a10 10 0 0 1 20 0v7':'M17 22v-8a9 9 0 0 1 17-4'} fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"/><rect x="9" y="21" width="30" height="23" rx="4" fill="none" stroke="currentColor" strokeWidth="3"/><path d="M24 29v7" stroke="currentColor" strokeWidth="3" strokeLinecap="round"/></svg>;
   return <section className="dumb-mode lcd-screen dm-v2" data-step={step} ref={panel} aria-label="Dumb Mode" onFocusCapture={event=>{focused.current=event.target;}}>
     <header className="dm-header"><h2 tabIndex={-1}>{titles[step]}</h2><span className="dm-status">{interrupted?'PAUSED':active?'ON':'OFF'}</span></header>
@@ -208,6 +257,7 @@ const DumbModeFeature = forwardRef(function DumbModeFeature({ onExit, onStateCha
       {step==='confirm'&&<div className="dumb-mode__body dm-step-body" key="confirm" ref={list}>
         {requirements}
         <div className="dm-mode-summary">{mark(true)}<div><strong>{selectedIds.length} apps blocked</strong><p>More room for real life.</p></div></div>
+        {scheduleSection}
         {reviewApps(selectedApps.map(app=>app.name),'Review selected apps')}
         <p className="dm-caption">Games blocked · Snake and calls available.</p>
         <div className="dm-quick-hint"><kbd>*</kbd><span>Hold on Home next time.</span></div>
@@ -215,6 +265,7 @@ const DumbModeFeature = forwardRef(function DumbModeFeature({ onExit, onStateCha
       {step==='details'&&<div className="dumb-mode__body dm-step-body" key="details" ref={list}>
         {interrupted&&<p role="status" className="dm-warning">Blocking paused. Restore access or turn off below.</p>}{requirements}
         <div className="dm-mode-summary">{mark(active)}<div><strong>{active?'You’re in Dumb Mode':'Dumb Mode is off'}</strong><p>{names.length} apps blocked</p></div></div>
+        {scheduleSection}
         {reviewApps(names,'Blocked apps')}
         <p className="dm-caption">Snake and calls stay available.</p>
         {active&&<p className="dm-exit-hint">To leave, fill eight missing digits.</p>}

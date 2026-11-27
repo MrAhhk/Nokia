@@ -6,7 +6,7 @@ import * as api from '@/lib/launcherApps';
 import { playKeypadTone } from '@/features/sound/nokiaAudioEngine';
 import { resetAdFreePassForTests } from '@/features/ads/useAdFreePass';
 
-jest.mock('@/lib/launcherApps', () => ({ getAdFreePass: jest.fn(), prepareRewardedAdFree: jest.fn(), releaseRewardedAdFree: jest.fn(), showRewardedAdFree: jest.fn(), purchaseBillingPlan: jest.fn(), restoreBillingPurchases: jest.fn(), reconcileBillingPurchase: jest.fn(), refreshBillingCatalog: jest.fn(), getBillingSnapshot: jest.fn(), refreshBilling: jest.fn(), openBillingManagement: jest.fn(), getBillingSupportSummary: jest.fn(), openBillingRecovery: jest.fn() }));
+jest.mock('@/lib/launcherApps', () => ({ isNativeLauncher: jest.fn(() => false), subscribeToBillingUpdates: jest.fn(), getAdFreePass: jest.fn(), prepareRewardedAdFree: jest.fn(), releaseRewardedAdFree: jest.fn(), showRewardedAdFree: jest.fn(), purchaseBillingPlan: jest.fn(), restoreBillingPurchases: jest.fn(), reconcileBillingPurchase: jest.fn(), refreshBillingCatalog: jest.fn(), getBillingSnapshot: jest.fn(), refreshBilling: jest.fn(), openBillingManagement: jest.fn(), getBillingSupportSummary: jest.fn(), openBillingRecovery: jest.fn() }));
 jest.mock('@/features/sound/nokiaAudioEngine', () => ({ playKeypadTone: jest.fn() }));
 global.IS_REACT_ACT_ENVIRONMENT = true;
 test('Settings starts at subscription management without checkout and retains paid-until after cancellation', async () => {
@@ -91,8 +91,19 @@ test('features Lifetime while retaining three plans with actual catalog prices a
 test('missing catalog retains all plans and disabled confirmation; native capability stays authoritative', async () => {
   await render(view({ catalog: [], capabilities: { ...fixture.capabilities, checkout: false } }));
   for (const plan of ['Monthly', 'Yearly', 'Lifetime']) expect(button(plan)).toBeDefined();
+  expect(api.refreshBillingCatalog).toHaveBeenCalledTimes(1);
   await click('Yearly'); expect(button('Buy').disabled).toBe(true); expect(container.textContent).toContain('Price unavailable');
-  await click('Buy'); expect(api.purchaseBillingPlan).not.toHaveBeenCalled(); await click('Retry prices'); expect(api.refreshBillingCatalog).toHaveBeenCalledTimes(1);
+  await click('Buy'); expect(api.purchaseBillingPlan).not.toHaveBeenCalled(); await click('Retry prices'); expect(api.refreshBillingCatalog).toHaveBeenCalledTimes(2);
+});
+
+test('opening the free offer automatically requests the live Play catalog once and publishes it', async () => {
+  const live = view({ sequence: 7, catalog: fixture.catalog.map(item => ({ ...item, priceText: `LIVE ${item.key}` })) });
+  api.refreshBillingCatalog.mockResolvedValue(live);
+  await render(view({ catalog: [], capabilities: { ...fixture.capabilities, checkout: false } }));
+  expect(api.refreshBillingCatalog).toHaveBeenCalledTimes(1);
+  expect(publish).toHaveBeenCalledWith(live);
+  await render(view({ sequence: 8 }));
+  expect(api.refreshBillingCatalog).toHaveBeenCalledTimes(1);
 });
 test('Lifetime requires explicit acknowledgement of immediate one-time charge', async () => {
   await render(view()); await click('Lifetime'); expect(button('Buy').disabled).toBe(true);
@@ -230,7 +241,7 @@ test('hung prices cannot block Home, Phone, IME, Android settings or Manage; ide
   expect(api.openBillingRecovery.mock.calls.filter(([input]) => input.action === 'home-settings')).toHaveLength(1);
   await click('Phone'); await click('Keyboard settings'); await click('Android settings');
   expect(api.openBillingRecovery).toHaveBeenCalledWith({ action: 'dialer' }); expect(api.openBillingRecovery).toHaveBeenCalledWith({ action: 'ime-settings' }); expect(api.openBillingRecovery).toHaveBeenCalledWith({ action: 'system-settings' });
-  await click('Manage subscription'); expect(api.openBillingManagement).toHaveBeenCalledTimes(1); expect(api.refreshBillingCatalog).toHaveBeenCalledTimes(1); expect(api.purchaseBillingPlan).not.toHaveBeenCalled();
+  await click('Manage subscription'); expect(api.openBillingManagement).toHaveBeenCalledTimes(1); expect(api.refreshBillingCatalog).toHaveBeenCalledTimes(2); expect(api.purchaseBillingPlan).not.toHaveBeenCalled();
 });
 test('hung support and Manage requests cannot block independent Android recovery', async () => {
   api.getBillingSupportSummary.mockReturnValue(new Promise(() => {})); api.openBillingManagement.mockReturnValue(new Promise(() => {}));
@@ -248,7 +259,7 @@ test('compact plans keep Restore visible and expose secondary actions through He
   expect(button('Android recovery')).toBeDefined();
   expect(button('Manage subscription')).toBeDefined();
   expect(api.purchaseBillingPlan).not.toHaveBeenCalled();
-  expect(api.refreshBillingCatalog).not.toHaveBeenCalled();
+  expect(api.refreshBillingCatalog).toHaveBeenCalledTimes(1);
   expect(api.openBillingManagement).not.toHaveBeenCalled();
 });
 
@@ -271,7 +282,8 @@ test('free users opened from Settings see Remove ads forever with prices and an 
   expect(container.querySelector('h2').textContent).toBe('Remove ads forever');
   expect(container.textContent).toContain('TEST 5.55'); expect(container.textContent).toContain('TEST 1.99'); expect(container.textContent).toContain('TEST 4.99');
   expect(container.textContent).not.toMatch(/trial|Continue for free/i);
-  expect(api.prepareRewardedAdFree).toHaveBeenCalled();
+  expect(api.getAdFreePass).toHaveBeenCalled();
+  expect(api.prepareRewardedAdFree).not.toHaveBeenCalled();
   expect(button('Ad-free for 1 day').disabled).toBe(false);
 });
 
@@ -308,9 +320,10 @@ test('the centre key opens Lifetime by default without styling its card as a cen
   expect(container.querySelector('h2').textContent).toBe('Lifetime plan');
 });
 
-test('leaving the offer releases the held rewarded video', async () => {
+test('leaving the offer cancels any in-flight rewarded video load without preloading on mount', async () => {
   await render(view());
-  expect(api.prepareRewardedAdFree).toHaveBeenCalled();
+  expect(api.getAdFreePass).toHaveBeenCalled();
+  expect(api.prepareRewardedAdFree).not.toHaveBeenCalled();
   expect(api.releaseRewardedAdFree).not.toHaveBeenCalled();
   act(() => root.unmount());
   expect(api.releaseRewardedAdFree).toHaveBeenCalledTimes(1);

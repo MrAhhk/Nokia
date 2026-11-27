@@ -1,0 +1,760 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/C:/Users/Admin/.gradle/wrapper/dists/gradle-9.5.0-bin/bvnork1r7n8i6kp5cnkibsc9q/gradle-9.5.0/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+Starting a Gradle Daemon, 2 busy Daemons could not be reused, use --status for details
+Calculating task graph as no cached configuration is available for tasks: :app:tasks --all
+
+> Configure project :app
+WARNING: The option setting 'android.usesSdkInManifest.disallowed=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+Add android.sync.suppressAgpWarnings=UNSUPPORTED_PROJECT_OPTION_USE to the gradle.properties file to suppress this warning.
+WARNING: The option setting 'android.sdk.defaultTargetSdkToCompileSdkIfUnset=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+Add android.sync.suppressAgpWarnings=UNSUPPORTED_PROJECT_OPTION_USE to the gradle.properties file to suppress this warning.
+WARNING: The option setting 'android.enableAppCompileTimeRClass=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+Add android.sync.suppressAgpWarnings=UNSUPPORTED_PROJECT_OPTION_USE to the gradle.properties file to suppress this warning.
+WARNING: The option setting 'android.builtInKotlin=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+Add android.sync.suppressAgpWarnings=UNSUPPORTED_PROJECT_OPTION_USE to the gradle.properties file to suppress this warning.
+WARNING: The option setting 'android.newDsl=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+Add android.sync.suppressAgpWarnings=UNSUPPORTED_PROJECT_OPTION_USE to the gradle.properties file to suppress this warning.
+WARNING: The option setting 'android.r8.optimizedResourceShrinking=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+Add android.sync.suppressAgpWarnings=UNSUPPORTED_PROJECT_OPTION_USE to the gradle.properties file to suppress this warning.
+WARNING: The option setting 'android.defaults.buildfeatures.resvalues=true' is deprecated.
+The current default is 'false'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+Add android.sync.suppressAgpWarnings=UNSUPPORTED_PROJECT_OPTION_USE to the gradle.properties file to suppress this warning.
+WARNING: Using flatDir should be avoided because it doesn't support any meta-data formats.
+Add android.sync.suppressAgpWarnings=FLAT_DIR_REPOSITORY_USED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+
+> Configure project :capacitor-android
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+
+> Configure project :capacitor-cordova-android-plugins
+WARNING: Using flatDir should be avoided because it doesn't support any meta-data formats.
+Add android.sync.suppressAgpWarnings=FLAT_DIR_REPOSITORY_USED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+Add android.sync.suppressAgpWarnings=LIBRARY_CONSTRAINTS_SHOULD_BE_DISABLED to the gradle.properties file to suppress this warning.
+
+> Task :app:tasks
+
+------------------------------------------------------------
+Tasks runnable from project ':app'
+------------------------------------------------------------
+
+Android tasks
+-------------
+signingReport - Displays the signing info for the base and test modules
+
+Build tasks
+-----------
+assemble - Assemble main outputs for all the variants.
+assembleAndroidTest - Assembles all the Test applications.
+assembleUnitTest - Assembles all the unit test applications.
+build - Assembles and tests this project.
+buildDependents - Assembles and tests this project and all projects that depend on it.
+buildNeeded - Assembles and tests this project and all projects it depends on.
+bundle - Assemble bundles for all the variants.
+clean - Deletes the build directory.
+compileAdSmokeSources
+compileBillingSmokeSources
+compileDebugSources
+compileInternalBillingSources
+compileReleaseSources
+compileUiSmokeAndroidTestSources
+compileUiSmokeSources
+compileUiSmokeUnitTestSources
+
+Help tasks
+----------
+artifactTransforms - Displays the Artifact Transforms that can be executed in project ':app'.
+buildEnvironment - Displays all buildscript dependencies declared in project ':app'.
+dependencies - Displays all dependencies declared in project ':app'.
+dependencyInsight - Displays the insight into a specific dependency in project ':app'.
+help - Displays a help message.
+javaToolchains - Displays the detected java toolchains.
+outgoingVariants - Displays the outgoing variants of project ':app'.
+projects - Displays the sub-projects of project ':app'.
+properties - Displays the properties of project ':app'.
+resolvableConfigurations - Displays the configurations that can be resolved in project ':app'.
+tasks - Displays the tasks runnable from project ':app'.
+
+Install tasks
+-------------
+installAdSmoke - Installs the AdSmoke build.
+installBillingSmoke - Installs the BillingSmoke build.
+installDebug - Installs the Debug build.
+installInternalBilling - Installs the InternalBilling build.
+installRelease - Installs the Release build.
+installUiSmoke - Installs the UiSmoke build.
+installUiSmokeAndroidTest - Installs the android (on device) tests for the UiSmoke build.
+uninstallAdSmoke - Uninstalls the AdSmoke build.
+uninstallAll - Uninstall all applications.
+uninstallBillingSmoke - Uninstalls the BillingSmoke build.
+uninstallDebug - Uninstalls the Debug build.
+uninstallInternalBilling - Uninstalls the InternalBilling build.
+uninstallRelease - Uninstalls the Release build.
+uninstallUiSmoke - Uninstalls the UiSmoke build.
+uninstallUiSmokeAndroidTest - Uninstalls the android (on device) tests for the UiSmoke build.
+
+Verification tasks
+------------------
+check - Runs all checks.
+checkJetifier - Checks whether Jetifier is needed for the current project
+connectedAndroidTest - Installs and runs instrumentation tests for all flavors on connected devices.
+connectedCheck - Runs all device checks on currently connected devices.
+connectedUiSmokeAndroidTest - Installs and runs the tests for uiSmoke on connected devices.
+deviceAndroidTest - Installs and runs instrumentation tests using all Device Providers.
+deviceCheck - Runs all device checks using Device Providers and Test Servers.
+lint - Runs lint on the default variant.
+lintAdSmoke - Print text output from the corresponding lint report task
+lintBillingSmoke - Print text output from the corresponding lint report task
+lintDebug - Print text output from the corresponding lint report task
+lintFix - Runs lint on the default variant and applies any safe suggestions to the source code.
+lintInternalBilling - Print text output from the corresponding lint report task
+lintRelease - Print text output from the corresponding lint report task
+lintUiSmoke - Print text output from the corresponding lint report task
+lintVitalInternalBilling - Print text output from the corresponding lint report task
+lintVitalRelease - Print text output from the corresponding lint report task
+test - Run unit tests for all variants.
+testUiSmokeUnitTest - Run unit tests for the uiSmoke build.
+updateLintBaseline - Updates the lint baseline using the default variant.
+verifyBillingReleaseConfiguration - Reject an enabled production billing rollout with invalid public configuration.
+verifyInternalBillingConfiguration - Reject an enabled production billing rollout with invalid public configuration.
+
+Other tasks
+-----------
+analyzeAdSmokeDependencies
+analyzeBillingSmokeDependencies
+analyzeDebugDependencies
+analyzeInternalBillingDependencies
+analyzeInternalBillingR8Config
+analyzeReleaseDependencies
+analyzeReleaseR8Config
+analyzeUiSmokeAndroidTestDependencies
+analyzeUiSmokeDependencies
+analyzeUiSmokeUnitTestDependencies
+assembleAdSmoke - Assembles main output for variant adSmoke
+assembleBillingSmoke - Assembles main output for variant billingSmoke
+assembleDebug - Assembles main output for variant debug
+assembleInternalBilling - Assembles main output for variant internalBilling
+assembleRelease - Assembles main output for variant release
+assembleUiSmoke - Assembles main output for variant uiSmoke
+assembleUiSmokeAndroidTest - Assembles main output for variant uiSmokeAndroidTest
+assembleUiSmokeUnitTest - Assembles main output for variant uiSmokeUnitTest
+buildAdSmokePreBundle
+buildBillingSmokePreBundle
+buildDebugPreBundle
+buildInternalBillingPreBundle
+buildReleasePreBundle
+buildUiSmokePreBundle
+bundleAdSmoke - Assembles bundle for variant adSmoke
+bundleAdSmokeClassesToCompileJar
+bundleAdSmokeClassesToRuntimeJar
+bundleAdSmokeResources
+bundleBillingSmoke - Assembles bundle for variant billingSmoke
+bundleBillingSmokeClassesToCompileJar
+bundleBillingSmokeClassesToRuntimeJar
+bundleBillingSmokeResources
+bundleDebug - Assembles bundle for variant debug
+bundleDebugClassesToCompileJar
+bundleDebugClassesToRuntimeJar
+bundleDebugResources
+bundleInternalBilling - Assembles bundle for variant internalBilling
+bundleInternalBillingClassesToCompileJar
+bundleInternalBillingClassesToRuntimeJar
+bundleInternalBillingResources
+bundleRelease - Assembles bundle for variant release
+bundleReleaseClassesToCompileJar
+bundleReleaseClassesToRuntimeJar
+bundleReleaseResources
+bundleUiSmoke - Assembles bundle for variant uiSmoke
+bundleUiSmokeClassesToCompileJar
+bundleUiSmokeClassesToRuntimeJar
+bundleUiSmokeResources
+checkAdSmokeAarMetadata
+checkAdSmokeDuplicateClasses
+checkAdSmokeManifest
+checkBillingSmokeAarMetadata
+checkBillingSmokeDuplicateClasses
+checkBillingSmokeManifest
+checkDebugAarMetadata
+checkDebugDuplicateClasses
+checkDebugManifest
+checkInternalBillingAarMetadata
+checkInternalBillingDuplicateClasses
+checkInternalBillingManifest
+checkReleaseAarMetadata
+checkReleaseDuplicateClasses
+checkReleaseManifest
+checkUiSmokeAarMetadata
+checkUiSmokeAndroidTestAarMetadata
+checkUiSmokeAndroidTestDuplicateClasses
+checkUiSmokeDuplicateClasses
+checkUiSmokeManifest
+collectInternalBillingDependencies
+collectReleaseDependencies
+compileAdSmokeArtProfile
+compileAdSmokeJavaWithJavac
+compileAdSmokeNavigationResources
+compileBillingSmokeArtProfile
+compileBillingSmokeJavaWithJavac
+compileBillingSmokeNavigationResources
+compileDebugArtProfile
+compileDebugJavaWithJavac
+compileDebugNavigationResources
+compileInternalBillingArtProfile
+compileInternalBillingJavaWithJavac
+compileInternalBillingNavigationResources
+compileLint
+compileLintChecks
+compileReleaseArtProfile
+compileReleaseJavaWithJavac
+compileReleaseNavigationResources
+compileUiSmokeAndroidTestJavaWithJavac
+compileUiSmokeAndroidTestNavigationResources
+compileUiSmokeArtProfile
+compileUiSmokeJavaWithJavac
+compileUiSmokeNavigationResources
+compileUiSmokeUnitTestJavaWithJavac
+compressAdSmokeAssets
+compressBillingSmokeAssets
+compressDebugAssets
+compressInternalBillingAssets
+compressReleaseAssets
+compressUiSmokeAndroidTestAssets
+compressUiSmokeAssets
+configureInternalBillingDependencies
+configureReleaseDependencies
+consumeConfigAttr
+convertLinkedResourcesToBinaryInternalBilling
+convertLinkedResourcesToBinaryRelease
+convertShrunkResourcesToBinaryInternalBilling
+convertShrunkResourcesToBinaryRelease
+createAdSmokeApkListingFileRedirect
+createAdSmokeApksFromBundleListingFileRedirect
+createAdSmokeBundleListingFileRedirect
+createAdSmokeCompatibleScreenManifests
+createBillingSmokeApkListingFileRedirect
+createBillingSmokeApksFromBundleListingFileRedirect
+createBillingSmokeBundleListingFileRedirect
+createBillingSmokeCompatibleScreenManifests
+createDebugApkListingFileRedirect
+createDebugApksFromBundleListingFileRedirect
+createDebugBundleListingFileRedirect
+createDebugCompatibleScreenManifests
+createInternalBillingApkListingFileRedirect
+createInternalBillingApksFromBundleListingFileRedirect
+createInternalBillingBundleListingFileRedirect
+createInternalBillingCompatibleScreenManifests
+createMockableJar
+createReleaseApkListingFileRedirect
+createReleaseApksFromBundleListingFileRedirect
+createReleaseBundleListingFileRedirect
+createReleaseCompatibleScreenManifests
+createUiSmokeAndroidTestApkListingFileRedirect
+createUiSmokeApkListingFileRedirect
+createUiSmokeApksFromBundleListingFileRedirect
+createUiSmokeBundleListingFileRedirect
+createUiSmokeCompatibleScreenManifests
+desugarAdSmokeFileDependencies
+desugarBillingSmokeFileDependencies
+desugarDebugFileDependencies
+desugarUiSmokeAndroidTestFileDependencies
+desugarUiSmokeFileDependencies
+dexBuilderAdSmoke
+dexBuilderBillingSmoke
+dexBuilderDebug
+dexBuilderUiSmoke
+dexBuilderUiSmokeAndroidTest
+expandInternalBillingArtProfileWildcards
+expandInternalBillingL8ArtProfileWildcards
+expandReleaseArtProfileWildcards
+expandReleaseL8ArtProfileWildcards
+extractAdSmokeNativeDebugMetadata
+extractAdSmokeNativeSymbolTables
+extractApksForAdSmoke
+extractApksForBillingSmoke
+extractApksForDebug
+extractApksForInternalBilling
+extractApksForRelease
+extractApksForUiSmoke
+extractApksFromBundleForAdSmoke
+extractApksFromBundleForBillingSmoke
+extractApksFromBundleForDebug
+extractApksFromBundleForInternalBilling
+extractApksFromBundleForRelease
+extractApksFromBundleForUiSmoke
+extractBillingSmokeNativeDebugMetadata
+extractBillingSmokeNativeSymbolTables
+extractDebugNativeDebugMetadata
+extractDebugNativeSymbolTables
+extractDeepLinksAdSmoke
+extractDeepLinksBillingSmoke
+extractDeepLinksDebug
+extractDeepLinksInternalBilling
+extractDeepLinksRelease
+extractDeepLinksUiSmoke
+extractInternalBillingNativeDebugMetadata
+extractInternalBillingNativeSymbolTables
+extractInternalBillingVersionControlInfo
+extractProguardFiles
+extractReleaseNativeDebugMetadata
+extractReleaseNativeSymbolTables
+extractReleaseVersionControlInfo
+extractUiSmokeNativeDebugMetadata
+extractUiSmokeNativeSymbolTables
+generateAdSmokeAssets
+generateAdSmokeBuildConfig
+generateAdSmokeFeatureMetadata
+generateAdSmokeFeatureTransitiveDeps
+generateAdSmokeGlobalSynthetics
+generateAdSmokeLintModel
+generateAdSmokeLintReportModel
+generateAdSmokeManifestClass
+generateAdSmokeResources
+generateAdSmokeResValues
+generateAdSmokeSources
+generateBillingSmokeAssets
+generateBillingSmokeBuildConfig
+generateBillingSmokeFeatureMetadata
+generateBillingSmokeFeatureTransitiveDeps
+generateBillingSmokeGlobalSynthetics
+generateBillingSmokeLintModel
+generateBillingSmokeLintReportModel
+generateBillingSmokeManifestClass
+generateBillingSmokeResources
+generateBillingSmokeResValues
+generateBillingSmokeSources
+generateDebugAssets
+generateDebugBuildConfig
+generateDebugFeatureMetadata
+generateDebugFeatureTransitiveDeps
+generateDebugGlobalSynthetics
+generateDebugLintModel
+generateDebugLintReportModel
+generateDebugManifestClass
+generateDebugResources
+generateDebugResValues
+generateDebugSources
+generateInternalBillingAssets
+generateInternalBillingBuildConfig
+generateInternalBillingFeatureMetadata
+generateInternalBillingFeatureTransitiveDeps
+generateInternalBillingLintModel
+generateInternalBillingLintReportModel
+generateInternalBillingLintVitalReportModel
+generateInternalBillingManifestClass
+generateInternalBillingResources
+generateInternalBillingResValues
+generateInternalBillingSources
+generateReleaseAssets
+generateReleaseBuildConfig
+generateReleaseFeatureMetadata
+generateReleaseFeatureTransitiveDeps
+generateReleaseLintModel
+generateReleaseLintReportModel
+generateReleaseLintVitalReportModel
+generateReleaseManifestClass
+generateReleaseResources
+generateReleaseResValues
+generateReleaseSources
+generateUiSmokeAndroidTestAssets
+generateUiSmokeAndroidTestBuildConfig
+generateUiSmokeAndroidTestGlobalSynthetics
+generateUiSmokeAndroidTestLintModel
+generateUiSmokeAndroidTestResources
+generateUiSmokeAndroidTestResValues
+generateUiSmokeAndroidTestSources
+generateUiSmokeAssets
+generateUiSmokeBuildConfig
+generateUiSmokeFeatureMetadata
+generateUiSmokeFeatureTransitiveDeps
+generateUiSmokeGlobalSynthetics
+generateUiSmokeLintModel
+generateUiSmokeLintReportModel
+generateUiSmokeManifestClass
+generateUiSmokeResources
+generateUiSmokeResValues
+generateUiSmokeSources
+generateUiSmokeUnitTestAssets
+generateUiSmokeUnitTestLintModel
+generateUiSmokeUnitTestResources
+generateUiSmokeUnitTestSources
+javaPreCompileAdSmoke
+javaPreCompileBillingSmoke
+javaPreCompileDebug
+javaPreCompileInternalBilling
+javaPreCompileRelease
+javaPreCompileUiSmoke
+javaPreCompileUiSmokeAndroidTest
+javaPreCompileUiSmokeUnitTest
+l8DexDesugarLibAdSmoke
+l8DexDesugarLibBillingSmoke
+l8DexDesugarLibDebug
+l8DexDesugarLibInternalBilling
+l8DexDesugarLibRelease
+l8DexDesugarLibUiSmoke
+lintAnalyzeAdSmoke - Run lint analysis on the adSmoke component
+lintAnalyzeBillingSmoke - Run lint analysis on the billingSmoke component
+lintAnalyzeDebug - Run lint analysis on the debug component
+lintAnalyzeInternalBilling - Run lint analysis on the internalBilling component
+lintAnalyzeRelease - Run lint analysis on the release component
+lintAnalyzeUiSmoke - Run lint analysis on the uiSmoke component
+lintAnalyzeUiSmokeAndroidTest - Run lint analysis on the uiSmokeAndroidTest component
+lintAnalyzeUiSmokeUnitTest - Run lint analysis on the uiSmokeUnitTest component
+lintFixAdSmoke - Fix lint on the adSmoke variant
+lintFixBillingSmoke - Fix lint on the billingSmoke variant
+lintFixDebug - Fix lint on the debug variant
+lintFixInternalBilling - Fix lint on the internalBilling variant
+lintFixRelease - Fix lint on the release variant
+lintFixUiSmoke - Fix lint on the uiSmoke variant
+lintReportAdSmoke - Run lint on the adSmoke variant
+lintReportBillingSmoke - Run lint on the billingSmoke variant
+lintReportDebug - Run lint on the debug variant
+lintReportInternalBilling - Run lint on the internalBilling variant
+lintReportRelease - Run lint on the release variant
+lintReportUiSmoke - Run lint on the uiSmoke variant
+lintVitalAnalyzeInternalBilling - Run lint analysis with only the fatal issues enabled 
+lintVitalAnalyzeRelease - Run lint analysis with only the fatal issues enabled 
+lintVitalReportInternalBilling - Run lint with only the fatal issues enabled on the internalBilling variant
+lintVitalReportRelease - Run lint with only the fatal issues enabled on the release variant
+makeApkFromBundleForAdSmoke
+makeApkFromBundleForBillingSmoke
+makeApkFromBundleForDebug
+makeApkFromBundleForInternalBilling
+makeApkFromBundleForRelease
+makeApkFromBundleForUiSmoke
+mapAdSmokeSourceSetPaths
+mapBillingSmokeSourceSetPaths
+mapDebugSourceSetPaths
+mapInternalBillingSourceSetPaths
+mapReleaseSourceSetPaths
+mapUiSmokeAndroidTestSourceSetPaths
+mapUiSmokeSourceSetPaths
+mergeAdSmokeArtProfile
+mergeAdSmokeAssets
+mergeAdSmokeGeneratedProguardFiles
+mergeAdSmokeJavaResource
+mergeAdSmokeJniLibFolders
+mergeAdSmokeNativeDebugMetadata
+mergeAdSmokeNativeLibs
+mergeAdSmokeResources
+mergeAdSmokeStartupProfile
+mergeBillingSmokeArtProfile
+mergeBillingSmokeAssets
+mergeBillingSmokeGeneratedProguardFiles
+mergeBillingSmokeJavaResource
+mergeBillingSmokeJniLibFolders
+mergeBillingSmokeNativeDebugMetadata
+mergeBillingSmokeNativeLibs
+mergeBillingSmokeResources
+mergeBillingSmokeStartupProfile
+mergeDebugArtProfile
+mergeDebugAssets
+mergeDebugGeneratedProguardFiles
+mergeDebugJavaResource
+mergeDebugJniLibFolders
+mergeDebugNativeDebugMetadata
+mergeDebugNativeLibs
+mergeDebugResources
+mergeDebugStartupProfile
+mergeExtDexAdSmoke
+mergeExtDexBillingSmoke
+mergeExtDexDebug
+mergeExtDexUiSmoke
+mergeExtDexUiSmokeAndroidTest
+mergeInternalBillingArtProfile
+mergeInternalBillingAssets
+mergeInternalBillingGeneratedProguardFiles
+mergeInternalBillingJavaResource
+mergeInternalBillingJniLibFolders
+mergeInternalBillingNativeDebugMetadata
+mergeInternalBillingNativeLibs
+mergeInternalBillingResources
+mergeInternalBillingStartupProfile
+mergeLibDexAdSmoke
+mergeLibDexBillingSmoke
+mergeLibDexDebug
+mergeLibDexUiSmoke
+mergeLibDexUiSmokeAndroidTest
+mergeProjectDexAdSmoke
+mergeProjectDexBillingSmoke
+mergeProjectDexDebug
+mergeProjectDexUiSmoke
+mergeProjectDexUiSmokeAndroidTest
+mergeReleaseArtProfile
+mergeReleaseAssets
+mergeReleaseGeneratedProguardFiles
+mergeReleaseJavaResource
+mergeReleaseJniLibFolders
+mergeReleaseNativeDebugMetadata
+mergeReleaseNativeLibs
+mergeReleaseResources
+mergeReleaseStartupProfile
+mergeUiSmokeAndroidTestAssets
+mergeUiSmokeAndroidTestGeneratedProguardFiles
+mergeUiSmokeAndroidTestJavaResource
+mergeUiSmokeAndroidTestJniLibFolders
+mergeUiSmokeAndroidTestManifest
+mergeUiSmokeAndroidTestNativeLibs
+mergeUiSmokeAndroidTestResources
+mergeUiSmokeArtProfile
+mergeUiSmokeAssets
+mergeUiSmokeGeneratedProguardFiles
+mergeUiSmokeJavaResource
+mergeUiSmokeJniLibFolders
+mergeUiSmokeNativeDebugMetadata
+mergeUiSmokeNativeLibs
+mergeUiSmokeResources
+mergeUiSmokeStartupProfile
+minifyInternalBillingWithR8
+minifyReleaseWithR8
+optimizeInternalBillingResources
+optimizeReleaseResources
+packageAdSmoke
+packageAdSmokeBundle
+packageAdSmokeResources
+packageAdSmokeUniversalApk
+packageBillingSmoke
+packageBillingSmokeBundle
+packageBillingSmokeResources
+packageBillingSmokeUniversalApk
+packageDebug
+packageDebugBundle
+packageDebugResources
+packageDebugUniversalApk
+packageInternalBilling
+packageInternalBillingBundle
+packageInternalBillingResources
+packageInternalBillingUniversalApk
+packageRelease
+packageReleaseBundle
+packageReleaseResources
+packageReleaseUniversalApk
+packageUiSmoke
+packageUiSmokeAndroidTest
+packageUiSmokeBundle
+packageUiSmokeResources
+packageUiSmokeUniversalApk
+parseAdSmokeIntegrityConfig
+parseAdSmokeLocalResources
+parseBillingSmokeIntegrityConfig
+parseBillingSmokeLocalResources
+parseDebugIntegrityConfig
+parseDebugLocalResources
+parseInternalBillingIntegrityConfig
+parseInternalBillingLocalResources
+parseReleaseIntegrityConfig
+parseReleaseLocalResources
+parseUiSmokeIntegrityConfig
+parseUiSmokeLocalResources
+preAdSmokeBuild
+preBillingSmokeBuild
+preBuild
+preDebugBuild
+preInternalBillingBuild
+prepareLintJarForPublish
+preReleaseBuild
+preUiSmokeAndroidTestBuild
+preUiSmokeBuild
+preUiSmokeUnitTestBuild
+processAdSmokeJavaRes
+processAdSmokeMainManifest
+processAdSmokeManifest
+processAdSmokeManifestForPackage
+processAdSmokeNavigationResources
+processAdSmokeResources
+processApplicationManifestAdSmokeForBundle
+processApplicationManifestBillingSmokeForBundle
+processApplicationManifestDebugForBundle
+processApplicationManifestInternalBillingForBundle
+processApplicationManifestReleaseForBundle
+processApplicationManifestUiSmokeForBundle
+processBillingSmokeJavaRes
+processBillingSmokeMainManifest
+processBillingSmokeManifest
+processBillingSmokeManifestForPackage
+processBillingSmokeNavigationResources
+processBillingSmokeResources
+processDebugJavaRes
+processDebugMainManifest
+processDebugManifest
+processDebugManifestForPackage
+processDebugNavigationResources
+processDebugResources
+processInternalBillingJavaRes
+processInternalBillingMainManifest
+processInternalBillingManifest
+processInternalBillingManifestForPackage
+processInternalBillingNavigationResources
+processInternalBillingResources
+processManifestAdSmokeForFeature
+processManifestBillingSmokeForFeature
+processManifestDebugForFeature
+processManifestInternalBillingForFeature
+processManifestReleaseForFeature
+processManifestUiSmokeForFeature
+processReleaseJavaRes
+processReleaseMainManifest
+processReleaseManifest
+processReleaseManifestForPackage
+processReleaseNavigationResources
+processReleaseResources
+processUiSmokeAndroidTestJavaRes
+processUiSmokeAndroidTestManifest
+processUiSmokeAndroidTestNavigationResources
+processUiSmokeAndroidTestResources
+processUiSmokeJavaRes
+processUiSmokeMainManifest
+processUiSmokeManifest
+processUiSmokeManifestForPackage
+processUiSmokeNavigationResources
+processUiSmokeResources
+processUiSmokeUnitTestJavaRes
+produceAdSmokeBundleIdeListingFile
+produceBillingSmokeBundleIdeListingFile
+produceDebugBundleIdeListingFile
+produceInternalBillingBundleIdeListingFile
+produceReleaseBundleIdeListingFile
+produceUiSmokeBundleIdeListingFile
+resolveConfigAttr
+sdkInternalBillingDependencyData
+sdkReleaseDependencyData
+signAdSmokeBundle
+signBillingSmokeBundle
+signDebugBundle
+signingConfigWriterAdSmoke
+signingConfigWriterBillingSmoke
+signingConfigWriterDebug
+signingConfigWriterInternalBilling
+signingConfigWriterRelease
+signingConfigWriterUiSmoke
+signingConfigWriterUiSmokeAndroidTest
+signInternalBillingBundle
+signReleaseBundle
+signUiSmokeBundle
+stripAdSmokeDebugSymbols
+stripBillingSmokeDebugSymbols
+stripDebugDebugSymbols
+stripInternalBillingDebugSymbols
+stripReleaseDebugSymbols
+stripUiSmokeAndroidTestDebugSymbols
+stripUiSmokeDebugSymbols
+updateLintBaselineAdSmoke - Update the lint baseline using the adSmoke variant
+updateLintBaselineBillingSmoke - Update the lint baseline using the billingSmoke variant
+updateLintBaselineDebug - Update the lint baseline using the debug variant
+updateLintBaselineInternalBilling - Update the lint baseline using the internalBilling variant
+updateLintBaselineRelease - Update the lint baseline using the release variant
+updateLintBaselineUiSmoke - Update the lint baseline using the uiSmoke variant
+validateSigningAdSmoke
+validateSigningBillingSmoke
+validateSigningDebug
+validateSigningInternalBilling
+validateSigningRelease
+validateSigningUiSmoke
+validateSigningUiSmokeAndroidTest
+writeAdSmokeApplicationId
+writeAdSmokeAppMetadata
+writeAdSmokeModuleMetadata
+writeAdSmokeSigningConfigVersions
+writeBillingSmokeApplicationId
+writeBillingSmokeAppMetadata
+writeBillingSmokeModuleMetadata
+writeBillingSmokeSigningConfigVersions
+writeDebugApplicationId
+writeDebugAppMetadata
+writeDebugModuleMetadata
+writeDebugSigningConfigVersions
+writeInternalBillingApplicationId
+writeInternalBillingAppMetadata
+writeInternalBillingModuleMetadata
+writeInternalBillingSigningConfigVersions
+writeReleaseApplicationId
+writeReleaseAppMetadata
+writeReleaseModuleMetadata
+writeReleaseSigningConfigVersions
+writeUiSmokeAndroidTestSigningConfigVersions
+writeUiSmokeApplicationId
+writeUiSmokeAppMetadata
+writeUiSmokeModuleMetadata
+writeUiSmokeSigningConfigVersions
+zipApksForAdSmoke
+zipApksForBillingSmoke
+zipApksForDebug
+zipApksForInternalBilling
+zipApksForRelease
+zipApksForUiSmoke
+
+Rules
+-----
+Pattern: clean<TaskName>: Cleans the output files of a task.
+Pattern: build<ConfigurationName>: Assembles the artifacts of a configuration.
+
+[Incubating] Problems report is available at: file:///S:/Money%20Printer/app/frontend/android/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.5.0/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 9s
+1 actionable task: 1 executed
+Configuration cache entry stored.

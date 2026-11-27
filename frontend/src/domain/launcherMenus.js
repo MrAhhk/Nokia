@@ -59,9 +59,10 @@ export const SETTINGS_ITEMS = Object.freeze([
   { id: "display", label: "Display", nativeSetting: "display" },
   { id: "sound", label: "Sound", internalView: "sound" },
   { id: "suggest-report", label: "Suggest & Report", url: "https://insigh.to/b/nokia-launcher" },
+  { id: "report-bug", label: "Report a bug", url: "https://insigh.to/b/nokia-launcher" },
   { id: "keyboard", label: "Keyboard", nativeSetting: "keyboard" },
   { id: "digital-wellbeing", label: "Digital Wellbeing", nativeSetting: "digital-wellbeing" },
-  { id: "review-app", label: "Review on Google Play", appAction: "review" },
+  { id: "review-app", label: "Rate Nokia Launcher", appAction: "review" },
   { id: "share-app", label: "Share with a friend", appAction: "share" },
   {
     id: "privacy",
@@ -98,6 +99,8 @@ export const orderSettingsItems = (items) => {
   };
   move('display', 'font');
   move('billing', 'default-launcher');
+  move('review-app', 'dumb-mode');
+  move('report-bug', 'review-app');
   move('digital-wellbeing');
   move('about');
   return ordered;

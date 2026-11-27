@@ -4,13 +4,14 @@ import { buildCapturePayload, lcdContentKey, skinSignature } from './snapshotPay
 import './startupSnapshot.css';
 
 // Cold-start Home picture. Once resting Home has been idle for a moment, measure the live LCD values (time, date, battery),
-// hide them for a few frames, and ask native to store that clean plate with the measurements. At the next cold start native
+// protect the visible screen with a native copy, hide the live values underneath for a few frames, and store a clean plate.
+// At the next cold start native
 // draws the CURRENT values at the same place, size, font and colour, so the picture matches the real screen. One capture per
 // skin per session; native skips it when its stored picture already matches.
 export const SNAPSHOT_SKIN_KEY = 'nokia-launcher.snapshot-skin';
 export const SNAPSHOT_SETTLE_MS = 2500;
 const PLATE_ATTRIBUTE = 'data-startup-plate';
-const PLATE_MAX_MS = 1500;
+const PLATE_MAX_MS = 1000;
 
 const storage = () => { try { return window.localStorage; } catch { return null; } };
 const readStored = () => { try { return storage()?.getItem(SNAPSHOT_SKIN_KEY) || null; } catch { return null; } };
@@ -19,7 +20,11 @@ const writeStored = value => {
 };
 
 let inFlight = false;
+let themeGeneration = 0;
 let sessionSkin = null;
+// Invalidate JS work before clearing the native owner. A capture waiting for frames
+// must never submit an old-theme plate after the clear request completes.
+export function invalidateThemeCapture() { themeGeneration++; sessionSkin = null; writeStored(null); }
 
 // The stored picture is only compared, cleared or captured against SETTLED Home content (device status and Home notice loaded).
 export const SETTLE_WAIT_MS = 800;
@@ -53,6 +58,7 @@ export function currentSkin(root) {
     lcdContent: lcdContentKey(restingLcdText(root)),
     width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio,
     corners: cornerRadii(),
+    themeRevision: d.themeRevision, wallpaper: d.miniscreenTheme, iconSet: d.iconSet, iconColor: d.iconColor,
   });
 }
 
@@ -121,29 +127,47 @@ function clearIfStale(skin) {
 }
 
 async function capture(root, lcd, skin) {
+  const generation = themeGeneration;
   const { texts, battery } = measure(lcd);
   const payload = buildCapturePayload({ skin, texts, battery, dpr: window.devicePixelRatio });
   if (!payload) return;
   inFlight = true;
-  root.setAttribute(PLATE_ATTRIBUTE, '');
-  const restore = setTimeout(() => root.removeAttribute(PLATE_ATTRIBUTE), PLATE_MAX_MS);
+  let covered = false, restore, interrupted = false;
+  const onVisibility = () => {
+    if (document.visibilityState === 'visible') return;
+    interrupted = true;
+    root.removeAttribute(PLATE_ATTRIBUTE);
+  };
+  document.addEventListener('visibilitychange', onVisibility);
   try {
+    // Never blank visible glyphs while preparing a startup plate. Only native
+    // pixels which have already drawn may protect this live capture.
+    covered = await updateStartupSnapshot({ mode: 'cover' }) === 'capture-covered';
+    if (!covered || interrupted || generation !== themeGeneration || currentSkin(root) !== skin
+        || root.querySelector('.lcd-screen.lcd-home') !== lcd || document.visibilityState !== 'visible') return;
+    root.setAttribute(PLATE_ATTRIBUTE, '');
+    restore = setTimeout(() => root.removeAttribute(PLATE_ATTRIBUTE), PLATE_MAX_MS);
     await frames(3);
-    const outcome = await updateStartupSnapshot(payload);
-    if (outcome === 'copied' || outcome === 'current') { sessionSkin = skin; writeStored(skin); }
+    if (interrupted || generation !== themeGeneration || currentSkin(root) !== skin || root.querySelector('.lcd-screen.lcd-home') !== lcd) return;
+    const outcome = await updateStartupSnapshot({ ...payload, source: 'webview' });
+    if (generation === themeGeneration && (outcome === 'copied' || outcome === 'current')) { sessionSkin = skin; writeStored(skin); }
   } finally {
     clearTimeout(restore);
+    document.removeEventListener('visibilitychange', onVisibility);
     root.removeAttribute(PLATE_ATTRIBUTE);
+    // Native waits for this restored document to draw before removing its copy.
+    if (covered) await updateStartupSnapshot({ mode: 'uncover' });
     inFlight = false;
   }
 }
 
 /** Under the startup picture the user cannot see the page, so the plate can be taken without any visible change. */
 export async function captureCovered({ waitForSettle = true } = {}) {
+  const generation = themeGeneration;
   if (inFlight) return false;
   const root = document.querySelector('.nokia-launcher');
   const lcd = root?.querySelector('.lcd-screen.lcd-home');
-  if (!root || !lcd || root.dataset.guide) return false;
+  if (!root || !lcd || root.dataset.guide || root.dataset.themeReady === 'false' || root.dataset.themePreview === 'true') return false;
   if (!homeSettledNow) {
     if (!waitForSettle) return false;
     let timer;
@@ -155,6 +179,7 @@ export async function captureCovered({ waitForSettle = true } = {}) {
   inFlight = true;
   try {
     const status = await updateStartupSnapshot({ mode: 'status', skin });
+    if (generation !== themeGeneration) return false;
     if (status === 'covered-current') { sessionSkin = skin; writeStored(skin); return false; }
     if (status !== 'covered-stale') return false;
     const { texts, battery } = measure(lcd);
@@ -163,37 +188,38 @@ export async function captureCovered({ waitForSettle = true } = {}) {
     root.setAttribute(PLATE_ATTRIBUTE, '');
     try {
       await frames(3);
+      if (generation !== themeGeneration || currentSkin(root) !== skin || root.querySelector('.lcd-screen.lcd-home') !== lcd) return false;
       const outcome = await updateStartupSnapshot({ ...payload, source: 'webview' });
-      if (outcome === 'copied') { sessionSkin = skin; writeStored(skin); return true; }
+      if (generation === themeGeneration && outcome === 'copied') { sessionSkin = skin; writeStored(skin); return true; }
       return false;
     } finally { root.removeAttribute(PLATE_ATTRIBUTE); }
   } finally { inFlight = false; }
 }
 
-export default function useStartupSnapshot(onHome, skinKey, homeSettled) {
+export default function useStartupSnapshot(onHome, skinKey, homeSettled, themePreview = false) {
   useEffect(() => {
     if (homeSettled === true && !homeSettledNow) { homeSettledNow = true; resolveSettled(); }
   }, [homeSettled]);
 
   useEffect(() => {
-    if (!isNativeLauncher() || homeSettled !== true) return;
+    if (themePreview || !isNativeLauncher() || homeSettled !== true) return;
     clearIfStale(currentSkin(document.querySelector('.nokia-launcher')));
-  }, [skinKey, homeSettled]);
+  }, [skinKey, homeSettled, themePreview]);
 
   useEffect(() => {
-    if (!onHome || !isNativeLauncher() || homeSettled !== true) return undefined;
+    if (themePreview || !onHome || !isNativeLauncher() || homeSettled !== true) return undefined;
     clearIfStale(currentSkin(document.querySelector('.nokia-launcher')));
     const timer = setTimeout(() => {
       if (inFlight || document.visibilityState !== 'visible') return;
       const root = document.querySelector('.nokia-launcher');
       const lcd = root?.querySelector('.lcd-screen.lcd-home');
-      if (!root || !lcd || root.dataset.guide || root.querySelector('[data-pressed="true"]')) return;
+      if (!root || !lcd || root.dataset.guide || root.dataset.themeReady === 'false' || root.dataset.themePreview === 'true' || root.querySelector('[data-pressed="true"]')) return;
       const skin = currentSkin(root);
       if (!skin || skin === sessionSkin) return;
       capture(root, lcd, skin).catch(() => {});
     }, SNAPSHOT_SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [onHome, skinKey, homeSettled]);
+  }, [onHome, skinKey, homeSettled, themePreview]);
 }
 
 /** Test-only reset of the per-session memo. */

@@ -3,7 +3,7 @@
   src: url('./fonts/VT323-Regular.ttf') format('truetype');
   font-style: normal;
   font-weight: 400;
-  font-display: swap;
+  font-display: block;
   /* VT323's glyphs occupy less of the em than the original UI fonts.
    * Enlarge the real font's metrics, preserving each screen's existing CSS size. */
   size-adjust: 133%;

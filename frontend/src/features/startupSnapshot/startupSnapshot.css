@@ -1,4 +1,4 @@
-/* Clean-plate capture frame only (a few frames, once per skin): live LCD values are hidden so native can draw the current
+/* Only under an acknowledged native cover (a few frames, once per skin): live LCD values are hidden so native can draw the current
  * ones at the next cold start. Text keeps its box and background (glyphs only); fills and badges are hidden. */
 .nokia-launcher[data-startup-plate] :is(.lcd-time > span, .lcd-date) {
   color: transparent !important;

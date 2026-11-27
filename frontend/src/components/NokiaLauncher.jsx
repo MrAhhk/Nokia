@@ -1,6 +1,18 @@
 import { lazy, Suspense, useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from "react";
 import useWeekCheckIn from "@/features/checkIn/useWeekCheckIn";
-import { hasPaidAccess } from "@/features/checkIn/checkInState";
+import { hasPaidAccess, markCheckInDelight, markCheckInEngaged, isCheckInEngaged } from "@/features/checkIn/checkInState";
+import {
+  shouldShowMuscleTip,
+  recordMuscleTipUse,
+  shouldShowEndowmentNudge,
+  dismissEndowmentNudge,
+  recordCalmHomeWake,
+  recordCalmDumbSession,
+  getWeeklyCalmDigest,
+  dismissWeeklyCalmDigest,
+} from "@/features/retention/retentionState";
+import EndowmentNotice from "@/features/retention/EndowmentNotice";
+import WeeklyCalmDigest from "@/features/retention/WeeklyCalmDigest";
 import Screen from "./Screen";
 import useDumbMode from "@/features/dumbMode/useDumbMode";
 import { olderDumbModeSnapshot } from '@/features/dumbMode/snapshot';
@@ -8,6 +20,7 @@ import HomeDumbModeLock from '@/features/dumbMode/HomeDumbModeLock';
 import { sortAlphabetically } from '@/domain/alphabetIndex';
 import { isDumbModeBlocked, visibleDumbModeApps, dumbModeSettingLabel } from "@/features/dumbMode/dumbModeVisibility";
 import CustomizationFeature from "@/features/customization/CustomizationFeature";
+import { useMiniscreenTheme } from '@/features/customization/ThemeProvider';
 import PhoneNameFeature from "@/features/customization/PhoneNameFeature";
 import FontFeature from "@/features/customization/FontFeature";
 import { loadKeyboardColor, saveKeyboardColor } from '@/features/customization/keyboardColorStorage';
@@ -20,6 +33,7 @@ import { selectAdsEligible } from '@/features/billing/billingContract';
 import useAdFreePass from '@/features/ads/useAdFreePass';
 import useHomeReturnAds from '@/features/ads/useHomeReturnAds';
 import useFullScreenAdsAllowed from '@/features/ads/useFullScreenAdsAllowed';
+import useQuietDayPrompt from '@/features/ads/useQuietDayPrompt';
 import BillingUiBoundary from '@/features/billing/BillingUiBoundary';
 import { loadAppearance, saveAppearance } from "@/features/customization/appearanceStorage";
 import CameraFeature from "@/features/camera/CameraFeature";
@@ -112,12 +126,14 @@ import "./AgedHardwareTheme.css";
 import "./ReferenceHardware.css";
 import "@/features/customization/customization.css";
 import "@/features/customization/sidephone.css";
+import "@/features/retention/retention.css";
 import "./CalmMiniscreen.css";
 
 // How long (ms) of inactivity before the pending char is auto-committed
 const MULTI_TAP_DELAY = 250;
 const WeekCheckIn = lazy(() => import("@/features/checkIn/WeekCheckIn"));
 const BillingPaywall = lazy(() => import('@/features/billing/BillingPaywall'));
+const QuietDayPrompt = lazy(() => import('@/features/ads/QuietDayPrompt'));
 let dumbModeFeatureModule;
 const loadDumbModeFeature = () => {
   dumbModeFeatureModule ||= import("@/features/dumbMode/DumbModeFeature").catch((error) => {
@@ -130,6 +146,7 @@ const safeLocalStorage = () => { try { return window.localStorage; } catch { ret
 const HOME_APP_TARGETS = HOME_FOCUS_TARGETS.filter((target) => !["clock", "search", "dumb-mode"].includes(target));
 
 const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
+  const miniscreenTheme = useMiniscreenTheme();
   const billing = useBilling();
   const [adPrivacyRequired, setAdPrivacyRequired] = useState(false);
   const billingFeatureRef = useRef(null);
@@ -165,15 +182,36 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   const [quickDumbBusy, setQuickDumbBusy] = useState(false);
   const [quickDumbError, setQuickDumbError] = useState('');
   const blockedNoticeTimer = useRef(null);
-  const quickDumbWorking = useRef(false), previousDumbActive = useRef(null), launcherAlive = useRef(true);
+  const quickDumbWorking = useRef(false), previousDumbActive = useRef(null), previousCompletedSessions = useRef(null), launcherAlive = useRef(true);
+  const [showMuscleTip, setShowMuscleTip] = useState(() => shouldShowMuscleTip(safeLocalStorage()));
+  const [retentionTick, setRetentionTick] = useState(0);
+  const bumpMuscleTip = useCallback(() => {
+    setShowMuscleTip(recordMuscleTipUse(safeLocalStorage()));
+  }, []);
   useEffect(() => { launcherAlive.current = true; return () => { launcherAlive.current = false; }; }, []);
+  useEffect(() => {
+    recordCalmHomeWake(safeLocalStorage());
+    const onWake = () => {
+      if (document.visibilityState === 'visible') recordCalmHomeWake(safeLocalStorage());
+    };
+    document.addEventListener('visibilitychange', onWake);
+    return () => document.removeEventListener('visibilitychange', onWake);
+  }, []);
   useEffect(() => {
     if (dumbMode.state === 'LOADING' || dumbMode.revision < 0) return;
     if (previousDumbActive.current !== null && previousDumbActive.current !== dumbMode.active) {
       setLockTransition({ id: dumbMode.revision, direction: dumbMode.active ? 'closing' : 'opening' });
     }
     previousDumbActive.current = dumbMode.active;
-  }, [dumbMode.active, dumbMode.revision, dumbMode.state]);
+    const completed = Number.isFinite(dumbMode.completedSessions) ? dumbMode.completedSessions : 0;
+    if (previousCompletedSessions.current !== null && completed > previousCompletedSessions.current) {
+      const store = safeLocalStorage();
+      markCheckInDelight(store);
+      recordCalmDumbSession(store);
+      setRetentionTick((v) => v + 1);
+    }
+    previousCompletedSessions.current = completed;
+  }, [dumbMode.active, dumbMode.completedSessions, dumbMode.revision, dumbMode.state]);
   const finishLockTransition = useCallback(() => setLockTransition(null), []);
   const apps = useMemo(() => visibleDumbModeApps(installedApps, dumbMode), [installedApps, dumbMode]);
   const dumbModeFeatureRef = useRef(null);
@@ -634,14 +672,6 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     setSavedPins(next);
   }, [homePins, savedPins, installedApps, dumbMode.state]);
 
-  // The cold-start picture is refreshed when anything that decides the resting Home LCD changes: skin, which Home notice shows
-  // (same conditions as the homeNotice prop), the carrier name and the shortcut ids. Never the clock, battery or focus.
-  const startupHomeNotice = accessibilityNotice ? "accessibility" : defaultLauncherNoticeVisible ? "default-launcher"
-    : handoffVisible ? "dumb-handoff" : "";
-  useStartupSnapshot(currentView === "home" && !onboarding.active, [
-    appearance, phoneName, font, keyboardColor, startupHomeNotice, deviceStatus?.carrierName || "", homeShortcuts.map((item) => `${item.state}:${item.label}`).join(","),
-  ].join("|"), deviceStatus !== null && dumbMode.state !== "LOADING" && dumbMode.state !== "ERROR");
-
   const drawerApps = useMemo(() => orderDrawerApps(apps), [apps]);
 
   const pinPickerItems = useMemo(() => {
@@ -823,11 +853,46 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   }, [clearPending, setOnboardingChoosing]);
 
   const adFreePass = useAdFreePass();
+  // Confirmed-free flag (never true for paid/lifetime/subscription/legacy-gift users).
+  const confirmedFreeUser = selectAdsEligible(billing?.billingView);
   // A rewarded 1-day pass suppresses every placement, like a purchase; native enforces it too.
-  const adsEligible = selectAdsEligible(billing?.billingView) && !adFreePass.active;
-  const fullScreenAdsEnabled = adsEligible && !onboardingActive && !dumbMode?.active;
-  useHomeReturnAds(currentView, fullScreenAdsEnabled);
+  const adsEligible = confirmedFreeUser && !adFreePass.active;
+  const homeAdsEligible = adsEligible && currentView === "home" && !onboardingActive && !dumbMode?.active
+    && !weekCheckInVisible && !handoffVisible && !dialActive && !dialNumber && !searchActive;
+  const { visible: quietDayVisible, dismiss: dismissQuietDay } = useQuietDayPrompt(homeAdsEligible);
+  const fullScreenAdsEnabled = homeAdsEligible && !quietDayVisible;
+  useHomeReturnAds(dialActive || dialNumber ? "dial" : currentView, fullScreenAdsEnabled);
   useFullScreenAdsAllowed(fullScreenAdsEnabled);
+  const quietDayRef = useRef(null);
+
+  const calmNoticeEligible = currentView === "home" && !onboarding.active && !accessibilityNotice
+    && !defaultLauncherNoticeVisible && !handoffVisible && !homeSetupAttempted
+    && !weekCheckInVisible && !quietDayVisible
+    && dumbMode.state !== "LOADING" && dumbMode.state !== "ERROR"
+    && !searchActive && !dialActive && !dialNumber;
+  const customizedTheme = miniscreenTheme.committed.wallpaperId !== "default" || miniscreenTheme.committed.iconSet !== "default";
+  const weeklyDigest = useMemo(() => {
+    void retentionTick;
+    return getWeeklyCalmDigest(safeLocalStorage(), currentTime, { eligible: calmNoticeEligible });
+  }, [calmNoticeEligible, currentTime, retentionTick]);
+  const endowmentVisible = useMemo(() => {
+    void retentionTick;
+    return !weeklyDigest && shouldShowEndowmentNudge(safeLocalStorage(), currentTime.getTime(), {
+      customizedTheme,
+      customizedPins: Boolean(savedPins),
+      eligible: calmNoticeEligible,
+    });
+  }, [weeklyDigest, calmNoticeEligible, currentTime, customizedTheme, savedPins, retentionTick]);
+  const muscleTipVisible = showMuscleTip && calmNoticeEligible && !weeklyDigest && !endowmentVisible;
+
+  // The cold-start picture is refreshed when anything that decides the resting Home LCD changes: skin, which Home notice shows
+  // (same conditions as the homeNotice prop), the carrier name and the shortcut ids. Never the clock, battery or focus.
+  const startupHomeNotice = accessibilityNotice ? "accessibility" : defaultLauncherNoticeVisible ? "default-launcher"
+    : handoffVisible ? "dumb-handoff" : weeklyDigest ? `digest-${weeklyDigest.windowKey}`
+    : endowmentVisible ? "endowment" : muscleTipVisible ? "muscle-tip" : "";
+  useStartupSnapshot(currentView === "home" && !onboarding.active, [
+    appearance, phoneName, font, keyboardColor, miniscreenTheme.committed.revision, miniscreenTheme.committed.wallpaperId, miniscreenTheme.committed.iconSet, miniscreenTheme.committed.colorMode, startupHomeNotice, deviceStatus?.carrierName || "", homeShortcuts.map((item) => `${item.state}:${item.label}`).join(","),
+  ].join("|"), miniscreenTheme.ready && deviceStatus !== null && dumbMode.state !== "LOADING" && dumbMode.state !== "ERROR", miniscreenTheme.previewing);
 
   useEffect(() => {
     window.addEventListener("nokia-home-request", restoreHome);
@@ -1104,8 +1169,9 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       }
       return;
     }
+    if (currentView === "menu" && searchActiveRef.current) bumpMuscleTip();
     launchInstalledApp(app).catch((err) => console.error("Error launching app:", err));
-  }, [currentView, apps, installedApps, dumbMode, openDumbMode, clearPending, openPreferredPhone, onboardingActive, onboardingChoosing, nextOnboardingStep, pinSlot, updatePin]);
+  }, [currentView, apps, installedApps, dumbMode, openDumbMode, clearPending, openPreferredPhone, onboardingActive, onboardingChoosing, nextOnboardingStep, pinSlot, updatePin, bumpMuscleTip]);
 
   const openPinPicker = useCallback((slot) => {
     triggerHaptic(65);
@@ -1194,7 +1260,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     }
 
     const request = action.type === "app-action"
-      ? (action.action === "review" ? openAppReview() : shareLauncherApp())
+      ? (action.action === "review" ? (markCheckInEngaged(safeLocalStorage()), openAppReview()) : shareLauncherApp())
       : action.type === "web-url"
       ? openWebUrl(action.url)
       : openSystemSetting(action.setting);
@@ -1224,6 +1290,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
 
   // Speed dial owns its rules; the controller only routes the result.
   const handleSpeedDial = useCallback((digit) => {
+    bumpMuscleTip();
     const outcome = resolveSpeedDial(speedDial, digit);
     if (!outcome) return;
     if (outcome.type === "call") { triggerHaptic(65); handleMakeCall(outcome.contact.number); return; }
@@ -1234,7 +1301,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     }
     setSpeedDialEntry({ promptKey: outcome.key, returnView: "home" });
     setCurrentView("speed-dial");
-  }, [speedDial, handleMakeCall]);
+  }, [speedDial, handleMakeCall, bumpMuscleTip]);
 
   const assignSpeedDial = useCallback((key, contact) => {
     const next = assignContact(speedDial, key, contact);
@@ -1523,7 +1590,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   }, [searchActive, clearPending]);
 
   // ── Main keypad dispatcher ─────────────────────────────────────────────────
-  const dumbShortcutEnabled = currentView === 'home' && !dialActive && !dialNumber && !searchActive && !onboardingActive && !weekCheckInVisible;
+  const dumbShortcutEnabled = currentView === 'home' && !dialActive && !dialNumber && !searchActive && !onboardingActive && !weekCheckInVisible && !quietDayVisible;
   const quickDumbMode = useCallback(async () => {
     if (!dumbShortcutEnabled || quickDumbWorking.current || dumbMode.state === 'LOADING') return;
     if (dumbMode.active || dumbMode.storageUnavailableBlock) { openDumbMode(); return; }
@@ -1531,13 +1598,14 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
     quickDumbWorking.current = true; setQuickDumbBusy(true); setQuickDumbError('');
     try {
       const next = await activateDumbMode({ reuseSaved: true, expectedRevision: dumbMode.revision });
+      bumpMuscleTip();
       if (launcherAlive.current) acceptDumbMode(next);
     } catch (_) {
       if (launcherAlive.current) setQuickDumbError('Could not turn on. Tap the lock to check settings.');
     } finally {
       quickDumbWorking.current = false; if (launcherAlive.current) setQuickDumbBusy(false);
     }
-  }, [dumbShortcutEnabled, dumbMode, openDumbMode, acceptDumbMode]);
+  }, [dumbShortcutEnabled, dumbMode, openDumbMode, acceptDumbMode, bumpMuscleTip]);
 
   const handleKeypadPress = useCallback(
     (key) => {
@@ -1553,6 +1621,10 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
           const step = [KEY_INTENTS.UP, KEY_INTENTS.LEFT].includes(key) ? -1 : 1;
           controls[(Math.max(0, controls.indexOf(document.activeElement)) + step + controls.length) % controls.length]?.focus();
         } else if ([KEY_INTENTS.BACK, KEY_INTENTS.SOFT_RIGHT, KEY_INTENTS.END, KEY_INTENTS.HOME].includes(key)) appOptions.querySelector('[data-app-options-cancel]')?.click();
+        return;
+      }
+      if (quietDayVisible) {
+        quietDayRef.current?.handleKey(key);
         return;
       }
       if (weekCheckInVisible) {
@@ -1746,6 +1818,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
       returnHome,
       onboardingActive, onboardingChoosing, setOnboardingChoosing,
       weekCheckInVisible, dismissWeekCheckIn,
+      quietDayVisible,
       handleSpeedDial,
     ]
   );
@@ -1758,12 +1831,12 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
   }, []);
 
   // Holds (Centre pin picker, speed dial) exist only on resting Home, never during number entry.
-  const homeHoldEnabled = currentView === "home" && !onboarding.active && !weekCheckInVisible && !dialActive && !dialNumber && !searchActive;
+  const homeHoldEnabled = currentView === "home" && !onboarding.active && !weekCheckInVisible && !quietDayVisible && !dialActive && !dialNumber && !searchActive;
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <NokiaFrame appearance={appearance} phoneName={phoneName} font={font} keyboardColor={keyboardColor} guideId={onboarding.active ? onboarding.step.id : undefined} onKeypadPress={stableKeypadPress} dumbModeShortcutEnabled={dumbShortcutEnabled} holdSelectEnabled={homeHoldEnabled} speedDialEnabled={homeHoldEnabled}>
-        <div className="h-full w-full min-h-0" inert={(onboarding.active && !onboarding.choosing) || weekCheckInVisible ? true : undefined}>
+        <div className="h-full w-full min-h-0" inert={(onboarding.active && !onboarding.choosing) || weekCheckInVisible || quietDayVisible ? true : undefined}>
         {currentView === 'billing' && billing ? (
           <BillingUiBoundary fallback={<section className="lcd-screen"><p>Payments could not open.</p><button onClick={() => setCurrentView('settings')}>Back to Settings</button></section>}>
           <Suspense fallback={<section className="lcd-screen"><p>Loading payments…</p><button onClick={() => setCurrentView('settings')}>Back to Settings</button></section>}>
@@ -1778,6 +1851,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
         ) : currentView === "customization" ? (
           <CustomizationFeature ref={customizationFeatureRef} appearance={appearance} currentTime={currentTime}
             keyboardColor={keyboardColor} onKeyboardColorChange={changeKeyboardColor}
+            adGated={confirmedFreeUser} onOpenRemoveAds={billing ? () => setCurrentView("billing") : undefined}
             onChange={changeAppearance} onExit={() => setCurrentView("settings")} />
         ) : currentView === "camera" ? (
           <CameraFeature
@@ -1828,12 +1902,42 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
         ) : <Screen
           currentView={currentView}
           homeDumbLock={<HomeDumbModeLock snapshot={dumbMode} onOpen={openDumbMode} selected={HOME_FOCUS_TARGETS[selectedIndex] === 'dumb-mode'} transition={lockTransition} onTransitionDone={finishLockTransition} busy={quickDumbBusy} error={quickDumbError} />}
+          muscleTip={muscleTipVisible ? "Tip: Menu + 2–9 search · Hold 2–9 Speed Dial" : null}
           onListJump={setSelectedIndex}
           homeNotice={accessibilityNotice ?
             <AccessibilityHomeNotice onDismiss={() => setAccessibilityNotice(false)} /> : defaultLauncherNoticeVisible ?
             <DefaultLauncherNotice onDismiss={() => setHomeNoticeDismissed(true)} onSetup={() => setHomeSetupAttempted(true)} /> :
             handoffVisible ?
-            <DumbModeHandoffNotice onStart={() => { onboarding.acknowledgeHandoff(); setHandoffDismissed(true); openDumbMode(); }} onDismiss={() => { onboarding.acknowledgeHandoff(); setHandoffDismissed(true); }} /> : null}
+            <DumbModeHandoffNotice onStart={() => { onboarding.acknowledgeHandoff(); setHandoffDismissed(true); openDumbMode(); }} onDismiss={() => { onboarding.acknowledgeHandoff(); setHandoffDismissed(true); }} /> :
+            weeklyDigest ?
+            <WeeklyCalmDigest
+              digest={weeklyDigest}
+              showRateCta={!isCheckInEngaged(safeLocalStorage())}
+              onRate={() => {
+                const store = safeLocalStorage();
+                markCheckInEngaged(store);
+                dismissWeeklyCalmDigest(store, weeklyDigest.windowKey, currentTime);
+                setRetentionTick((v) => v + 1);
+                openAppReview().catch((error) => console.error("Unable to open review:", error));
+              }}
+              onDismiss={() => {
+                dismissWeeklyCalmDigest(safeLocalStorage(), weeklyDigest.windowKey, currentTime);
+                setRetentionTick((v) => v + 1);
+              }}
+            /> :
+            endowmentVisible ?
+            <EndowmentNotice
+              onCustomize={() => {
+                dismissEndowmentNudge(safeLocalStorage());
+                setRetentionTick((v) => v + 1);
+                setSettingsReturnView("home");
+                setCurrentView("customization");
+              }}
+              onDismiss={() => {
+                dismissEndowmentNudge(safeLocalStorage());
+                setRetentionTick((v) => v + 1);
+              }}
+            /> : null}
           menuItems={visibleMenuItems}
           selectedIndex={selectedIndex}
           selectedHomeTarget={currentView === "home" ? HOME_FOCUS_TARGETS[selectedIndex] : null}
@@ -1874,6 +1978,7 @@ const NokiaLauncher = ({ apps: installedApps, onDrawerOpen }) => {
         />}
         </div>
         {/* Overlay, never a replacement: Home stays mounted, so showing or answering it costs no Home rebuild. */}
+        {quietDayVisible && <Suspense fallback={null}><QuietDayPrompt ref={quietDayRef} onClose={dismissQuietDay} onOpenBilling={() => setCurrentView("billing")} /></Suspense>}
         {weekCheckInVisible && <Suspense fallback={null}><WeekCheckIn ref={checkInRef} onClose={dismissWeekCheckIn} onEngaged={engageWeekCheckIn} final={weekCheckInFinal} /></Suspense>}
         {onboarding.active && <OnboardingGuide ref={onboardingGuideRef} tour={onboarding} toneSetup={toneSetup} onToneSetup={acceptToneSetup}
           onChoose={() => { handleAppLongPress({ id: "messages" }); onboarding.setChoosing(true); }}

@@ -1,6 +1,12 @@
 import { buildCapturePayload, lcdContentKey, liveText, opaqueColor, resolveFont, skinSignature } from './snapshotPayload';
 
 const base = { appearance: 'nokia', font: 'vt323', keyboardColor: 'black', nativeDisplay: 'true', cornerStyle: '', wordmark: 'NOKIA', width: 360, height: 800, dpr: 3 };
+test('wallpaper revisions and icon styles invalidate the native plate identity', () => {
+  const original = skinSignature(base);
+  expect(skinSignature({...base,themeRevision:'new-crop'})).not.toBe(original);
+  expect(skinSignature({...base,iconSet:'s60'})).not.toBe(original);
+  expect(skinSignature({...base,iconColor:'original'})).not.toBe(original);
+});
 const VT = { family: 'VT323', path: '/static/media/VT323-Regular.1d510e1cfdc4e09bf2b2.ttf', sizeAdjust: '133%' };
 const INTER = { family: 'Inter', path: '/static/media/inter-latin-600-normal.69a8d1d4.woff2', sizeAdjust: '' };
 const time = { kind: 'time', familyList: 'VT323, "Courier New", monospace', faces: [VT, INTER], fontSize: '20.52px', fontWeight: '400', letterSpacing: 'normal', color: 'rgb(124, 126, 18)', align: 'center', box: { left: 230, top: 252, width: 30, height: 25 } };

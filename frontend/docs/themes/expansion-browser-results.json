@@ -1,0 +1,36 @@
+{
+  "choices": 314,
+  "lcd": 3,
+  "nokia": 125,
+  "nature": 186,
+  "appliedEveryChoice": true,
+  "lcdPersistedAfterReload": true,
+  "rapidPreviewCanceled": true,
+  "pageErrors": [],
+  "compactTabs": {
+    "scroll": 327,
+    "width": 327,
+    "buttons": [
+      {
+        "label": "Default",
+        "width": 63.0625
+      },
+      {
+        "label": "Classic LCD",
+        "width": 63.0625
+      },
+      {
+        "label": "Nokia originals",
+        "width": 63.078125
+      },
+      {
+        "label": "Nature",
+        "width": 63.0625
+      },
+      {
+        "label": "My photo",
+        "width": 63.0625
+      }
+    ]
+  }
+}

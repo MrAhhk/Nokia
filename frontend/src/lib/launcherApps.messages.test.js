@@ -80,5 +80,8 @@ test("notification status reads only package identity and counts", () => {
   expect(source).toContain("getActiveNotifications()");
   expect(source).toContain("sbn.getPackageName()");
   expect(source).toContain("onNotificationCountsChanged");
-  expect(source).not.toMatch(/getNotification\(|getKey\(|\.extras|RemoteInput|PendingIntent|Conversation|ImageLoader|snippet|EXTRA_TEXT/);
+  // A notification's opaque key is needed only to dismiss a blocked app's
+  // notification. It is not message content and is never published to JS.
+  const withoutLocalDismissal = source.replace('cancelNotification(item.getKey())', 'cancelNotification(blockedNotificationKey)');
+  expect(withoutLocalDismissal).not.toMatch(/getNotification\(|getKey\(|\.extras|RemoteInput|PendingIntent|Conversation|ImageLoader|snippet|EXTRA_TEXT/);
 });

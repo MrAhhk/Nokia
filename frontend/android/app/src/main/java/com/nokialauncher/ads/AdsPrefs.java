@@ -4,11 +4,12 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 /** Small per-device ad state that must survive the process: no user data, only counters and sizes. */
-final class AdsPrefs {
+public final class AdsPrefs {
     private static final String FILE = "nokia_ads";
     private static final String KEY_FREE_LAST_SESSION = "free_last_session";
     private static final String KEY_BANNER_W = "banner_slot_w";
     private static final String KEY_BANNER_H = "banner_slot_h";
+    private static final String KEY_HOME_RETURNS = "home_returns";
 
     private AdsPrefs() { }
 
@@ -17,9 +18,9 @@ final class AdsPrefs {
     }
 
     /** The last confirmed session was free (ads allowed). Gates every request made before billing is known. */
-    static boolean freeLastSession(Context context) { return get(context).getBoolean(KEY_FREE_LAST_SESSION, false); }
+    public static boolean freeLastSession(Context context) { return get(context).getBoolean(KEY_FREE_LAST_SESSION, false); }
 
-    static void setFreeLastSession(Context context, boolean free) {
+    public static void setFreeLastSession(Context context, boolean free) {
         get(context).edit().putBoolean(KEY_FREE_LAST_SESSION, free).apply();
     }
 
@@ -45,5 +46,14 @@ final class AdsPrefs {
 
     static void setBannerSlot(Context context, int width, int height) {
         get(context).edit().putInt(KEY_BANNER_W, width).putInt(KEY_BANNER_H, height).apply();
+    }
+
+    /** Persisted Home-return interstitial cadence count so OEM process kills do not reset progress. */
+    static int homeReturns(Context context) {
+        return Math.max(0, get(context).getInt(KEY_HOME_RETURNS, 0));
+    }
+
+    static void setHomeReturns(Context context, int count) {
+        get(context).edit().putInt(KEY_HOME_RETURNS, Math.max(0, count)).apply();
     }
 }

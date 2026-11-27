@@ -1,0 +1,177 @@
+
+> frontend@1.3.0 test
+> craco test --watchAll=false --runInBand
+
+PASS src/startupSafety.test.js
+PASS src/components/NokiaLauncher.communication.test.jsx
+PASS src/features/billing/billingContract.test.js
+PASS src/features/startupSnapshot/revealWhenPainted.test.js
+FakeTimers: clearTimeout was invoked to clear a native timer instead of one created by this library.
+To automatically clean-up native timers, use `shouldClearNativeTimers`.
+PASS src/components/NokiaLauncher.homePins.test.jsx
+PASS src/components/NokiaLauncher.dumbMode.test.jsx
+PASS src/features/onboarding/onboarding.test.jsx
+PASS src/features/customization/themeRegression.test.jsx
+PASS src/features/billing/BillingBootstrap.test.jsx
+PASS src/features/billing/BillingPaywall.test.jsx
+PASS src/components/NokiaLauncher.keyGrammar.test.jsx
+PASS src/features/checkIn/checkIn.integration.test.jsx
+PASS src/features/startupSnapshot/revealWhenPainted.covered.test.js
+PASS src/features/dumbMode/DumbModeFeature.test.jsx
+FakeTimers: clearTimeout was invoked to clear a native timer instead of one created by this library.
+To automatically clean-up native timers, use `shouldClearNativeTimers`.
+PASS src/components/NokiaLauncher.speedDial.test.jsx
+PASS src/components/Keypad.performance.test.jsx
+PASS src/components/NokiaLauncher.performance.test.jsx
+PASS src/components/NokiaLauncher.billingFailure.test.jsx
+PASS src/components/NokiaLauncher.toneSetup.test.jsx
+PASS src/components/Screen.drawer.test.jsx
+PASS src/components/NokiaLauncher.firstRun.test.jsx
+PASS src/features/sound/SoundFeature.safety.test.jsx
+PASS src/components/NokiaLauncher.snake.test.jsx
+PASS src/components/NokiaSystemKeyboard.test.jsx
+PASS src/components/Keypad.speedDial.test.jsx
+PASS src/features/customization/ThemeFeature.test.jsx
+PASS src/components/Screen.test.jsx
+PASS src/features/startupSnapshot/useStartupSnapshot.test.jsx
+PASS src/features/speedDial/SpeedDialFeature.test.jsx
+PASS src/components/Screen.clock.test.jsx
+PASS src/features/camera/CameraFeature.test.jsx
+PASS src/features/billing/billingLegacyCapture.test.js
+PASS src/features/homePins/pinIconMatch.test.js
+PASS src/components/NokiaFrame.systemBack.test.jsx
+PASS src/features/billing/BillingRecoveryFrame.test.jsx
+PASS src/features/customization/icons/ThemeIcon.test.jsx
+PASS src/features/checkIn/WeekCheckIn.test.jsx
+PASS src/components/Screen.listPerformance.test.jsx
+PASS src/features/customization/KeyboardColorFeature.test.jsx
+PASS src/components/Screen.alphabet.test.jsx
+PASS src/components/Keypad.holdSelect.test.jsx
+PASS src/components/Keypad.gesture.test.jsx
+PASS src/components/Keypad.dumbMode.test.jsx
+PASS src/components/AlphabetRail.test.jsx
+PASS src/features/customization/CustomizationFeature.test.jsx
+PASS src/features/sound/SoundFeature.test.jsx
+PASS src/features/browser/BrowserFeature.test.jsx
+PASS src/features/billing/billingFacade.test.js
+PASS src/features/clock/ClockFeature.test.jsx
+PASS src/features/customization/ThemeProvider.test.jsx
+PASS src/features/onboarding/accessibilityConsent.test.jsx
+PASS src/features/homePins/PinIcon.test.jsx
+PASS src/features/browser/BrowserFeature.themeLifecycle.test.jsx
+PASS src/lib/launcherApps.removal.test.js
+PASS src/lib/launcherApps.dumbMode.test.js
+PASS src/features/billing/billingLegacyEvidence.test.js
+PASS src/features/customization/FontFeature.test.jsx
+PASS src/features/sound/nokiaAudioEngine.test.js
+PASS src/features/onboarding/AccessibilityHomeNotice.test.jsx
+PASS src/features/dumbMode/HomeDumbModeLock.test.jsx
+PASS src/features/customization/PhoneNameFeature.test.jsx
+PASS src/components/useScreenEdgeFit.test.jsx
+  ● Console
+
+    console.error
+      The current testing environment is not configured to support act(...)
+
+      12 |   function Fixture(){const ref=useScreenEdgeFit('nokia',true);return <div ref={ref}><div className="physical-keypad"/></div>;}
+      13 |   try {
+    > 14 |     act(()=>root.render(<Fixture/>));
+         |                  ^
+      15 |     const tray=host.querySelector('.physical-keypad');
+      16 |     expect(tray.style.borderBottomLeftRadius).toBe('24px 28px');
+      17 |     expect(tray.style.borderBottomRightRadius).toBe('24px 28px');
+
+      at isConcurrentActEnvironment (node_modules/react-dom/cjs/react-dom-client.development.js:14234:17)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/react-dom/cjs/react-dom-client.development.js:15748:7)
+      at scheduleUpdateOnFiber (node_modules/react-dom/cjs/react-dom-client.development.js:14311:11)
+      at updateContainerImpl (node_modules/react-dom/cjs/react-dom-client.development.js:20278:10)
+      at ReactDOMRoot.render (node_modules/react-dom/cjs/react-dom-client.development.js:24470:9)
+      at src/components/useScreenEdgeFit.test.jsx:14:18
+      at Object.<anonymous>.process.env.NODE_ENV.exports.act (node_modules/react/cjs/react.development.js:1081:22)
+      at Object.<anonymous> (src/components/useScreenEdgeFit.test.jsx:14:8)
+
+    console.error
+      The current testing environment is not configured to support act(...)
+
+      19 |     act(()=>window.dispatchEvent(new Event('nokia-display-corners-change')));
+      20 |     expect(tray.style.borderBottomLeftRadius).toBe('0px 0px');
+    > 21 |     act(()=>root.unmount());rect.mockClear();
+         |                  ^
+      22 |     window.dispatchEvent(new Event('nokia-display-corners-change'));
+      23 |     expect(rect).not.toHaveBeenCalled();
+      24 |   } finally {
+
+      at isConcurrentActEnvironment (node_modules/react-dom/cjs/react-dom-client.development.js:14234:17)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/react-dom/cjs/react-dom-client.development.js:15748:7)
+      at scheduleUpdateOnFiber (node_modules/react-dom/cjs/react-dom-client.development.js:14311:11)
+      at updateContainerImpl (node_modules/react-dom/cjs/react-dom-client.development.js:20278:10)
+      at updateContainerSync (node_modules/react-dom/cjs/react-dom-client.development.js:20219:7)
+      at ReactDOMRoot.unmount (node_modules/react-dom/cjs/react-dom-client.development.js:24493:11)
+      at src/components/useScreenEdgeFit.test.jsx:21:18
+      at Object.<anonymous>.process.env.NODE_ENV.exports.act (node_modules/react/cjs/react.development.js:1081:22)
+      at Object.<anonymous> (src/components/useScreenEdgeFit.test.jsx:21:8)
+
+PASS src/features/snake/SnakeFeature.test.jsx
+PASS src/lib/launcherApps.messages.test.js
+PASS src/domain/launcherMenus.test.js
+PASS src/nativePerformance.test.js
+PASS src/features/snake/SnakeBoard.test.jsx
+PASS src/features/onboarding/useOnboarding.handoff.test.jsx
+PASS src/features/customization/photoImport.test.js
+PASS src/auditRegression.test.js
+PASS src/App.performance.test.js
+PASS src/features/billing/billingTrialContract.test.js
+PASS src/pages/About.test.jsx
+PASS src/components/appUninstall.source.test.js
+PASS src/features/startupSnapshot/snapshotPayload.test.js
+PASS src/features/speedDial/speedDialState.test.js
+PASS src/features/onboarding/onboardingState.test.js
+PASS src/features/customization/themeState.test.js
+PASS src/features/customization/nativeThemePalette.test.js
+PASS src/features/checkIn/checkInState.test.js
+PASS src/features/browser/browserAddress.test.js
+PASS src/features/ads/useHomeReturnAds.test.js
+PASS src/features/ads/BannerSlot.test.js
+PASS src/lib/playIntegrity.test.js
+PASS src/lib/launcherApps.drawer.test.js
+PASS src/lib/launcherApps.accessibility.test.js
+PASS src/nativeImeChrome.test.js
+PASS src/features/ads/useFullScreenAdsAllowed.test.js
+PASS src/domain/alphabetIndex.test.js
+PASS src/features/sound/soundStorage.test.js
+PASS src/features/homePins/homePinsState.test.js
+PASS src/features/browser/browserKeypad.test.js
+PASS src/lib/launcherApps.sound.test.js
+PASS src/lib/launcherApps.checkIn.test.js
+PASS src/domain/multiTapComposer.test.js
+PASS src/domain/keyGrammar.test.js
+PASS src/hardwareDecodeBudget.test.js
+PASS src/features/snake/snakeStorage.test.js
+PASS src/features/snake/snakeEngine.test.js
+PASS src/features/sound/soundPerformance.test.js
+PASS src/features/onboarding/accessibilityEntryPoints.test.js
+PASS src/features/homePins/homePinsStorage.test.js
+PASS src/lib/launcherApps.share.test.js
+PASS src/lib/launcherApps.haptics.test.js
+PASS src/lib/launcherApps.camera.test.js
+PASS src/lib/launcherApps.browser.test.js
+PASS src/features/startupSnapshot/revealWired.test.js
+PASS src/features/sound/toneSetupState.test.js
+PASS src/features/camera/cameraState.test.js
+PASS src/features/clock/clockState.test.js
+PASS src/features/billing/billingOffer.test.js
+PASS src/lib/launcherApps.recentCalls.test.js
+PASS src/windowEdgeFit.test.js
+PASS src/features/sound/soundState.test.js
+PASS src/features/dumbMode/dumbModeVisibility.test.js
+PASS src/features/browser/browserCommands.test.js
+PASS src/lib/launcherApps.firstRun.test.js
+PASS src/lib/launcherApps.cache.test.js
+PASS src/audioAnrRegression.test.js
+PASS src/webViewStartupRegression.test.js
+
+Test Suites: 120 passed, 120 total
+Tests:       902 passed, 902 total
+Snapshots:   0 total
+Time:        12.425 s
+Ran all test suites.

@@ -110,8 +110,9 @@ android {
         buildConfigField 'boolean', 'ADS_ROLLOUT_ENABLED', adsRollout
         // Only the providerless adSmoke device build may treat "no Play provider" as a confirmed free user.
         buildConfigField 'boolean', 'ADS_SMOKE_PROVIDERLESS_FREE', 'false'
-        // Live unit for release only; debuggable builds always request Google's demo unit (BannerAdsController).
-        buildConfigField 'String', 'ADS_BANNER_UNIT', '"ca-app-pub-5441692529715561/4000262552"'
+        // Banner floor experiment ended 2026-11-28: every release request uses A / All prices.
+        // Debuggable builds still request Google's demo unit (BannerAdsController).
+        buildConfigField 'String', 'ADS_BANNER_UNIT', '"ca-app-pub-5441692529715561/4020332483"'
         buildConfigField 'String', 'ADS_INTERSTITIAL_UNIT', '"ca-app-pub-5441692529715561/6312912773"'
         buildConfigField 'String', 'ADS_REWARDED_UNIT', '"ca-app-pub-5441692529715561/1750851233"'
         buildConfigField 'long', 'TRIAL_DURATION_MS', '259200000L'

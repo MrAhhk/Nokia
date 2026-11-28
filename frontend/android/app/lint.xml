@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!--
+      Mintegral 17.2.21 bundles an ExoPlayer DownloadService utility that can
+      post notifications, even though Nokia Launcher neither declares nor
+      subclasses that service. Mintegral's own manifest and Google's adapter
+      integration guide do not require POST_NOTIFICATIONS. Keep the permission
+      out of the app and suppress only this unreachable dependency diagnostic.
+    -->
+    <issue id="NotificationPermission">
+        <ignore regexp="com\.mbridge\.msdk\.playercommon\.exoplayer2\.util\.NotificationUtil" />
+    </issue>
+</lint>
